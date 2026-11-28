@@ -1,17 +1,43 @@
 import asyncio
+import json
 from collections.abc import Iterator
-from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from os import getenv
 from secrets import token_hex
+from threading import Event
+from time import monotonic, sleep
+from typing import Any, Literal
 
+import jwt
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from httpx import ConnectError
+from httpx2 import Response
+from sqlalchemy import delete, select, update
+from websockets.sync.client import ClientConnection, connect
 
 from app.core.config import DatabaseSettings
 from app.core.server import setup_server
 from app.db.seeds import SEEDS, apply_seed
 from app.db.session import make_engine, make_session_factory, open_session
+from app.modules.realtime.events import RealtimeEvent, RunUpdated
+from app.modules.realtime.transport import RealtimeTransport
+from app.modules.runs.domain import Observation
+from app.modules.runs.models import ImportedRunRow, SimulationRunRow
+from app.modules.runs.simulation import (
+    GpsPoint,
+    ReferenceSample,
+    SimulationRun,
+    SimulationTick,
+    TripFinished,
+    TripStarted,
+)
+from app.modules.runs.simulation_repository import SimulationRepository
+from app.modules.simulator.stream import Simulator
 from app.modules.trip_plans.models import (
     Direction,
     RoadEdge,
@@ -25,6 +51,800 @@ from app.modules.trip_plans.models import (
 
 TEST_SECRET = token_hex(32)
 AUTH_SECRET = token_hex(32)
+
+
+@dataclass
+class SimulationClient:
+    http: TestClient
+    run_ids: set[str] = field(default_factory=set)
+
+    def start(self, settings: dict[str, object], key: str | None = None) -> Response:
+        response = self.http.post(
+            "/api/runs",
+            json=settings,
+            headers={"Idempotency-Key": key} if key is not None else None,
+        )
+        if response.status_code == 201:
+            self.run_ids.add(response.json()["run_id"])
+        return response
+
+
+async def _clear_simulation_runs(run_ids: set[str]) -> None:
+    engine = make_engine(DatabaseSettings())
+    try:
+        async with open_session(make_session_factory(engine)) as session:
+            await session.execute(
+                delete(SimulationRunRow).where(SimulationRunRow.run_id.in_(run_ids))
+            )
+    finally:
+        await engine.dispose()
+
+
+@pytest.fixture
+def simulation_client(seeded_catalog_client: TestClient) -> Iterator[SimulationClient]:
+    client = SimulationClient(seeded_catalog_client)
+    yield client
+    for run_id in client.run_ids:
+        client.http.patch(f"/api/runs/{run_id}", json={"state": "stopped"})
+    if client.run_ids:
+        asyncio.run(_clear_simulation_runs(client.run_ids))
+
+
+@pytest.fixture
+def simulation_settings() -> dict[str, object]:
+    return {
+        "assignments": [
+            {"bus_id": bus_id, "trip_id": "t101", "plan_version": "v1"}
+            for bus_id in ("b1", "b2")
+        ],
+        "motion": {
+            "gps_interval_s": 5,
+            "max_speed_mps": 12,
+            "acceleration_mps2": 1,
+            "braking_mps2": 1.5,
+            "dwell_s": 15,
+            "speed_variation_mps": 0.5,
+            "gps_jitter_m": 0,
+        },
+        "rules": {**IMPORT_RULES, "fail_on_schedule_violation": False},
+        "scenario": [
+            {
+                "scenario_id": "no-signal",
+                "bus_id": "b2",
+                "kind": "gps_loss",
+                "offset_s": 0,
+                "duration_s": 3600,
+            }
+        ],
+    }
+
+
+def _wait_for_run(client: TestClient, location: str, state: str) -> Response:
+    deadline = monotonic() + 15
+    while True:
+        run = client.get(location)
+        assert run.status_code == 200
+        if run.json()["state"] == state:
+            return run
+        assert run.json()["state"] == "running", run.json()
+        assert monotonic() < deadline, run.json()
+        sleep(0.03)
+
+
+def test_simulation_records_two_buses_and_completes_without_gps_for_one(
+    simulation_client: SimulationClient, simulation_settings: dict[str, object]
+) -> None:
+    client = simulation_client.http
+    key = token_hex(16)
+    created = simulation_client.start(simulation_settings, key)
+    assert created.status_code == 201, created.text
+    location = created.headers["Location"]
+    assert created.json()["state"] == "running"
+    assignments = created.json()["assignments"]
+    assert [trip["bus_id"] for trip in assignments] == ["b1", "b2"]
+    assert all(trip["state"] == "scheduled" for trip in assignments)
+    assert len({trip["run_trip_id"] for trip in assignments}) == 2
+
+    completed = _wait_for_run(client, location, "completed").json()
+    assert completed["source"] == "simulation"
+    assert completed["settings"] == simulation_settings
+    assert completed["recorded_from"] < completed["recorded_to"]
+    live = _get_live(client, location)
+    assert live["summary"]["passed"] == live["summary"]["failed"] == 1
+    assert live["summary"]["buses_on_line"] == 0
+    assert {bus["connection"] for bus in live["buses"]} == {"finished"}
+    for trip in assignments:
+        report = client.get(f"{location}/trips/{trip['run_trip_id']}/report")
+        assert report.status_code == 200
+        data = report.json()
+        assert data["state"] == "completed"
+        assert data["actual_start"] < data["actual_end"]
+        assert data["reference_verdict"] == "pass"
+        if trip["bus_id"] == "b2":
+            assert data["observed_from"] is data["observed_to"] is None
+            assert data["decision"]["verdict"] == "fail"
+        else:
+            assert data["observed_from"] < data["observed_to"]
+            assert data["decision"]["verdict"] == "pass"
+
+    replay = simulation_client.start(simulation_settings, key)
+    assert replay.status_code == 201
+    assert replay.headers["Location"] == location
+    assert replay.json() == created.json()
+    conflict = simulation_client.start({**simulation_settings, "scenario": []}, key)
+    assert conflict.status_code == 409
+    assert conflict.json() == {"code": "idempotency_conflict"}
+    stop = client.patch(location, json={"state": "stopped"})
+    assert stop.status_code == 409
+    assert stop.json() == {"code": "run_state_conflict"}
+
+
+def test_simulation_stop_is_repeatable_and_keeps_recorded_plan(
+    simulation_client: SimulationClient, simulation_settings: dict[str, object]
+) -> None:
+    client = simulation_client.http
+    simulation_settings["scenario"] = [
+        {"scenario_id": "bypass", "bus_id": "b1", "kind": "detour"}
+    ]
+    created = simulation_client.start(simulation_settings)
+    assert created.status_code == 201, created.text
+    location = created.headers["Location"]
+    deadline = monotonic() + 5
+    while client.get(location).json()["recorded_from"] is None:
+        assert monotonic() < deadline
+        sleep(0.01)
+    stopped = client.patch(location, json={"state": "stopped"})
+    assert stopped.status_code == 200
+    data = stopped.json()
+    assert data["state"] == "stopped"
+    assert data["settings"] == simulation_settings
+    assert data["recorded_from"] is not None
+    live = _get_live(client, location)
+    assert live["summary"]["state"] == "stopped"
+    assert live["summary"]["buses_on_line"] == 0
+    assert {bus["connection"] for bus in live["buses"]} == {"finished"}
+    asyncio.run(_clear_catalog())
+    assert client.patch(location, json={"state": "stopped"}).json() == data
+    assert _get_live(client, location) == live
+    for trip in data["assignments"]:
+        assert trip["state"] == "interrupted"
+        trip_url = f"{location}/trips/{trip['run_trip_id']}"
+        assert client.get(f"{trip_url}/plan").json()["plan_version"] == "v1"
+        report = client.get(f"{trip_url}/report").json()
+        assert report["decision"] is None
+        assert report["actual_start"] is not None
+        assert report["observed_from"] is not None
+
+
+def test_stop_visits_compare_buses_and_keep_repeated_visits(
+    simulation_client: SimulationClient, simulation_settings: dict[str, object]
+) -> None:
+    client = simulation_client.http
+    created = simulation_client.start(simulation_settings)
+    assert created.status_code == 201
+    location = created.headers["Location"]
+    _wait_for_run(client, location, "completed")
+
+    response = client.get(f"{location}/stops/station/visits")
+    assert response.status_code == 200
+    passages = response.json()
+    assert [(p["bus_id"], p["visit"]["visit_id"]) for p in passages] == [
+        ("b1", "v7-start"),
+        ("b2", "v7-start"),
+        ("b1", "v7-finish"),
+        ("b2", "v7-finish"),
+    ]
+    for assignment in created.json()["assignments"]:
+        bus_passages = [p for p in passages if p["bus_id"] == assignment["bus_id"]]
+        run_trip_id = assignment["run_trip_id"]
+        report = client.get(f"{location}/trips/{run_trip_id}/report")
+        assert report.status_code == 200
+        visits = [
+            visit
+            for visit in report.json()["stops"]["visits"]
+            if visit["stop_id"] == "station"
+        ]
+        identity = {key: value for key, value in assignment.items() if key != "state"}
+        assert bus_passages == [{**identity, "visit": visit} for visit in visits]
+        assert visits[0]["planned_at"] < visits[1]["planned_at"]
+        for visit in visits:
+            if assignment["bus_id"] == "b1":
+                assert visit["status"] == "confirmed"
+                assert (
+                    visit["delta_s"]
+                    == (
+                        datetime.fromisoformat(visit["observed_at"])
+                        - datetime.fromisoformat(visit["planned_at"])
+                    ).total_seconds()
+                )
+            else:
+                assert visit["status"] == "unconfirmed"
+                assert visit["observed_at"] is visit["delta_s"] is None
+
+    empty = client.get(f"{location}/stops/missing/visits")
+    assert empty.status_code == 200
+    assert empty.json() == []
+    missing = client.get("/api/runs/missing/stops/station/visits")
+    assert missing.status_code == 404
+    assert missing.json() == {"code": "run_not_found"}
+
+
+def test_series_rejects_trip_from_another_run(
+    simulation_client: SimulationClient, simulation_settings: dict[str, object]
+) -> None:
+    first = simulation_client.start(simulation_settings)
+    second = simulation_client.start(simulation_settings)
+    assert first.status_code == second.status_code == 201
+    trip = first.json()["assignments"][0]
+    url = f"{second.headers['Location']}/trips/{trip['run_trip_id']}/series"
+
+    response = simulation_client.http.get(url)
+
+    assert response.status_code == 404
+    assert response.json() == {"code": "run_trip_not_found"}
+
+    for url in (
+        "/api/runs/%00/stops/station/visits",
+        f"{second.headers['Location']}/stops/%00/visits",
+        f"{second.headers['Location']}/trips/%00/series",
+    ):
+        assert simulation_client.http.get(url).status_code == 422
+
+
+@pytest.fixture
+def controlled_deviation(
+    simulation_settings: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+) -> tuple[Event, Event, Event]:
+    release_start = Event()
+    advance_clock = Event()
+    release_return = Event()
+
+    def ticks(_simulator: Simulator, run: SimulationRun) -> Iterator[SimulationTick]:
+        (trip,) = run.trips
+        assignment = trip.assignment
+        trip_id, bus_id = assignment.run_trip_id, assignment.bus_id
+        first = assignment.plan.visits[0]
+        start = first.planned_at
+        while not release_start.is_set():
+            yield SimulationTick(start, ())
+        observations = (first.coordinates, (66, 58), (66, 58))
+        points: list[GpsPoint] = []
+        for seq, coordinates in enumerate(observations, start=1):
+            at = start + timedelta(seconds=seq)
+            point = Observation(at, coordinates, 2, None)
+            points.append(GpsPoint(trip_id, bus_id, seq, point))
+        last_observed = start + timedelta(seconds=len(observations))
+        yield SimulationTick(last_observed, (TripStarted(trip_id, start), *points))
+        while not release_return.is_set():
+            now = (
+                last_observed + timedelta(minutes=2)
+                if advance_clock.is_set()
+                else last_observed
+            )
+            yield SimulationTick(now, ())
+        end = last_observed + timedelta(seconds=121 if advance_clock.is_set() else 1)
+        point = Observation(end, first.coordinates, 2, None)
+        yield SimulationTick(
+            end, (GpsPoint(trip_id, bus_id, 4, point), TripFinished(trip_id, end, 4))
+        )
+
+    monkeypatch.setattr(Simulator, "ticks", ticks)
+    simulation_settings["assignments"] = [
+        {"bus_id": "b1", "trip_id": "t101", "plan_version": "v1"}
+    ]
+    simulation_settings["scenario"] = []
+    return release_start, advance_clock, release_return
+
+
+def test_series_keeps_episode_id_when_simulation_records_return(
+    simulation_client: SimulationClient,
+    simulation_settings: dict[str, object],
+    controlled_deviation: tuple[Event, Event, Event],
+) -> None:
+    release_start, _, release_return = controlled_deviation
+    client = simulation_client.http
+    created = simulation_client.start(simulation_settings)
+    assert created.status_code == 201
+    location = created.headers["Location"]
+    (assignment,) = created.json()["assignments"]
+    trip_url = f"{location}/trips/{assignment['run_trip_id']}"
+    try:
+        scheduled = client.get(f"{trip_url}/series")
+        assert scheduled.status_code == 200
+        assert scheduled.json()["distances"] == []
+        assert {visit["status"] for visit in scheduled.json()["visits"]} == {"pending"}
+        release_start.set()
+
+        deadline = monotonic() + 5
+        series = client.get(f"{trip_url}/series")
+        assert series.status_code == 200
+        while not series.json()["episodes"]:
+            assert monotonic() < deadline
+            sleep(0.01)
+            series = client.get(f"{trip_url}/series")
+            assert series.status_code == 200
+        (during_recording,) = series.json()["episodes"]
+        assert during_recording["ended_at"] is None
+        assert during_recording["duration_s"] is None
+        assert during_recording["end_reason"] is None
+    finally:
+        release_start.set()
+        release_return.set()
+
+    _wait_for_run(client, location, "completed")
+    report = client.get(f"{trip_url}/report")
+    assert report.status_code == 200
+    (closed,) = report.json()["episodes"]
+    assert closed["end_reason"] == "returned"
+    assert closed["event_id"] == during_recording["event_id"]
+
+
+def _get_live(client: TestClient, location: str) -> dict[str, Any]:
+    response = client.get(f"{location}/live")
+    assert response.status_code == 200, response.text
+    snapshot: dict[str, Any] = response.json()
+    return snapshot
+
+
+def _wait_for_connection(
+    client: TestClient, location: str, connection: str
+) -> dict[str, Any]:
+    deadline = monotonic() + 5
+    while True:
+        snapshot = _get_live(client, location)
+        if snapshot["buses"][0]["connection"] == connection:
+            return snapshot
+        assert monotonic() < deadline, snapshot
+        sleep(0.01)
+
+
+@contextmanager
+def _live_subscription(
+    client: TestClient, run_id: str
+) -> Iterator[ClientConnection | None]:
+    if not getenv("COFFEE_TEST_CENTRIFUGO_TOKEN_SECRET"):
+        yield None
+        return
+    access = jwt.encode(
+        {"sub": "dispatcher", "exp": datetime.now(UTC) + timedelta(minutes=2)},
+        AUTH_SECRET,
+        algorithm="HS256",
+    )
+    token = client.post(
+        "/api/realtime/subscription", headers={"Authorization": f"Bearer {access}"}
+    )
+    assert token.status_code == 200, token.text
+    with connect("ws://localhost:18001/connection/websocket") as socket:
+        socket.send(json.dumps({"id": 1, "connect": token.json()}))
+        assert "connect" in json.loads(socket.recv(timeout=3))
+        socket.send(
+            json.dumps({"id": 2, "subscribe": {"channel": f"public:run_{run_id}"}})
+        )
+        assert "subscribe" in json.loads(socket.recv(timeout=3))
+        yield socket
+
+
+def _publications(socket: ClientConnection, run_id: str) -> Iterator[dict[str, Any]]:
+    while True:
+        frame = socket.recv(timeout=3)
+        for line in frame.splitlines():
+            reply = json.loads(line)
+            if not reply:
+                socket.send("{}")
+                continue
+            assert reply["push"]["channel"] == f"public:run_{run_id}"
+            yield reply["push"]["pub"]["data"]
+
+
+def _check_open_publications(
+    socket: ClientConnection, run_id: str, snapshot: dict[str, Any]
+) -> None:
+    revisions: list[int] = []
+    published: set[str] = set()
+    for event in _publications(socket, run_id):
+        payload = event["payload"]
+        revisions.append(payload["revision"])
+        published.add(event["type"])
+        if event["type"] == "episode_updated":
+            assert payload["episode"] == snapshot["open_episodes"][0]["episode"]
+        if revisions[-1] == snapshot["revision"]:
+            break
+    assert revisions
+    assert revisions == list(range(revisions[0], snapshot["revision"] + 1))
+    assert {
+        "episode_updated",
+        "gps_point",
+        "visit_updated",
+        "trip_updated",
+    } <= published
+
+
+def _check_closed_publications(
+    socket: ClientConnection,
+    run_id: str,
+    closed: dict[str, Any],
+    missed_revision: int,
+    recovered_revision: int,
+) -> None:
+    revisions: list[int] = []
+    trip_completed = False
+    episode_closed = False
+    for event in _publications(socket, run_id):
+        payload = event["payload"]
+        revisions.append(payload["revision"])
+        if event["type"] == "trip_updated":
+            trip_completed = payload["state"] == "completed"
+        if event["type"] == "episode_updated":
+            episode_closed = payload["episode"]["event_id"] == closed["event_id"]
+            assert payload["episode"]["ended_at"] == closed["ended_at"]
+        if event["type"] == "run_updated" and payload["state"] == "completed":
+            break
+    assert trip_completed
+    assert episode_closed
+    assert revisions[0] > missed_revision + 1
+    assert revisions == list(range(revisions[0], recovered_revision + 1))
+
+
+def _fail_terminal_once(monkeypatch: pytest.MonkeyPatch, run_id: str) -> Event:
+    failed_publication = Event()
+    publish = RealtimeTransport.publish
+
+    async def fail_terminal_once(
+        transport: RealtimeTransport, channel: str, event: RealtimeEvent
+    ) -> None:
+        if (
+            isinstance(event, RunUpdated)
+            and event.payload.run_id == run_id
+            and event.payload.state == "completed"
+            and not failed_publication.is_set()
+        ):
+            failed_publication.set()
+            msg = "Simulated connection failure"
+            raise ConnectError(msg)
+        await publish(transport, channel, event)
+
+    monkeypatch.setattr(RealtimeTransport, "publish", fail_terminal_once)
+    return failed_publication
+
+
+def _check_lost_snapshot(
+    online: dict[str, Any], lost: dict[str, Any]
+) -> tuple[str, str]:
+    assert lost["summary"]["simulation_at"] > online["summary"]["simulation_at"]
+    assert lost["revision"] > online["revision"]
+    assert lost["buses"][0]["last_point"] == online["buses"][0]["last_point"]
+    assert lost["summary"]["passed"] == lost["summary"]["failed"] == 0
+    assert lost["summary"]["open_deviations"] == 1
+    (opened,) = lost["open_episodes"]
+    (gap,) = [
+        event
+        for event in lost["summary"]["recent_events"]
+        if event["kind"] == "gps_gap"
+    ]
+    assert gap["started_at"] == lost["buses"][0]["last_point"]["observed_at"]
+    assert gap["ended_at"] is None
+    (event,) = [
+        event
+        for event in lost["summary"]["recent_events"]
+        if event["kind"] == "deviation"
+    ]
+    assert event["event_id"] == opened["episode"]["event_id"]
+    assert event["bus_id"] == "b1"
+    assert event["run_trip_id"] == opened["run_trip_id"]
+    assert event["started_at"] == opened["episode"]["started_at"]
+    assert event["ended_at"] is None
+    event_id: str = event["event_id"]
+    gap_id: str = gap["event_id"]
+    return event_id, gap_id
+
+
+def test_live_run_recovers_after_gps_gap_and_updates_the_same_episode(
+    simulation_client: SimulationClient,
+    simulation_settings: dict[str, object],
+    controlled_deviation: tuple[Event, Event, Event],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    release_start, advance_clock, release_return = controlled_deviation
+    client = simulation_client.http
+    unknown = client.get("/api/runs/unknown/live")
+    assert unknown.status_code == 404
+    assert unknown.json() == {"code": "run_not_found"}
+    created = simulation_client.start(simulation_settings)
+    assert created.status_code == 201, created.text
+    run_id = created.json()["run_id"]
+    location = created.headers["Location"]
+    failed_publication = _fail_terminal_once(monkeypatch, run_id)
+    try:
+        initial = _get_live(client, location)
+        assert initial["buses"][0]["connection"] == "waiting"
+        assert initial["buses"][0]["last_point"] is None
+        with _live_subscription(client, run_id) as socket:
+            release_start.set()
+            online = _wait_for_connection(client, location, "online")
+            assert online["summary"]["buses_on_line"] == 1
+            if socket is not None:
+                _check_open_publications(socket, run_id, online)
+
+            advance_clock.set()
+            lost = _wait_for_connection(client, location, "lost")
+            if socket is not None:
+                # Verify the clock event and leave the client's revision behind.
+                clock = next(_publications(socket, run_id))
+                assert clock["type"] == "run_updated"
+                assert clock["payload"]["revision"] == lost["revision"]
+                assert datetime.fromisoformat(
+                    clock["payload"]["simulation_at"]
+                ) == datetime.fromisoformat(lost["summary"]["simulation_at"])
+        event_id, gap_id = _check_lost_snapshot(online, lost)
+
+        with _live_subscription(client, run_id) as socket:
+            release_return.set()
+            _wait_for_run(client, location, "completed")
+            recovered = _get_live(client, location)
+            assert recovered["revision"] > lost["revision"]
+            assert recovered["open_episodes"] == []
+            assert recovered["summary"]["open_deviations"] == 0
+            (closed,) = [
+                item
+                for item in recovered["summary"]["recent_events"]
+                if item["kind"] == "deviation"
+            ]
+            assert closed["event_id"] == event_id
+            assert closed["ended_at"] is not None
+            (gap,) = [
+                item
+                for item in recovered["summary"]["recent_events"]
+                if item["event_id"] == gap_id
+            ]
+            assert gap["ended_at"] == recovered["buses"][0]["last_point"]["observed_at"]
+            assert recovered["summary"]["passed"] + recovered["summary"]["failed"] == 1
+            if socket is not None:
+                _check_closed_publications(
+                    socket, run_id, closed, online["revision"], recovered["revision"]
+                )
+                assert failed_publication.is_set()
+    finally:
+        release_start.set()
+        release_return.set()
+
+
+def test_simulation_records_reference_events_with_their_actual_bounds(
+    simulation_client: SimulationClient, simulation_settings: dict[str, object]
+) -> None:
+    simulation_settings["assignments"] = [
+        {"bus_id": "b1", "trip_id": "t101", "plan_version": "v1"}
+    ]
+    simulation_settings["scenario"] = [
+        {
+            "scenario_id": "bypass",
+            "bus_id": "b1",
+            "kind": "detour",
+            "exit_node_id": 101002,
+            "rejoin_node_id": 101004,
+        },
+        {
+            "scenario_id": "short-traffic",
+            "bus_id": "b1",
+            "kind": "traffic",
+            "offset_s": 0.2,
+            "duration_s": 0.2,
+            "speed_factor": 0.5,
+        },
+    ]
+    created = simulation_client.start(simulation_settings)
+    assert created.status_code == 201, created.text
+    (assignment,) = created.json()["assignments"]
+    run_trip_id = assignment["run_trip_id"]
+    location = created.headers["Location"]
+    client = simulation_client.http
+    _wait_for_run(client, location, "completed")
+    trip_url = f"{location}/trips/{run_trip_id}"
+    data = client.get(f"{trip_url}/report").json()
+    assert data["reference_verdict"] == "fail"
+    assert data["decision"]["verdict"] == "fail"
+    assert data["episodes"]
+    series = client.get(f"{trip_url}/series")
+    assert series.status_code == 200
+    assert series.json()["episodes"] == data["episodes"]
+    assert series.json()["visits"] == data["stops"]["visits"]
+
+    async def read_reference() -> tuple[ReferenceSample, ...]:
+        engine = make_engine(DatabaseSettings())
+        try:
+            async with open_session(make_session_factory(engine)) as session:
+                return await SimulationRepository(session).read_reference(run_trip_id)
+        finally:
+            await engine.dispose()
+
+    events = {
+        event.kind: event
+        for sample in asyncio.run(read_reference())
+        for event in sample.events
+    }
+    assert events["detour"].scenario_id == "bypass"
+    assert events["detour"].ended_at is not None
+    assert events["detour"].started_at < events["detour"].ended_at
+    assert events["missed_stop"].visit_id == "v7-square"
+    traffic = events["traffic"]
+    assert traffic.ended_at is not None
+    assert traffic.ended_at - traffic.started_at == timedelta(seconds=0.2)
+
+
+type GpsConflict = Literal["none", "before_complete", "after_complete"]
+
+
+def _out_of_order_ticks(
+    run: SimulationRun, release_missing_point: Event, conflict: GpsConflict
+) -> Iterator[SimulationTick]:
+    (trip,) = run.trips
+    assignment = trip.assignment
+    trip_id = assignment.run_trip_id
+    first, second, *_ = assignment.plan.visits
+    start, end = first.planned_at, second.planned_at
+    one = Observation(start, first.coordinates, 2, None)
+    two = Observation(end, second.coordinates, 2, None)
+    first_gps = GpsPoint(trip_id, assignment.bus_id, 1, one)
+    second_gps = GpsPoint(trip_id, assignment.bus_id, 2, two)
+    yield SimulationTick(
+        start,
+        (
+            TripStarted(trip_id, start),
+            second_gps,
+            second_gps,
+            ReferenceSample(trip_id, one, (), (first.visit_id,)),
+        ),
+    )
+    yield SimulationTick(
+        end,
+        (
+            TripFinished(trip_id, end, 2),
+            ReferenceSample(trip_id, two, (), (second.visit_id,)),
+        ),
+    )
+    while not release_missing_point.is_set():
+        yield SimulationTick(end, ())
+    if conflict != "before_complete":
+        yield SimulationTick(end, (first_gps, first_gps))
+    if conflict == "after_complete":
+        for _ in range(24):
+            yield SimulationTick(end, ())
+    if conflict != "none":
+        yield SimulationTick(end, (GpsPoint(trip_id, assignment.bus_id, 2, one),))
+
+
+@pytest.mark.parametrize("conflict", ["none", "before_complete", "after_complete"])
+def test_simulation_records_retries_and_waits_for_missing_sequence(
+    simulation_client: SimulationClient,
+    simulation_settings: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+    conflict: GpsConflict,
+) -> None:
+    release_missing_point = Event()
+
+    def out_of_order_ticks(
+        _simulator: Simulator, run: SimulationRun
+    ) -> Iterator[SimulationTick]:
+        return _out_of_order_ticks(run, release_missing_point, conflict)
+
+    monkeypatch.setattr(Simulator, "ticks", out_of_order_ticks)
+    simulation_settings["assignments"] = [
+        {"bus_id": "b1", "trip_id": "t101", "plan_version": "v1"}
+    ]
+    simulation_settings["scenario"] = []
+    client = simulation_client.http
+    created = simulation_client.start(simulation_settings)
+    assert created.status_code == 201
+    location = created.headers["Location"]
+    (trip,) = created.json()["assignments"]
+    report_url = f"{location}/trips/{trip['run_trip_id']}/report"
+    try:
+        deadline = monotonic() + 5
+        report = client.get(report_url).json()
+        while report["actual_end"] is None:
+            assert monotonic() < deadline
+            sleep(0.01)
+            report = client.get(report_url).json()
+        assert report["decision"] is None
+        assert report["stops"]["confirmed_count"] == 0
+        assert report["observed_from"] == report["observed_to"]
+    finally:
+        release_missing_point.set()
+
+    _wait_for_run(client, location, "completed" if conflict == "none" else "failed")
+    report = client.get(report_url).json()
+    assert report["actual_start"] < report["actual_end"]
+    if conflict != "none":
+        stop = client.patch(location, json={"state": "stopped"})
+        assert stop.status_code == 409
+        assert stop.json() == {"code": "run_state_conflict"}
+    if conflict == "before_complete":
+        assert report["decision"] is None
+        assert report["observed_from"] == report["observed_to"]
+    else:
+        assert report["stops"]["confirmed_count"] == 2
+        assert report["observed_from"] == report["actual_start"]
+        assert report["observed_to"] == report["actual_end"]
+
+
+def test_concurrent_simulation_creates_one_run(
+    simulation_client: SimulationClient, simulation_settings: dict[str, object]
+) -> None:
+    key = token_hex(16)
+    with ThreadPoolExecutor(max_workers=18) as pool:
+        responses = list(
+            pool.map(
+                lambda _: simulation_client.start(simulation_settings, key), range(18)
+            )
+        )
+    first = responses[0]
+    assert first.status_code == 201
+    for response in responses:
+        assert response.status_code == 201
+        assert response.headers["Location"] == first.headers["Location"]
+        assert response.json() == first.json()
+
+
+def test_simulation_resumes_committed_recording_after_shutdown(
+    monkeypatch: pytest.MonkeyPatch,
+    simulation_client: SimulationClient,
+    simulation_settings: dict[str, object],
+) -> None:
+    finish = Event()
+
+    def interrupted_ticks(
+        _simulator: Simulator, run: SimulationRun
+    ) -> Iterator[SimulationTick]:
+        (trip,) = run.trips
+        assignment = trip.assignment
+        first = assignment.plan.visits[0]
+        at = first.planned_at
+        point = Observation(at, first.coordinates, 0, None)
+        yield SimulationTick(
+            at,
+            (
+                TripStarted(assignment.run_trip_id, at),
+                GpsPoint(assignment.run_trip_id, assignment.bus_id, 1, point),
+                ReferenceSample(assignment.run_trip_id, point, (), (first.visit_id,)),
+            ),
+        )
+        while not finish.is_set():
+            yield SimulationTick(at, ())
+        yield SimulationTick(at, (TripFinished(assignment.run_trip_id, at, 1),))
+
+    monkeypatch.setattr(Simulator, "ticks", interrupted_ticks)
+    simulation_settings["assignments"] = [
+        {"bus_id": "b1", "trip_id": "t101", "plan_version": "v1"}
+    ]
+    simulation_settings["scenario"] = []
+    original_app = setup_server().config.app
+    assert isinstance(original_app, FastAPI)
+    with TestClient(original_app) as client:
+        created = client.post("/api/runs", json=simulation_settings)
+        assert created.status_code == 201
+        run = created.json()
+        simulation_client.run_ids.add(run["run_id"])
+        (trip,) = run["assignments"]
+        location = created.headers["Location"]
+        report_url = f"{location}/trips/{trip['run_trip_id']}/report"
+        deadline = monotonic() + 5
+        report = client.get(report_url).json()
+        while report["observed_from"] is None:
+            assert monotonic() < deadline
+            sleep(0.01)
+            report = client.get(report_url).json()
+        assert report["stops"]["confirmed_count"] == 1
+        assert report["decision"] is None
+
+    finish.set()
+    new_app = setup_server(resume_simulations=True).config.app
+    assert isinstance(new_app, FastAPI)
+    with TestClient(new_app) as client:
+        _wait_for_run(client, location, "completed")
+        resumed = client.get(report_url).json()
+        assert resumed["observed_from"] == report["observed_from"]
+        assert resumed["stops"] == report["stops"]
+        assert resumed["decision"]["verdict"] == "fail"
 
 
 async def _clear_catalog() -> None:
@@ -62,9 +882,12 @@ def empty_catalog_client(
 def seeded_catalog_client(
     monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[TestClient]:
-    monkeypatch.setenv("CENTRIFUGO_TOKEN_SECRET", TEST_SECRET)
+    monkeypatch.setenv(
+        "CENTRIFUGO_TOKEN_SECRET",
+        getenv("COFFEE_TEST_CENTRIFUGO_TOKEN_SECRET", TEST_SECRET),
+    )
     monkeypatch.setenv("AUTH_SECRET", AUTH_SECRET)
-    monkeypatch.setenv("CENTRIFUGO_API_KEY", "test")
+    monkeypatch.setenv("CENTRIFUGO_API_KEY", getenv("CENTRIFUGO_API_KEY", "test"))
     asyncio.run(_clear_catalog())
     assert asyncio.run(apply_seed(SEEDS["trip-plans"]))
     app = setup_server().config.app
@@ -344,3 +1167,497 @@ def test_seed_preserves_partial_catalog(empty_catalog_client: TestClient) -> Non
         assert empty_catalog_client.get("/api/routes").json() == []
     finally:
         asyncio.run(_clear_catalog())
+
+
+IMPORT_RULES: dict[str, int | float | bool] = {
+    "route_tolerance_m": 50,
+    "stop_radius_m": 25,
+    "max_gps_gap_s": 30,
+    "early_tolerance_s": 60,
+    "late_tolerance_s": 120,
+    "min_confirmed_fraction": 1,
+    "fail_on_deviation": True,
+    "fail_on_schedule_violation": True,
+    "match_tolerance_s": 15,
+}
+
+
+@dataclass
+class ImportClient:
+    http: TestClient
+    run_ids: set[str] = field(default_factory=set)
+    rules: dict[str, int | float | bool] = field(default_factory=IMPORT_RULES.copy)
+
+    def post_track(
+        self,
+        track: str | bytes,
+        *,
+        plan: tuple[str, str] = ("t101", "v1"),
+        rules_filename: str | None = None,
+        key: str | None = None,
+    ) -> Response:
+        response = self.http.post(
+            "/api/runs",
+            headers={"Idempotency-Key": key} if key is not None else None,
+            files={
+                "bus_id": (None, "b1"),
+                "trip_id": (None, plan[0]),
+                "plan_version": (None, plan[1]),
+                "rules": (rules_filename, json.dumps(self.rules), "application/json"),
+                "file": ("track.json", track, "application/json"),
+            },
+        )
+        if response.status_code == 201:
+            self.run_ids.add(response.json()["run_id"])
+        return response
+
+
+async def _clear_imported_runs(run_ids: set[str]) -> None:
+    engine = make_engine(DatabaseSettings())
+    try:
+        async with open_session(make_session_factory(engine)) as session:
+            await session.execute(
+                delete(ImportedRunRow).where(ImportedRunRow.run_id.in_(run_ids))
+            )
+    finally:
+        await engine.dispose()
+
+
+@pytest.fixture
+def import_client(seeded_catalog_client: TestClient) -> Iterator[ImportClient]:
+    client = ImportClient(seeded_catalog_client)
+    yield client
+    if client.run_ids:
+        asyncio.run(_clear_imported_runs(client.run_ids))
+
+
+def _observation(at: str, coordinates: list[float]) -> dict[str, object]:
+    return {
+        "observed_at": at,
+        "coordinates": coordinates,
+        "speed_mps": 0,
+        "heading_deg": None,
+    }
+
+
+@pytest.fixture
+def catalog_plan(import_client: ImportClient) -> Response:
+    response = import_client.http.get("/api/trips/t101/resolved-plan")
+    assert response.status_code == 200
+    return response
+
+
+@pytest.fixture
+def scheduled_track(catalog_plan: Response) -> str:
+    return json.dumps(
+        [
+            _observation(visit["planned_at"], visit["coordinates"])
+            for visit in catalog_plan.json()["visits"]
+        ]
+    )
+
+
+def test_import_track_returns_saved_report_and_plan(
+    import_client: ImportClient, catalog_plan: Response, scheduled_track: str
+) -> None:
+    client = import_client.http
+    plan = catalog_plan.json()
+    response = import_client.post_track(scheduled_track)
+
+    assert response.status_code == 201
+    created = response.json()
+    (assignment,) = created["assignments"]
+    location = response.headers["Location"]
+    assert location == f"/api/runs/{created['run_id']}"
+    assert created["state"] == assignment["state"] == "completed"
+    run = client.get(location)
+    assert run.status_code == 200
+    assert run.json()["source"] == "import"
+
+    # The report and snapshot survive removal of the original catalog entries.
+    asyncio.run(_clear_catalog())
+    assert client.get("/api/trips/t101/resolved-plan").status_code == 404
+    trip_location = f"{location}/trips/{assignment['run_trip_id']}"
+    saved_plan = client.get(f"{trip_location}/plan")
+    assert saved_plan.status_code == 200
+    assert saved_plan.json() == plan
+    report_response = client.get(f"{trip_location}/report")
+    assert report_response.status_code == 200
+    report = report_response.json()
+    assert report["bus_id"] == "b1"
+    assert report["trip_id"] == "t101"
+    assert report["rules"] == IMPORT_RULES
+    assert datetime.fromisoformat(report["actual_start"]) == datetime.fromisoformat(
+        plan["visits"][0]["planned_at"]
+    )
+    assert datetime.fromisoformat(report["actual_end"]) == datetime.fromisoformat(
+        plan["visits"][-1]["planned_at"]
+    )
+    assert report["actual_start"] == report["observed_from"]
+    assert report["actual_end"] == report["observed_to"]
+    assert report["planned_start"] == plan["visits"][0]["planned_at"]
+    assert report["planned_end"] == plan["visits"][-1]["planned_at"]
+    assert [visit["status"] for visit in report["stops"]["visits"]] == ["confirmed"] * 5
+    assert report["stops"]["confirmed_fraction"] == 1
+    assert report["episodes"] == []
+    assert report["decision"] == {"verdict": "pass", "reasons": []}
+    assert report["reference_verdict"] is None
+    wrong_assignment = client.get(f"{location}/trips/missing/report")
+    assert wrong_assignment.status_code == 404
+    assert wrong_assignment.json() == {"code": "run_trip_not_found"}
+
+
+@pytest.fixture
+def invalid_tracks() -> tuple[str | bytes, ...]:
+    point = _observation("2026-11-28T18:50:00Z", [65.53, 57.15])
+    return (
+        b"",
+        b"\xff",
+        "[",
+        "[]",
+        json.dumps([point | {"coordinates": [65.53, 91]}]),
+        json.dumps([point | {"speed_mps": float("inf")}]),
+        json.dumps([point | {"bus_id": "unrelated-bus"}]),
+        json.dumps([point | {"observed_at": "2026-11-28T18:50:00"}]),
+        json.dumps([point | {"observed_at": "2026-11-28T18:50:00.0000001Z"}]),
+        json.dumps([point, point | {"observed_at": "2026-11-28T18:49:59Z"}]),
+    )
+
+
+def test_import_errors_leave_idempotency_key_available(
+    import_client: ImportClient,
+    invalid_tracks: tuple[str | bytes, ...],
+    scheduled_track: str,
+) -> None:
+    key = token_hex(16)
+    for track in invalid_tracks:
+        response = import_client.post_track(track, key=key)
+        assert response.status_code == 422
+        assert response.json() == {"code": "invalid_track"}
+        assert "Location" not in response.headers
+
+    missing = import_client.post_track(scheduled_track, plan=("missing", "v1"), key=key)
+    assert missing.status_code == 404
+    assert missing.json() == {"code": "trip_not_found"}
+    outdated = import_client.post_track(
+        scheduled_track, plan=("t101", "outdated"), key=key
+    )
+    assert outdated.status_code == 409
+    assert outdated.json() == {"code": "plan_version_mismatch"}
+    assert import_client.post_track(scheduled_track, key=key).status_code == 201
+
+
+def test_import_rejects_non_finite_rules_for_both_multipart_encodings(
+    import_client: ImportClient, scheduled_track: str
+) -> None:
+    import_client.rules["route_tolerance_m"] = float("inf")
+    for filename in (None, "rules.json"):
+        response = import_client.post_track(scheduled_track, rules_filename=filename)
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == [
+            "body",
+            "rules",
+            "route_tolerance_m",
+        ]
+
+
+@pytest.fixture
+def replay_tracks() -> tuple[str, str, str]:
+    point = _observation("2026-11-28T18:50:00Z", [65.53, 57.15])
+    track = json.dumps([point])
+    equivalent = json.dumps(
+        [point | {"observed_at": "2026-11-28T23:50:00+05:00", "speed_mps": 0.0}],
+        indent=2,
+        sort_keys=True,
+    )
+    return track, equivalent, json.dumps([point | {"speed_mps": 1}])
+
+
+def test_equivalent_concurrent_imports_reuse_run_after_catalog_change(
+    import_client: ImportClient, replay_tracks: tuple[str, str, str]
+) -> None:
+    key = token_hex(16)
+    track, equivalent, different = replay_tracks
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        original_future = pool.submit(import_client.post_track, track, key=key)
+        repeat_future = pool.submit(
+            import_client.post_track, equivalent, key=key, rules_filename="rules.json"
+        )
+        original, repeat = original_future.result(), repeat_future.result()
+    assert original.status_code == repeat.status_code == 201
+    assert repeat.headers["Location"] == original.headers["Location"]
+    assert repeat.json() == original.json()
+
+    asyncio.run(_clear_catalog())
+    replay = import_client.post_track(equivalent, key=key)
+    assert replay.status_code == 201
+    assert replay.headers["Location"] == original.headers["Location"]
+    assert replay.json() == original.json()
+    conflict = import_client.post_track(different, key=key)
+    assert conflict.status_code == 409
+    assert conflict.json() == {"code": "idempotency_conflict"}
+
+
+@pytest.fixture
+def diverted_track(catalog_plan: Response) -> str:
+    start_visit, missed_visit, _, late_visit, finish_visit = catalog_plan.json()[
+        "visits"
+    ]
+    start = datetime.fromisoformat(start_visit["planned_at"])
+    on_route = start_visit["coordinates"]
+    off_route = [66, 58]
+    points = [
+        _observation((start + timedelta(seconds=seconds)).isoformat(), coordinates)
+        for seconds, coordinates in enumerate(
+            [
+                on_route,
+                off_route,
+                off_route,
+                on_route,
+                off_route,
+                off_route,
+                on_route,
+                off_route,
+                on_route,
+            ]
+        )
+    ]
+    missed_at = datetime.fromisoformat(missed_visit["planned_at"])
+    points.extend(
+        _observation((missed_at + timedelta(seconds=seconds)).isoformat(), on_route)
+        for seconds in range(-15, 61, 15)
+    )
+    late_at = datetime.fromisoformat(late_visit["planned_at"]) + timedelta(minutes=3)
+    points.extend(
+        [
+            _observation(late_at.isoformat(), late_visit["coordinates"]),
+            _observation(finish_visit["planned_at"], finish_visit["coordinates"]),
+        ]
+    )
+
+    return json.dumps(points)
+
+
+def test_import_explains_deviations_schedule_violation_and_stop_coverage(
+    import_client: ImportClient, diverted_track: str
+) -> None:
+    client = import_client.http
+    response = import_client.post_track(diverted_track)
+    assert response.status_code == 201
+    (assignment,) = response.json()["assignments"]
+    location = response.headers["Location"]
+    trip_url = f"{location}/trips/{assignment['run_trip_id']}"
+    report = client.get(f"{trip_url}/report")
+    assert report.status_code == 200
+    result = report.json()
+    episodes = result["episodes"]
+    assert len(episodes) == 2
+    assert [episode["duration_s"] for episode in episodes] == [2, 2]
+    assert [episode["end_reason"] for episode in episodes] == ["returned", "returned"]
+    assert all(episode["from_visit_id"] == "v7-start" for episode in episodes)
+    assert all(episode["to_visit_id"] == "v7-stroitel" for episode in episodes)
+    assert [v["status"] for v in result["stops"]["visits"]] == [
+        "confirmed",
+        "missed",
+        "unconfirmed",
+        "confirmed",
+        "confirmed",
+    ]
+    assert result["stops"]["visits"][3]["schedule_status"] == "late"
+    assert result["stops"]["visits"][3]["delta_s"] == 180
+    assert result["decision"]["verdict"] == "fail"
+    reasons = {reason["rule"]: reason for reason in result["decision"]["reasons"]}
+    assert reasons["min_confirmed_fraction"]["actual"] == 0.6
+    assert reasons["min_confirmed_fraction"]["visit_ids"] == [
+        "v7-stroitel",
+        "v7-square",
+    ]
+    assert reasons["fail_on_deviation"]["event_ids"] == [
+        e["event_id"] for e in episodes
+    ]
+    assert reasons["fail_on_schedule_violation"]["visit_ids"] == ["v7-university"]
+
+    series = client.get(f"{trip_url}/series")
+    assert series.status_code == 200
+    chart = series.json()
+    assert chart["run_id"] == assignment["run_id"]
+    assert chart["run_trip_id"] == assignment["run_trip_id"]
+    assert chart["route_tolerance_m"] == IMPORT_RULES["route_tolerance_m"]
+    assert chart["episodes"] == episodes
+    assert chart["visits"] == result["stops"]["visits"]
+    assert {sample["quality"] for sample in chart["distances"]} == {
+        "observed",
+        "estimated",
+        "unconfirmed",
+    }
+    assert all(
+        sample["coordinates"] is sample["distance_m"] is None
+        for sample in chart["distances"]
+        if sample["quality"] == "unconfirmed"
+    )
+    for visit in chart["visits"][1:3]:
+        passages = client.get(f"{location}/stops/{visit['stop_id']}/visits")
+        assert passages.status_code == 200
+        assert [passage["visit"] for passage in passages.json()] == [visit]
+
+
+@pytest.fixture
+def equal_time_track(catalog_plan: Response) -> str:
+    first, second, *_ = catalog_plan.json()["visits"]
+    at = datetime.fromisoformat(first["planned_at"]).astimezone(UTC).isoformat()
+    return json.dumps(
+        [_observation(at, visit["coordinates"]) for visit in (first, second)]
+    )
+
+
+def test_import_preserves_file_order_for_equal_observation_times(
+    import_client: ImportClient, equal_time_track: str
+) -> None:
+    client = import_client.http
+    response = import_client.post_track(equal_time_track)
+    assert response.status_code == 201
+    (assignment,) = response.json()["assignments"]
+    result = client.get(
+        f"{response.headers['Location']}/trips/{assignment['run_trip_id']}/report"
+    )
+    assert result.status_code == 200
+    report = result.json()
+    assert report["actual_start"] == report["actual_end"]
+    assert [visit["status"] for visit in report["stops"]["visits"][:2]] == [
+        "confirmed",
+        "confirmed",
+    ]
+
+
+@pytest.fixture
+def overlapping_stop_track(catalog_plan: Response) -> str:
+    first, second, *_ = catalog_plan.json()["visits"]
+    return json.dumps(
+        [
+            _observation(first["planned_at"], second["coordinates"]),
+            _observation(second["planned_at"], second["coordinates"]),
+        ]
+    )
+
+
+def test_import_matches_overlapping_stops_in_plan_order(
+    import_client: ImportClient, overlapping_stop_track: str
+) -> None:
+    import_client.rules["stop_radius_m"] = 1_000
+    response = import_client.post_track(overlapping_stop_track)
+    assert response.status_code == 201
+    (assignment,) = response.json()["assignments"]
+    report = import_client.http.get(
+        f"{response.headers['Location']}/trips/{assignment['run_trip_id']}/report"
+    )
+    assert report.status_code == 200
+    visits = report.json()["stops"]["visits"]
+    assert [visit["schedule_status"] for visit in visits[:2]] == ["on_time", "on_time"]
+
+
+@pytest.fixture
+def early_return_track(catalog_plan: Response) -> str:
+    first, *_ = catalog_plan.json()["visits"]
+    return json.dumps(
+        [
+            _observation(first["planned_at"], first["coordinates"]),
+            _observation("2026-11-28T23:52:52.800+05:00", [65.538210, 57.150890]),
+            _observation("2026-11-29T00:02:00+05:00", first["coordinates"]),
+        ]
+    )
+
+
+def test_import_confirms_early_return_and_leaves_gaps_unconfirmed(
+    import_client: ImportClient, early_return_track: str
+) -> None:
+    response = import_client.post_track(early_return_track)
+    assert response.status_code == 201
+    (assignment,) = response.json()["assignments"]
+    report = import_client.http.get(
+        f"{response.headers['Location']}/trips/{assignment['run_trip_id']}/report"
+    )
+    assert report.status_code == 200
+    visits = report.json()["stops"]["visits"]
+    assert visits[0]["schedule_status"] == "on_time"
+    assert [visit["status"] for visit in visits[1:-1]] == ["unconfirmed"] * 3
+    assert visits[-1]["status"] == "confirmed"
+    assert visits[-1]["schedule_status"] == "early"
+
+
+@pytest.fixture
+def shared_segment_track(catalog_plan: Response) -> str:
+    start = [0.0, 0.0]
+    junction = [0.001, 0]
+    first_stop = [0.002, 0]
+    second_stop = [0.002, 0.001]
+    last_stop = [0.001, 0.001]
+
+    async def arrange_route() -> None:
+        engine = make_engine(DatabaseSettings())
+        try:
+            async with open_session(make_session_factory(engine)) as session:
+                await session.execute(
+                    update(Direction)
+                    .where(Direction.direction_id == "d7-loop")
+                    .values(
+                        geometry={
+                            "type": "LineString",
+                            "coordinates": [
+                                start,
+                                junction,
+                                first_stop,
+                                second_stop,
+                                last_stop,
+                                junction,
+                                start,
+                            ],
+                        }
+                    )
+                )
+                for stop_id, (lon, lat) in (
+                    ("station", start),
+                    ("dk-stroitel", first_stop),
+                    ("square", second_stop),
+                    ("university", last_stop),
+                ):
+                    await session.execute(
+                        update(Stop)
+                        .where(Stop.stop_id == stop_id)
+                        .values(longitude=lon, latitude=lat)
+                    )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(arrange_route())
+    at = datetime.fromisoformat(catalog_plan.json()["departure_at"])
+    coordinates = [
+        start,
+        first_stop,
+        second_stop,
+        last_stop,
+        junction,
+        [0.0008, -0.002],
+        [0.0005, -0.002],
+        start,
+    ]
+    return json.dumps(
+        [
+            _observation((at + timedelta(seconds=index * 5)).isoformat(), point)
+            for index, point in enumerate(coordinates)
+        ]
+    )
+
+
+def test_import_locates_returning_deviation_on_a_shared_route_segment(
+    import_client: ImportClient, shared_segment_track: str
+) -> None:
+    response = import_client.post_track(shared_segment_track)
+    assert response.status_code == 201
+    (assignment,) = response.json()["assignments"]
+    report = import_client.http.get(
+        f"{response.headers['Location']}/trips/{assignment['run_trip_id']}/report"
+    )
+    assert report.status_code == 200
+    (episode,) = report.json()["episodes"]
+    assert episode["from_visit_id"] == "v7-university"
+    assert episode["to_visit_id"] == "v7-finish"

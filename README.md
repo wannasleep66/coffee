@@ -58,4 +58,6 @@ pnpm dev
 
 Клиент Centrifugo получает короткоживущий JWT через `POST /api/realtime/subscription` и обновляет его через `getToken`. Ручка принимает Bearer JWT сессии. Сервер проверяет подпись и срок действия, переносит `sub` в отдельный токен Centrifugo и подписывает его ключом realtime. Фронт запускает клиент после получения сессии. Ключ HTTP API доступен только серверу. Redis Streams можно задействовать через предоставляемый Dishka Redis-клиент при появлении потребителя.
 
+Тест эфира проверяет HTTP-снимки через PostgreSQL. Чтобы он также проверил подписку, запусти Centrifugo из Compose с ключом API и передай тестам те же значения в `CENTRIFUGO_API_KEY` и `COFFEE_TEST_CENTRIFUGO_TOKEN_SECRET`.
+
 API-тесты запускает `uv run --group test pytest`. Установи Git-хук командой `uv run pre-commit install`. Соглашения по модулям и DI приведены в [правилах проекта](AGENTS.md).

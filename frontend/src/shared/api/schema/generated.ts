@@ -38,6 +38,126 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/runs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start Run */
+    post: operations["start_run_api_runs_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/runs/{run_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Run */
+    get: operations["get_run_api_runs__run_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update Run */
+    patch: operations["update_run_api_runs__run_id__patch"];
+    trace?: never;
+  };
+  "/api/runs/{run_id}/live": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Live */
+    get: operations["getLive"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/runs/{run_id}/stops/{stop_id}/visits": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Stop Visits */
+    get: operations["get_stop_visits_api_runs__run_id__stops__stop_id__visits_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/runs/{run_id}/trips/{run_trip_id}/plan": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Recorded Plan */
+    get: operations["get_recorded_plan_api_runs__run_id__trips__run_trip_id__plan_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/runs/{run_id}/trips/{run_trip_id}/report": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Report */
+    get: operations["get_report_api_runs__run_id__trips__run_trip_id__report_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/runs/{run_id}/trips/{run_trip_id}/series": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Series */
+    get: operations["get_series_api_runs__run_id__trips__run_trip_id__series_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/routes": {
     parameters: {
       query?: never;
@@ -144,6 +264,108 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** AssignedTripSchema */
+    AssignedTripSchema: {
+      /** Run Id */
+      run_id: string;
+      /** Run Trip Id */
+      run_trip_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /** Trip Id */
+      trip_id: string;
+      /** Route Id */
+      route_id: string;
+      /** Direction Id */
+      direction_id: string;
+      /** Plan Version */
+      plan_version: string;
+      state: components["schemas"]["TripState"];
+    };
+    /** AssignmentSchema */
+    AssignmentSchema: {
+      /** Bus Id */
+      bus_id: string;
+      /** Trip Id */
+      trip_id: string;
+      /** Plan Version */
+      plan_version: string;
+    };
+    /** ChartSchema */
+    ChartSchema: {
+      /** Run Id */
+      run_id: string;
+      /** Run Trip Id */
+      run_trip_id: string;
+      /** Route Tolerance M */
+      route_tolerance_m: number;
+      /** Distances */
+      distances: components["schemas"]["DistanceSampleSchema"][];
+      /** Episodes */
+      episodes: components["schemas"]["EpisodeSchema"][];
+      /** Visits */
+      visits: components["schemas"]["VisitResultSchema"][];
+    };
+    /** @enum {string} */
+    Connection: "waiting" | "online" | "lost" | "finished";
+    /** DashboardSchema */
+    DashboardSchema: {
+      /** Run Id */
+      run_id: string;
+      state: components["schemas"]["RunState"];
+      /**
+       * Simulation At
+       * Format: date-time
+       */
+      simulation_at: string;
+      /** Buses On Line */
+      buses_on_line: number;
+      /** Open Deviations */
+      open_deviations: number;
+      /** Passed */
+      passed: number;
+      /** Failed */
+      failed: number;
+      /** Recent Events */
+      recent_events: components["schemas"]["DetectedEventSchema"][];
+    };
+    /** DecisionSchema */
+    DecisionSchema: {
+      verdict: components["schemas"]["Outcome"];
+      /** Reasons */
+      reasons: components["schemas"]["ReasonSchema"][];
+    };
+    /** DetectedEventSchema */
+    DetectedEventSchema: {
+      /** Run Id */
+      run_id: string;
+      /** Run Trip Id */
+      run_trip_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /** Trip Id */
+      trip_id: string;
+      /** Route Id */
+      route_id: string;
+      /** Direction Id */
+      direction_id: string;
+      /** Plan Version */
+      plan_version: string;
+      /** Event Id */
+      event_id: string;
+      kind: components["schemas"]["EventKind"];
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string;
+      /** Ended At */
+      ended_at: string | null;
+      /** Coordinates */
+      coordinates: [number, number] | null;
+      /** Visit Id */
+      visit_id: string | null;
+    };
     /** DetourPathSchema */
     DetourPathSchema: {
       /** Direction Id */
@@ -166,6 +388,18 @@ export interface components {
       detour_length_m: number;
       /** Full Length M */
       full_length_m: number;
+    };
+    /** DetourSchema */
+    DetourSchema: {
+      /** Scenario Id */
+      scenario_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /**
+       * Kind
+       * @constant
+       */
+      kind: "detour";
     };
     /** DirectionPlanSchema */
     DirectionPlanSchema: {
@@ -205,10 +439,175 @@ export interface components {
       /** To Stop Name */
       to_stop_name: string;
     };
+    /** DistanceSampleSchema */
+    DistanceSampleSchema: {
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string;
+      /** Coordinates */
+      coordinates: [number, number] | null;
+      /** Distance M */
+      distance_m: number | null;
+      quality: components["schemas"]["Quality"];
+    };
+    /** EarlySchema */
+    EarlySchema: {
+      /** Scenario Id */
+      scenario_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /**
+       * Kind
+       * @constant
+       */
+      kind: "early";
+      /** Visit Id */
+      visit_id: string;
+      /** Advance S */
+      advance_s: number;
+    };
+    /** @enum {string} */
+    EndReason: "returned" | "trip_ended";
+    /** EpisodeSchema */
+    EpisodeSchema: {
+      /** Event Id */
+      event_id: string;
+      /** From Visit Id */
+      from_visit_id: string;
+      /** To Visit Id */
+      to_visit_id: string;
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string;
+      /** Ended At */
+      ended_at: string | null;
+      /** Duration S */
+      duration_s: number | null;
+      /** Max Distance M */
+      max_distance_m: number;
+      /** Exit Coordinates */
+      exit_coordinates: [number, number];
+      /** Return Coordinates */
+      return_coordinates: [number, number] | null;
+      end_reason: components["schemas"]["EndReason"] | null;
+    };
     /** ErrorSchema */
     ErrorSchema: {
       /** Code */
       code: string;
+    };
+    /** @enum {string} */
+    EventKind: "deviation" | "missed_stop" | "early" | "late" | "gps_gap";
+    /** ExplicitDetourSchema */
+    ExplicitDetourSchema: {
+      /** Scenario Id */
+      scenario_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /**
+       * Kind
+       * @constant
+       */
+      kind: "detour";
+      /** Exit Node Id */
+      exit_node_id: number;
+      /** Rejoin Node Id */
+      rejoin_node_id: number;
+    };
+    /** @enum {string} */
+    FailureRule:
+      | "min_confirmed_fraction"
+      | "fail_on_deviation"
+      | "fail_on_schedule_violation";
+    /** FormValidationErrorSchema */
+    FormValidationErrorSchema: {
+      /** Detail */
+      detail: components["schemas"]["FormValidationIssueSchema"][];
+    };
+    /** FormValidationIssueSchema */
+    FormValidationIssueSchema: {
+      /** Loc */
+      loc: (string | number)[];
+      /** Msg */
+      msg: string;
+      /** Type */
+      type: string;
+    };
+    /** GpsLossSchema */
+    GpsLossSchema: {
+      /** Scenario Id */
+      scenario_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /** Offset S */
+      offset_s: number;
+      /** Duration S */
+      duration_s: number;
+      /**
+       * Kind
+       * @constant
+       */
+      kind: "gps_loss";
+    };
+    /** GpsNoiseSchema */
+    GpsNoiseSchema: {
+      /** Scenario Id */
+      scenario_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /** Offset S */
+      offset_s: number;
+      /** Duration S */
+      duration_s: number;
+      /**
+       * Kind
+       * @constant
+       */
+      kind: "gps_noise";
+      /** Max Offset M */
+      max_offset_m: number;
+    };
+    /** GpsOutlierSchema */
+    GpsOutlierSchema: {
+      /** Scenario Id */
+      scenario_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /**
+       * Kind
+       * @constant
+       */
+      kind: "gps_outlier";
+      /** Offset S */
+      offset_s: number;
+      /** Offset M */
+      offset_m: number;
+    };
+    /** GpsPointSchema */
+    GpsPointSchema: {
+      /** Run Id */
+      run_id: string;
+      /** Run Trip Id */
+      run_trip_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /** Seq */
+      seq: number;
+      /**
+       * Observed At
+       * Format: date-time
+       */
+      observed_at: string;
+      /** Coordinates */
+      coordinates: [number, number];
+      /** Speed Mps */
+      speed_mps: number;
+      /** Heading Deg */
+      heading_deg: number | null;
     };
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -223,6 +622,22 @@ export interface components {
        */
       status: "ok" | "error";
     };
+    /** LateSchema */
+    LateSchema: {
+      /** Scenario Id */
+      scenario_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /**
+       * Kind
+       * @constant
+       */
+      kind: "late";
+      /** Visit Id */
+      visit_id: string;
+      /** Delay S */
+      delay_s: number;
+    };
     /** LineStringGeometrySchema */
     LineStringGeometrySchema: {
       /**
@@ -234,6 +649,63 @@ export interface components {
       /** Coordinates */
       coordinates: [number, number][];
     };
+    /** LiveBusSchema */
+    LiveBusSchema: {
+      /** Run Id */
+      run_id: string;
+      /** Run Trip Id */
+      run_trip_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /** Trip Id */
+      trip_id: string;
+      /** Route Id */
+      route_id: string;
+      /** Direction Id */
+      direction_id: string;
+      /** Plan Version */
+      plan_version: string;
+      state: components["schemas"]["TripState"];
+      last_point: components["schemas"]["GpsPointSchema"] | null;
+      connection: components["schemas"]["Connection"];
+    };
+    /** LiveSchema */
+    LiveSchema: {
+      summary: components["schemas"]["DashboardSchema"];
+      /** Buses */
+      buses: components["schemas"]["LiveBusSchema"][];
+      /** Open Episodes */
+      open_episodes: components["schemas"]["OpenEpisodeSchema"][];
+      /** Revision */
+      revision: number;
+    };
+    /** MotionSchema */
+    MotionSchema: {
+      /** Gps Interval S */
+      gps_interval_s: number;
+      /** Max Speed Mps */
+      max_speed_mps: number;
+      /** Acceleration Mps2 */
+      acceleration_mps2: number;
+      /** Braking Mps2 */
+      braking_mps2: number;
+      /** Dwell S */
+      dwell_s: number;
+      /** Speed Variation Mps */
+      speed_variation_mps: number;
+      /** Gps Jitter M */
+      gps_jitter_m: number;
+    };
+    /** OpenEpisodeSchema */
+    OpenEpisodeSchema: {
+      /** Run Id */
+      run_id: string;
+      /** Run Trip Id */
+      run_trip_id: string;
+      episode: components["schemas"]["EpisodeSchema"];
+    };
+    /** @enum {string} */
+    Outcome: "pass" | "fail";
     /** PlannedStopVisitSchema */
     PlannedStopVisitSchema: {
       /** Position */
@@ -253,6 +725,62 @@ export interface components {
        */
       planned_at: string;
       source: components["schemas"]["ScheduleTimeSource"];
+    };
+    /** @enum {string} */
+    Quality: "observed" | "estimated" | "unconfirmed";
+    /** ReasonSchema */
+    ReasonSchema: {
+      rule: components["schemas"]["FailureRule"];
+      /** Required */
+      required: number | boolean;
+      /** Actual */
+      actual: number | boolean;
+      /** Visit Ids */
+      visit_ids: string[];
+      /** Event Ids */
+      event_ids: string[];
+    };
+    /** ReportSchema */
+    ReportSchema: {
+      /** Run Id */
+      run_id: string;
+      /** Run Trip Id */
+      run_trip_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /** Trip Id */
+      trip_id: string;
+      /** Route Id */
+      route_id: string;
+      /** Direction Id */
+      direction_id: string;
+      /** Plan Version */
+      plan_version: string;
+      state: components["schemas"]["TripState"];
+      /**
+       * Planned Start
+       * Format: date-time
+       */
+      planned_start: string;
+      /**
+       * Planned End
+       * Format: date-time
+       */
+      planned_end: string;
+      /** Actual Start */
+      actual_start: string | null;
+      /** Actual End */
+      actual_end: string | null;
+      /** Observed From */
+      observed_from: string | null;
+      /** Observed To */
+      observed_to: string | null;
+      rules: components["schemas"]["RulesSchema"];
+      stops: components["schemas"]["StopResultSchema"];
+      /** Episodes */
+      episodes: components["schemas"]["EpisodeSchema"][];
+      decision: components["schemas"]["DecisionSchema"] | null;
+      reference_verdict: components["schemas"]["Outcome"] | null;
     };
     /** ResolvedTripPlanSchema */
     ResolvedTripPlanSchema: {
@@ -310,6 +838,83 @@ export interface components {
       /** Directions */
       directions: components["schemas"]["DirectionSummarySchema"][];
     };
+    /** RulesSchema */
+    RulesSchema: {
+      /** Route Tolerance M */
+      route_tolerance_m: number;
+      /** Stop Radius M */
+      stop_radius_m: number;
+      /** Max Gps Gap S */
+      max_gps_gap_s: number;
+      /** Early Tolerance S */
+      early_tolerance_s: number;
+      /** Late Tolerance S */
+      late_tolerance_s: number;
+      /** Min Confirmed Fraction */
+      min_confirmed_fraction: number;
+      /** Fail On Deviation */
+      fail_on_deviation: boolean;
+      /** Fail On Schedule Violation */
+      fail_on_schedule_violation: boolean;
+      /** Match Tolerance S */
+      match_tolerance_s: number;
+    };
+    /** RunCreatedSchema */
+    RunCreatedSchema: {
+      /** Run Id */
+      run_id: string;
+      state: components["schemas"]["RunState"];
+      /** Assignments */
+      assignments: components["schemas"]["AssignedTripSchema"][];
+    };
+    /** RunDetailSchema */
+    RunDetailSchema: {
+      /** Run Id */
+      run_id: string;
+      state: components["schemas"]["RunState"];
+      /** Assignments */
+      assignments: components["schemas"]["AssignedTripSchema"][];
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: "import" | "simulation";
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Route Ids */
+      route_ids: string[];
+      /** Bus Count */
+      bus_count: number;
+      rules: components["schemas"]["RulesSchema"];
+      settings: components["schemas"]["RunRequestSchema"] | null;
+      /** Recorded From */
+      recorded_from: string | null;
+      /** Recorded To */
+      recorded_to: string | null;
+    };
+    /** RunRequestSchema */
+    RunRequestSchema: {
+      /** Assignments */
+      assignments: components["schemas"]["AssignmentSchema"][];
+      motion: components["schemas"]["MotionSchema"];
+      rules: components["schemas"]["RulesSchema"];
+      /** Scenario */
+      scenario: (
+        | components["schemas"]["TrafficSchema"]
+        | components["schemas"]["EarlySchema"]
+        | components["schemas"]["LateSchema"]
+        | components["schemas"]["DetourSchema"]
+        | components["schemas"]["ExplicitDetourSchema"]
+        | components["schemas"]["GpsLossSchema"]
+        | components["schemas"]["GpsNoiseSchema"]
+        | components["schemas"]["GpsOutlierSchema"]
+      )[];
+    };
+    /** @enum {string} */
+    RunState: "running" | "completed" | "stopped" | "failed";
     /** ScheduleEntrySchema */
     ScheduleEntrySchema: {
       /** Visit Id */
@@ -325,7 +930,46 @@ export interface components {
     /** @enum {string} */
     ScheduleEventType: "departure" | "arrival";
     /** @enum {string} */
+    ScheduleStatus: "early" | "on_time" | "late";
+    /** @enum {string} */
     ScheduleTimeSource: "published" | "estimated";
+    /** StopPassageSchema */
+    StopPassageSchema: {
+      /** Run Id */
+      run_id: string;
+      /** Run Trip Id */
+      run_trip_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /** Trip Id */
+      trip_id: string;
+      /** Route Id */
+      route_id: string;
+      /** Direction Id */
+      direction_id: string;
+      /** Plan Version */
+      plan_version: string;
+      visit: components["schemas"]["VisitResultSchema"];
+    };
+    /** StopResultSchema */
+    StopResultSchema: {
+      /** Visits */
+      visits: components["schemas"]["VisitResultSchema"][];
+      /** Confirmed Count */
+      confirmed_count: number;
+      /** Planned Count */
+      planned_count: number;
+      /** Confirmed Fraction */
+      confirmed_fraction: number;
+    };
+    /** StopRunSchema */
+    StopRunSchema: {
+      /**
+       * State
+       * @constant
+       */
+      state: "stopped";
+    };
     /** StopSchema */
     StopSchema: {
       /** Stop Id */
@@ -340,6 +984,24 @@ export interface components {
       /** Token */
       token: string;
     };
+    /** TrafficSchema */
+    TrafficSchema: {
+      /** Scenario Id */
+      scenario_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /** Offset S */
+      offset_s: number;
+      /** Duration S */
+      duration_s: number;
+      /**
+       * Kind
+       * @constant
+       */
+      kind: "traffic";
+      /** Speed Factor */
+      speed_factor: number;
+    };
     /** TripPlanSchema */
     TripPlanSchema: {
       /** Trip Id */
@@ -351,6 +1013,8 @@ export interface components {
       /** Schedule */
       schedule: components["schemas"]["ScheduleEntrySchema"][];
     };
+    /** @enum {string} */
+    TripState: "scheduled" | "running" | "completed" | "interrupted" | "failed";
     /** TripSummarySchema */
     TripSummarySchema: {
       /** Trip Id */
@@ -382,6 +1046,24 @@ export interface components {
       /** Context */
       ctx?: Record<string, never>;
     };
+    /** VisitResultSchema */
+    VisitResultSchema: {
+      /** Visit Id */
+      visit_id: string;
+      /** Stop Id */
+      stop_id: string;
+      /**
+       * Planned At
+       * Format: date-time
+       */
+      planned_at: string;
+      status: components["schemas"]["VisitStatus"];
+      /** Observed At */
+      observed_at: string | null;
+      /** Delta S */
+      delta_s: number | null;
+      schedule_status: components["schemas"]["ScheduleStatus"] | null;
+    };
     /** VisitSchema */
     VisitSchema: {
       /** Visit Id */
@@ -389,6 +1071,122 @@ export interface components {
       /** Stop Id */
       stop_id: string;
     };
+    /** @enum {string} */
+    VisitStatus: "pending" | "confirmed" | "missed" | "unconfirmed";
+    /** EpisodeUpdated */
+    EpisodeUpdated: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "episode_updated";
+      payload: components["schemas"]["EpisodeUpdatedPayload"];
+    };
+    /** EpisodeUpdatedPayload */
+    EpisodeUpdatedPayload: {
+      /** Run Id */
+      run_id: string;
+      /** Run Trip Id */
+      run_trip_id: string;
+      revision: components["schemas"]["Revision"];
+      episode: components["schemas"]["EpisodeSchema"];
+    };
+    /** GpsPointRecorded */
+    GpsPointRecorded: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "gps_point";
+      payload: components["schemas"]["GpsPointRecordedPayload"];
+    };
+    /** GpsPointRecordedPayload */
+    GpsPointRecordedPayload: {
+      /** Run Id */
+      run_id: string;
+      /** Run Trip Id */
+      run_trip_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /** Seq */
+      seq: number;
+      /**
+       * Observed At
+       * Format: date-time
+       */
+      observed_at: string;
+      /** Coordinates */
+      coordinates: [number, number];
+      /** Speed Mps */
+      speed_mps: number;
+      /** Heading Deg */
+      heading_deg: number | null;
+      revision: components["schemas"]["Revision"];
+    };
+    Revision: number;
+    /** RunUpdated */
+    RunUpdated: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "run_updated";
+      payload: components["schemas"]["RunUpdatedPayload"];
+    };
+    /** RunUpdatedPayload */
+    RunUpdatedPayload: {
+      /** Run Id */
+      run_id: string;
+      revision: components["schemas"]["Revision"];
+      state: components["schemas"]["RunState"];
+      /**
+       * Simulation At
+       * Format: date-time
+       */
+      simulation_at: string;
+    };
+    /** TripUpdated */
+    TripUpdated: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "trip_updated";
+      payload: components["schemas"]["TripUpdatedPayload"];
+    };
+    /** TripUpdatedPayload */
+    TripUpdatedPayload: {
+      /** Run Id */
+      run_id: string;
+      /** Run Trip Id */
+      run_trip_id: string;
+      revision: components["schemas"]["Revision"];
+      state: components["schemas"]["TripState"];
+    };
+    /** VisitUpdated */
+    VisitUpdated: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "visit_updated";
+      payload: components["schemas"]["VisitUpdatedPayload"];
+    };
+    /** VisitUpdatedPayload */
+    VisitUpdatedPayload: {
+      /** Run Id */
+      run_id: string;
+      /** Run Trip Id */
+      run_trip_id: string;
+      revision: components["schemas"]["Revision"];
+      visit: components["schemas"]["VisitResultSchema"];
+    };
+    RealtimeEvent:
+      | components["schemas"]["GpsPointRecorded"]
+      | components["schemas"]["RunUpdated"]
+      | components["schemas"]["EpisodeUpdated"]
+      | components["schemas"]["VisitUpdated"]
+      | components["schemas"]["TripUpdated"];
   };
   responses: never;
   parameters: never;
@@ -434,6 +1232,394 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SubscriptionResponseSchema"];
+        };
+      };
+    };
+  };
+  start_run_api_runs_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        "idempotency-key"?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RunRequestSchema"];
+        "multipart/form-data": {
+          /** Bus Id */
+          bus_id: string;
+          /** Trip Id */
+          trip_id: string;
+          /** Plan Version */
+          plan_version: string;
+          /** RulesSchema */
+          rules: {
+            /** Route Tolerance M */
+            route_tolerance_m: number;
+            /** Stop Radius M */
+            stop_radius_m: number;
+            /** Max Gps Gap S */
+            max_gps_gap_s: number;
+            /** Early Tolerance S */
+            early_tolerance_s: number;
+            /** Late Tolerance S */
+            late_tolerance_s: number;
+            /** Min Confirmed Fraction */
+            min_confirmed_fraction: number;
+            /** Fail On Deviation */
+            fail_on_deviation: boolean;
+            /** Fail On Schedule Violation */
+            fail_on_schedule_violation: boolean;
+            /** Match Tolerance S */
+            match_tolerance_s: number;
+          };
+          /**
+           * File
+           * Format: binary
+           * @description UTF-8 JSON array of observations in chronological order. Ties keep their file order.
+           */
+          file: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Simulation accepted or GPS import completed. */
+      201: {
+        headers: {
+          Location: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunCreatedSchema"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | components["schemas"]["ErrorSchema"]
+            | components["schemas"]["FormValidationErrorSchema"];
+        };
+      };
+    };
+  };
+  get_run_api_runs__run_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunDetailSchema"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_run_api_runs__run_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StopRunSchema"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunDetailSchema"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  getLive: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LiveSchema"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_stop_visits_api_runs__run_id__stops__stop_id__visits_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+        stop_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StopPassageSchema"][];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_recorded_plan_api_runs__run_id__trips__run_trip_id__plan_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+        run_trip_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ResolvedTripPlanSchema"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_report_api_runs__run_id__trips__run_trip_id__report_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+        run_trip_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReportSchema"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_series_api_runs__run_id__trips__run_trip_id__series_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+        run_trip_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ChartSchema"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

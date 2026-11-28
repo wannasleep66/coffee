@@ -394,7 +394,7 @@
               "type": "string",
               "minLength": 1
             },
-            "description": "Повтор с тем же ключом и эквивалентным содержимым возвращает исходные 201 и Location. Другое содержимое даёт 409 idempotency_conflict. Ключ сохраняется на время хранения прогона."
+            "description": "Повтор с тем же ключом и эквивалентным содержимым возвращает исходные 201 и Location. Для импорта сравниваются автобус, рейс, версия плана, правила и значения наблюдений в порядке файла. Форматирование JSON, порядок ключей объекта, имя файла и запись того же момента с другим смещением часового пояса не влияют на сравнение. Другое содержимое даёт 409 idempotency_conflict. Ключ сохраняется на время хранения прогона."
           }
         ],
         "responses": {
@@ -478,8 +478,9 @@
                 "schema": {
                   "$ref": "#/components/schemas/ErrorSchema"
                 },
-                "example": {
-                  "code": "plan_version_mismatch"
+                "examples": {
+                  "planVersionMismatch": { "value": { "code": "plan_version_mismatch" } },
+                  "idempotencyConflict": { "value": { "code": "idempotency_conflict" } }
                 }
               }
             }
@@ -521,6 +522,7 @@
               },
               "examples": {
                 "new": {
+                  "x-status": "implemented",
                   "value": {
                     "assignments": [
                       {
@@ -568,6 +570,7 @@
               }
             },
             "multipart/form-data": {
+              "x-status": "implemented",
               "schema": {
                 "$ref": "#/components/schemas/ImportForm"
               },
@@ -736,7 +739,8 @@
             "$ref": "#/components/responses/InvalidRequest"
           }
         },
-        "x-status": "planned"
+        "description": "Для импорта возвращает сохранённые правила, назначение и границы записи. Поле settings равно null.",
+        "x-status": "implemented"
       },
       "patch": {
         "operationId": "updateRun",
@@ -798,7 +802,7 @@
           }
         },
         "description": "Установить stopped и сохранить все принятые данные. Повтор уже применённого PATCH возвращает тот же прогон. Для completed или failed переход отклоняется с 409 run_state_conflict.",
-        "x-status": "planned"
+        "x-status": "implemented"
       }
     },
     "/api/runs/{run_id}/trips/{run_trip_id}/plan": {
@@ -844,7 +848,8 @@
             "$ref": "#/components/responses/InvalidRequest"
           }
         },
-        "x-status": "planned"
+        "description": "План сохранён на момент создания прогона и остаётся доступен после изменения каталога.",
+        "x-status": "implemented"
       }
     },
     "/api/runs/{run_id}/live": {
@@ -882,7 +887,7 @@
             "$ref": "#/components/responses/InvalidRequest"
           }
         },
-        "x-status": "planned"
+        "x-status": "implemented"
       }
     },
     "/api/runs/{run_id}/history": {
@@ -996,7 +1001,7 @@
             "$ref": "#/components/responses/InvalidRequest"
           }
         },
-        "x-status": "planned"
+        "x-status": "implemented"
       }
     },
     "/api/runs/{run_id}/trips/{run_trip_id}/report": {
@@ -1042,8 +1047,8 @@
             "$ref": "#/components/responses/InvalidRequest"
           }
         },
-        "description": "Для текущего или прерванного рейса decision=null. После завершения decision содержит правила с причинами. У импортированного рейса reference_verdict=null.",
-        "x-status": "planned"
+        "description": "Для текущего или прерванного рейса decision=null. После завершения decision содержит правила с причинами. В импорте actual_start и observed_from берутся из первой точки файла, actual_end и observed_to — из последней. У импортированного рейса reference_verdict=null.",
+        "x-status": "implemented"
       }
     },
     "/api/runs/{run_id}/trips/{run_trip_id}/comparison": {
@@ -1210,7 +1215,7 @@
             "$ref": "#/components/responses/InvalidRequest"
           }
         },
-        "x-status": "planned"
+        "x-status": "implemented"
       }
     },
     "/api/runs/{run_id}/datasets/gps": {
@@ -3010,6 +3015,26 @@
           }
         ]
       },
+      "Observation": {
+        "type": "object",
+        "properties": {
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Время с часовым поясом и точностью до микросекунд включительно."
+          },
+          "coordinates": { "$ref": "#/components/schemas/Coordinates" },
+          "speed_mps": { "type": "number", "minimum": 0 },
+          "heading_deg": {
+            "anyOf": [
+              { "type": "number", "minimum": 0, "exclusiveMaximum": 360 },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["observed_at", "coordinates", "speed_mps", "heading_deg"],
+        "additionalProperties": false
+      },
       "GpsPoint": {
         "type": "object",
         "properties": {
@@ -4656,7 +4681,29 @@
           "file": {
             "type": "string",
             "format": "binary",
-            "description": "Файл UTF-8 JSON — массив Observation одного автобуса, минимум одна точка."
+            "contentMediaType": "application/json",
+            "description": "Файл UTF-8 JSON с наблюдениями автобуса из bus_id. Времена включают часовой пояс и идут в порядке неубывания. При равных временах сохраняется порядок в файле. При записи seq начинается с 1 и соответствует позиции точки.",
+            "contentSchema": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/components/schemas/Observation" },
+              "examples": [
+                [
+                  {
+                    "observed_at": "2026-11-28T23:50:00+05:00",
+                    "coordinates": [65.53, 57.15],
+                    "speed_mps": 0,
+                    "heading_deg": null
+                  },
+                  {
+                    "observed_at": "2026-11-28T23:50:05+05:00",
+                    "coordinates": [65.5302, 57.15],
+                    "speed_mps": 3,
+                    "heading_deg": 90
+                  }
+                ]
+              ]
+            }
           }
         },
         "required": [

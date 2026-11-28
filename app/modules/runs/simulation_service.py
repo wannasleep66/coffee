@@ -1,0 +1,154 @@
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass
+from hashlib import sha256
+from uuid import uuid4
+
+from app.core.errors import (
+    AppError,
+    DomainValidationError,
+    EntityConflictError,
+)
+from app.modules.runs.repository import RunRepository
+from app.modules.runs.simulation import (
+    Assignment,
+    Detour,
+    Early,
+    Late,
+    ScenarioEvent,
+    SimulationAssignment,
+    SimulationRun,
+    SimulationSettings,
+)
+from app.modules.runs.simulation_repository import SimulationRepository
+from app.modules.trip_plans.graph import build_detour_path
+from app.modules.trip_plans.service import TripPlanService
+
+
+@dataclass(frozen=True)
+class SnapshotServices:
+    repository: SimulationRepository
+    imports: RunRepository
+    plans: TripPlanService
+
+
+type SnapshotReader = Callable[[], AbstractAsyncContextManager[SnapshotServices]]
+
+
+async def _replay(
+    repository: SimulationRepository,
+    imports: RunRepository,
+    key_hash: str,
+    settings: SimulationSettings,
+) -> SimulationRun | None:
+    previous = await repository.find_by_key(key_hash)
+    if previous is not None and previous.settings == settings:
+        return previous
+    if previous is not None or await imports.find_by_key(key_hash) is not None:
+        code = "idempotency_conflict"
+        raise EntityConflictError(code)
+    return None
+
+
+def _validate_settings(settings: SimulationSettings) -> None:
+    bus_ids = {assignment.bus_id for assignment in settings.assignments}
+    if len(bus_ids) != len(settings.assignments):
+        code = "invalid_assignment"
+        raise DomainValidationError(code)
+    scenario_ids = {event.scenario_id for event in settings.scenario}
+    if len(scenario_ids) != len(settings.scenario) or any(
+        event.bus_id not in bus_ids for event in settings.scenario
+    ):
+        code = "invalid_scenario"
+        raise DomainValidationError(code)
+
+
+async def _resolve_assignment(
+    plans: TripPlanService,
+    assignment: Assignment,
+    scenario: list[ScenarioEvent],
+) -> SimulationAssignment:
+    plan = await plans.get_resolved_trip_plan(assignment.trip_id)
+    if plan.plan_version != assignment.plan_version:
+        code = "plan_version_mismatch"
+        raise EntityConflictError(code)
+    network = await plans.get_direction_road_network(plan.direction_id)
+    visit_ids = {visit.visit_id for visit in plan.visits}
+    detours = {}
+    bypassed_edges: set[str] = set()
+    for event in scenario:
+        if isinstance(event, (Early, Late)) and event.visit_id not in visit_ids:
+            code = "invalid_scenario"
+            raise DomainValidationError(code)
+        if isinstance(event, Detour):
+            path = build_detour_path(network, event.exit_node_id, event.rejoin_node_id)
+            if bypassed_edges.intersection(path.bypassed_edge_ids):
+                code = "invalid_scenario"
+                raise DomainValidationError(code)
+            bypassed_edges.update(path.bypassed_edge_ids)
+            detours[event.scenario_id] = path
+    return SimulationAssignment(uuid4().hex, assignment.bus_id, plan, network, detours)
+
+
+class SimulationService:
+    def __init__(
+        self,
+        repository: SimulationRepository,
+        imports: RunRepository,
+        read_snapshot: SnapshotReader,
+    ) -> None:
+        self.repository = repository
+        self.imports = imports
+        self.read_snapshot = read_snapshot
+
+    async def find_run(self, run_id: str) -> SimulationRun | None:
+        return await self.repository.find_run(run_id)
+
+    async def start(
+        self, settings: SimulationSettings, key: str | None
+    ) -> SimulationRun:
+        key_hash = sha256(key.encode()).hexdigest() if key is not None else None
+        assignments: tuple[SimulationAssignment, ...] = ()
+        validation_error: AppError | None = None
+        async with self.read_snapshot() as snapshot:
+            if key_hash is not None:
+                previous = await _replay(
+                    snapshot.repository,
+                    snapshot.imports,
+                    key_hash,
+                    settings,
+                )
+                if previous is not None:
+                    return previous
+            try:
+                assignments = await _resolve_assignments(snapshot.plans, settings)
+            except AppError as exc:
+                validation_error = exc
+
+        # Release the snapshot connection before reserving the key for the write.
+        if key_hash is not None:
+            await self.imports.lock_idempotency_key(key_hash)
+            previous = await _replay(self.repository, self.imports, key_hash, settings)
+            if previous is not None:
+                return previous
+        if validation_error is not None:
+            raise validation_error
+        return await self.repository.create_run(
+            uuid4().hex, key_hash, settings, assignments
+        )
+
+
+async def _resolve_assignments(
+    plans: TripPlanService, settings: SimulationSettings
+) -> tuple[SimulationAssignment, ...]:
+    _validate_settings(settings)
+    scenario_by_bus: dict[str, list[ScenarioEvent]] = {
+        assignment.bus_id: [] for assignment in settings.assignments
+    }
+    for event in settings.scenario:
+        scenario_by_bus[event.bus_id].append(event)
+    assignments = [
+        await _resolve_assignment(plans, assignment, scenario_by_bus[assignment.bus_id])
+        for assignment in settings.assignments
+    ]
+    return tuple(assignments)

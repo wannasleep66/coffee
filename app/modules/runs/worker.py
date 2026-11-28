@@ -1,0 +1,267 @@
+import asyncio
+from dataclasses import replace
+from itertools import batched, takewhile
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.errors import EntityConflictError, EntityNotFoundError
+from app.db.session import open_session
+from app.modules.route_deviations.control import analyse_reference_route, analyse_route
+from app.modules.runs.domain import RouteResult, Rules
+from app.modules.runs.live_updates import SimulationWrites
+from app.modules.runs.simulation import (
+    GpsPoint,
+    ReferenceSample,
+    SimulationRun,
+    SimulationTick,
+    SimulationTrip,
+    TripFinished,
+    TripResults,
+    TripStarted,
+)
+from app.modules.runs.simulation_repository import SimulationRepository
+from app.modules.simulator.stream import Simulator
+from app.modules.stop_control.control import analyse_reference_stops, analyse_stops
+from app.modules.trip_verdict.service import decide_trip
+
+# A batch commits a short interval of virtual time and yields to HTTP requests.
+_BATCH_SIZE = 24
+_BATCH_PAUSE_S = 0.02
+
+
+class SimulationSourceError(Exception):
+    pass
+
+
+async def _record_point(
+    repository: SimulationRepository,
+    trip: SimulationTrip,
+    point: GpsPoint,
+    new_points: list[GpsPoint],
+) -> SimulationTrip:
+    if (
+        point.bus_id != trip.assignment.bus_id
+        or point.seq < 1
+        or (trip.last_seq is not None and point.seq > trip.last_seq)
+    ):
+        msg = f"Invalid GPS key for trip {point.run_trip_id}, seq {point.seq}"
+        raise SimulationSourceError(msg)
+    accepted, inserted = await repository.save_point(point)
+    if accepted != point.observation:
+        msg = f"Conflicting GPS content for trip {point.run_trip_id}, seq {point.seq}"
+        raise SimulationSourceError(msg)
+    if inserted:
+        new_points.append(point)
+    at = accepted.observed_at
+    return replace(
+        trip,
+        observed_from=min(trip.observed_from or at, at),
+        observed_to=max(trip.observed_to or at, at),
+    )
+
+
+def _finish_trip(trip: SimulationTrip, event: TripFinished) -> SimulationTrip:
+    if event.last_seq < 0 or (
+        trip.last_seq is not None
+        and (event.last_seq != trip.last_seq or event.finished_at != trip.actual_end)
+    ):
+        msg = f"Invalid finish for trip {event.run_trip_id}"
+        raise SimulationSourceError(msg)
+    return replace(trip, actual_end=event.finished_at, last_seq=event.last_seq)
+
+
+def _preserve_episode_ids(route: RouteResult, previous: RouteResult) -> RouteResult:
+    # A longer prefix can extend an episode or record its return to the route.
+    event_ids = {
+        (episode.started_at, episode.exit_coordinates): episode.event_id
+        for episode in previous.episodes
+    }
+    return replace(
+        route,
+        episodes=tuple(
+            replace(
+                episode,
+                event_id=event_ids.get(
+                    (episode.started_at, episode.exit_coordinates), episode.event_id
+                ),
+            )
+            for episode in route.episodes
+        ),
+    )
+
+
+async def _process_trip(
+    repository: SimulationRepository, trip: SimulationTrip, rules: Rules
+) -> SimulationTrip:
+    if trip.state == "completed":
+        return trip
+    run_trip_id = trip.assignment.run_trip_id
+    sequenced = await repository.read_points(run_trip_id)
+    if trip.last_seq is not None and sequenced and sequenced[-1][0] > trip.last_seq:
+        msg = f"GPS points follow the final seq for trip {run_trip_id}"
+        raise SimulationSourceError(msg)
+    points = tuple(
+        point
+        for _, (_, point) in takewhile(
+            lambda item: item[0] == item[1][0], enumerate(sequenced, start=1)
+        )
+    )
+    processed_seq = len(points)
+    complete = trip.actual_start is not None and processed_seq == trip.last_seq
+    if (
+        not complete
+        and trip.results is not None
+        and trip.results.processed_seq == processed_seq
+    ):
+        return trip
+
+    plan = trip.assignment.plan
+    route = analyse_route(plan, points, rules)
+    if trip.results is not None and trip.results.route.episodes:
+        route = _preserve_episode_ids(route, trip.results.route)
+    stops = analyse_stops(plan, points, rules)
+    if not complete:
+        return replace(trip, results=TripResults(route, stops, processed_seq))
+    reference = await repository.read_reference(run_trip_id)
+    reference_route = analyse_reference_route(
+        plan, tuple(sample.observation for sample in reference), rules
+    )
+    visits = {
+        visit_id: sample.observation.observed_at
+        for sample in reference
+        for visit_id in sample.visit_ids
+    }
+    reference_stops = analyse_reference_stops(plan, visits, rules)
+    return replace(
+        trip,
+        state="completed",
+        results=TripResults(
+            route,
+            stops,
+            processed_seq,
+            decide_trip(rules, route, stops),
+            decide_trip(rules, reference_route, reference_stops),
+        ),
+    )
+
+
+async def _record_batch(
+    repository: SimulationRepository,
+    run: SimulationRun,
+    ticks: tuple[SimulationTick, ...],
+) -> tuple[SimulationRun, list[GpsPoint]]:
+    trips = {trip.assignment.run_trip_id: trip for trip in run.trips}
+    reference: list[ReferenceSample] = []
+    new_points: list[GpsPoint] = []
+    needs_processing: set[str] = set()
+    for tick in ticks:
+        for event in tick.events:
+            trip = trips[event.run_trip_id]
+            match event:
+                case TripStarted():
+                    if trip.actual_start is None:
+                        trip = replace(
+                            trip, actual_start=event.actual_start, state="running"
+                        )
+                        needs_processing.add(event.run_trip_id)
+                case GpsPoint():
+                    trip = await _record_point(repository, trip, event, new_points)
+                    needs_processing.add(event.run_trip_id)
+                case ReferenceSample():
+                    reference.append(event)
+                case TripFinished():
+                    trip = _finish_trip(trip, event)
+                    needs_processing.add(event.run_trip_id)
+            trips[event.run_trip_id] = trip
+    await repository.save_reference_samples(reference)
+    for run_trip_id in needs_processing:
+        trips[run_trip_id] = await _process_trip(
+            repository, trips[run_trip_id], run.settings.rules
+        )
+    clock = max(tick.at for tick in ticks)
+    recorded = replace(
+        run,
+        trips=tuple(trips.values()),
+        recorded_from=run.recorded_from or ticks[0].at,
+        recorded_to=max(run.recorded_to or clock, clock),
+    )
+    return recorded, new_points
+
+
+class SimulationRecorder:
+    def __init__(
+        self,
+        factory: async_sessionmaker[AsyncSession],
+        simulator: Simulator,
+        updates: SimulationWrites,
+    ) -> None:
+        self.factory = factory
+        self.simulator = simulator
+        self.updates = updates
+
+    async def running_ids(self) -> list[str]:
+        async with open_session(self.factory) as session:
+            return await SimulationRepository(session).running_ids()
+
+    async def record(self, run_id: str) -> None:
+        async with open_session(self.factory) as session:
+            run = await SimulationRepository(session).find_run(run_id)
+        if run is None or run.state != "running":
+            return
+        for ticks in batched(self.simulator.ticks(run), _BATCH_SIZE, strict=False):
+            await asyncio.sleep(_BATCH_PAUSE_S)
+            async with self.updates.transaction() as update:
+                repository = update.repository
+                previous = await repository.find_run(run_id, for_update=True)
+                if previous is None or previous.state != "running":
+                    return
+                run, points = await _record_batch(repository, previous, ticks)
+                await update.save(run, previous, points)
+        async with self.updates.transaction() as update:
+            run = await update.repository.find_run(run_id, for_update=True)
+            if run is None or run.state != "running":
+                return
+            if any(trip.state != "completed" for trip in run.trips):
+                msg = f"Simulation {run_id} ended before all executions completed"
+                raise SimulationSourceError(msg)
+            await update.save(replace(run, state="completed"), run)
+
+    async def fail(self, run_id: str) -> None:
+        async with self.updates.transaction() as update:
+            run = await update.repository.find_run(run_id, for_update=True)
+            if run is None or run.state != "running":
+                return
+            trips = tuple(
+                replace(trip, state="failed") if trip.state != "completed" else trip
+                for trip in run.trips
+            )
+            await update.save(replace(run, state="failed", trips=trips), run)
+
+    async def stop(self, run_id: str) -> SimulationRun:
+        async with self.updates.transaction() as update:
+            repository = update.repository
+            run = await repository.find_run(run_id, for_update=True)
+            if run is None:
+                if await update.imports.find_run(run_id) is None:
+                    code = "run_not_found"
+                    raise EntityNotFoundError(code)
+                code = "run_state_conflict"
+                raise EntityConflictError(code)
+            if run.state == "stopped":
+                return run
+            if run.state != "running":
+                code = "run_state_conflict"
+                raise EntityConflictError(code)
+            trips = tuple(
+                replace(
+                    trip,
+                    state="interrupted",
+                    actual_end=trip.actual_end or run.recorded_to
+                    if trip.actual_start is not None
+                    else None,
+                )
+                if trip.state in {"scheduled", "running"}
+                else trip
+                for trip in run.trips
+            )
+            return await update.save(replace(run, state="stopped", trips=trips), run)
