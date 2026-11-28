@@ -1596,7 +1596,14 @@ def test_import_explains_deviations_schedule_violation_and_stop_coverage(
     assert [episode["end_reason"] for episode in episodes] == ["returned", "returned"]
     assert all(episode["from_visit_id"] == "v7-start" for episode in episodes)
     assert all(episode["to_visit_id"] == "v7-stroitel" for episode in episodes)
-    assert [v["status"] for v in result["stops"]["visits"]] == [
+    stops = result["stops"]
+    assert (stops["confirmed_count"], stops["planned_count"]) == (3, 5)
+    assert stops["confirmed_fraction"] == 0.6
+    for visit in stops["visits"][1:3]:
+        assert (
+            visit["observed_at"] is visit["delta_s"] is visit["schedule_status"] is None
+        )
+    assert [v["status"] for v in stops["visits"]] == [
         "confirmed",
         "missed",
         "unconfirmed",
