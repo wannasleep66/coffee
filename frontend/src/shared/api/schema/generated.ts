@@ -457,6 +457,8 @@ export interface components {
       matches: components["schemas"]["MatchSchema"][];
       /** Missing Observation Visit Ids */
       missing_observation_visit_ids: string[];
+      /** Reference Episodes */
+      reference_episodes: components["schemas"]["EpisodeSchema"][];
     };
     /** @enum {string} */
     Connection: "waiting" | "online" | "lost" | "finished";
@@ -1480,13 +1482,13 @@ export interface components {
     };
     /** EpisodeUpdatedPayload */
     EpisodeUpdatedPayload: {
-      /** Run Id */
-      run_id: string;
-      /** Run Trip Id */
-      run_trip_id: string;
+      run_id: components["schemas"]["EventId"];
+      run_trip_id: components["schemas"]["EventId"];
       revision: components["schemas"]["Revision"];
-      episode: components["schemas"]["EpisodeSchema"];
+      episode: components["schemas"]["RealtimeEpisode"];
     };
+    EventCoordinates: [number, number];
+    EventId: string;
     /** GpsPointRecorded */
     GpsPointRecorded: {
       /**
@@ -1511,13 +1513,51 @@ export interface components {
        * Format: date-time
        */
       observed_at: string;
-      /** Coordinates */
-      coordinates: [number, number];
-      /** Speed Mps */
-      speed_mps: number;
+      coordinates: components["schemas"]["EventCoordinates"];
+      speed_mps: components["schemas"]["NonNegative"];
       /** Heading Deg */
       heading_deg: number | null;
       revision: components["schemas"]["Revision"];
+    };
+    NonNegative: number;
+    /** RealtimeEpisode */
+    RealtimeEpisode: {
+      /** Event Id */
+      event_id: string;
+      /** From Visit Id */
+      from_visit_id: string;
+      /** To Visit Id */
+      to_visit_id: string;
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string;
+      /** Ended At */
+      ended_at: string | null;
+      duration_s: components["schemas"]["NonNegative"] | null;
+      max_distance_m: components["schemas"]["NonNegative"];
+      exit_coordinates: components["schemas"]["EventCoordinates"];
+      return_coordinates: components["schemas"]["EventCoordinates"] | null;
+      end_reason: components["schemas"]["EndReason"] | null;
+    };
+    /** RealtimeVisit */
+    RealtimeVisit: {
+      /** Visit Id */
+      visit_id: string;
+      /** Stop Id */
+      stop_id: string;
+      /**
+       * Planned At
+       * Format: date-time
+       */
+      planned_at: string;
+      status: components["schemas"]["VisitStatus"];
+      /** Observed At */
+      observed_at: string | null;
+      /** Delta S */
+      delta_s: number | null;
+      schedule_status: components["schemas"]["ScheduleStatus"] | null;
     };
     Revision: number;
     /** RunUpdated */
@@ -1531,8 +1571,7 @@ export interface components {
     };
     /** RunUpdatedPayload */
     RunUpdatedPayload: {
-      /** Run Id */
-      run_id: string;
+      run_id: components["schemas"]["EventId"];
       revision: components["schemas"]["Revision"];
       state: components["schemas"]["RunState"];
       /**
@@ -1552,10 +1591,8 @@ export interface components {
     };
     /** TripUpdatedPayload */
     TripUpdatedPayload: {
-      /** Run Id */
-      run_id: string;
-      /** Run Trip Id */
-      run_trip_id: string;
+      run_id: components["schemas"]["EventId"];
+      run_trip_id: components["schemas"]["EventId"];
       revision: components["schemas"]["Revision"];
       state: components["schemas"]["TripState"];
     };
@@ -1570,12 +1607,10 @@ export interface components {
     };
     /** VisitUpdatedPayload */
     VisitUpdatedPayload: {
-      /** Run Id */
-      run_id: string;
-      /** Run Trip Id */
-      run_trip_id: string;
+      run_id: components["schemas"]["EventId"];
+      run_trip_id: components["schemas"]["EventId"];
       revision: components["schemas"]["Revision"];
-      visit: components["schemas"]["VisitResultSchema"];
+      visit: components["schemas"]["RealtimeVisit"];
     };
     RealtimeEvent:
       | components["schemas"]["GpsPointRecorded"]

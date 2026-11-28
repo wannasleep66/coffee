@@ -1,3 +1,4 @@
+from datetime import datetime
 from math import isfinite
 
 from app.core.errors import DomainValidationError
@@ -6,6 +7,7 @@ from app.modules.runs.domain import (
     Comparison,
     Decision,
     DetectedEvent,
+    Episode,
     EventKind,
     Match,
     Observation,
@@ -18,6 +20,7 @@ from app.modules.runs.domain import (
     StopResult,
 )
 from app.modules.stop_control.control import analyse_reference_stops
+from app.modules.trip_plans.domain import ResolvedTripPlan
 from app.modules.trip_verdict.domain import (
     ComparisonInput,
     ComparisonSource,
@@ -238,6 +241,7 @@ def compare_trip(
         detected_events=sorted_dets,
         matches=match_events(sorted_refs, sorted_dets, rules.match_tolerance_s),
         missing_observation_visit_ids=missing_visits,
+        reference_episodes=source.reference_episodes,
     )
 
 
@@ -288,10 +292,21 @@ def decide_trip(rules: Rules, route: RouteResult, stops: StopResult) -> Decision
     return Decision("fail" if reasons else "pass", tuple(reasons))
 
 
+def evaluate_reference(
+    plan: ResolvedTripPlan,
+    rules: Rules,
+    observations: tuple[Observation, ...],
+    visits: dict[str, datetime],
+) -> tuple[Decision, tuple[Episode, ...]]:
+    route = analyse_reference_route(plan, observations, rules)
+    stops = analyse_reference_stops(plan, visits, rules)
+    return decide_trip(rules, route, stops), route.episodes
+
+
 def _decide_from_ground_truth(
     control: DecisionInput,
     truth: GroundTruth,
-) -> Decision:
+) -> tuple[Decision, tuple[Episode, ...]]:
     reference_observations = tuple(
         Observation(
             observed_at=pos.at,
@@ -301,18 +316,14 @@ def _decide_from_ground_truth(
         )
         for pos in truth.path
     )
-    reference_route = analyse_reference_route(
-        control.plan, reference_observations, control.rules
-    )
     actual_visits = {
         visit.visit_id: visit.actual_at
         for visit in truth.visits
         if visit.actual_at is not None
     }
-    reference_stops = analyse_reference_stops(
-        control.plan, actual_visits, control.rules
+    return evaluate_reference(
+        control.plan, control.rules, reference_observations, actual_visits
     )
-    return decide_trip(control.rules, reference_route, reference_stops)
 
 
 def _validate_reference_events(
@@ -407,7 +418,9 @@ class TripVerdictService:
             )
 
         _validate_comparison_truth(control, truth, comparison_input.detected_events)
-        reference_decision = _decide_from_ground_truth(control, truth)
+        reference_decision, reference_episodes = _decide_from_ground_truth(
+            control, truth
+        )
         recorded_refs = tuple(
             RecordedReferenceEvent(
                 assignment=RecordedAssignment(
@@ -435,6 +448,7 @@ class TripVerdictService:
                 reference_events=recorded_refs,
                 detected_events=comparison_input.detected_events,
                 visits=control.stops.visits,
+                reference_episodes=reference_episodes,
             ),
             available=True,
         )

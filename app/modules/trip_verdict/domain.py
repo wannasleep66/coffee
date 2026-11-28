@@ -5,6 +5,7 @@ from app.modules.runs.domain import (
     Comparison,
     Decision,
     DetectedEvent,
+    Episode,
     EventKind,
     FailureRule,
     Match,
@@ -35,6 +36,7 @@ class ComparisonSource:
     reference_events: tuple[RecordedReferenceEvent, ...]
     detected_events: tuple[DetectedEvent, ...]
     visits: tuple[VisitResult, ...]
+    reference_episodes: tuple[Episode, ...] = ()
 
 
 @dataclass(frozen=True)

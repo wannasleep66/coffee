@@ -52,6 +52,12 @@ export function TripComparison({ data }: { data: RunSchemas["Comparison"] }) {
   const detected = new Map(
     data.detected_events.map((event) => [event.event_id, event]),
   );
+  const referenceReasonIds = new Set(
+    data.reference?.reasons.flatMap((reason) => reason.event_ids),
+  );
+  const reasonEpisodes = data.reference_episodes.filter((episode) =>
+    referenceReasonIds.has(episode.event_id),
+  );
   const disagree =
     data.observed &&
     data.reference &&
@@ -78,6 +84,16 @@ export function TripComparison({ data }: { data: RunSchemas["Comparison"] }) {
           ) : (
             <Text>Эталон недоступен.</Text>
           )}
+          {reasonEpisodes.map((episode) => (
+            <Text key={episode.event_id} size="sm">
+              Сход с трассы · {time.format(new Date(episode.started_at))} —{" "}
+              {episode.ended_at
+                ? time.format(new Date(episode.ended_at))
+                : "окончание не указано"}
+              {" · "}
+              {Math.round(episode.max_distance_m)} м от трассы
+            </Text>
+          ))}
         </Stack>
       </SimpleGrid>
       {disagree && (

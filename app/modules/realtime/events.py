@@ -1,30 +1,50 @@
 from typing import Annotated, Literal
 
 from fastapi import FastAPI
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    TypeAdapter,
+)
 
-from app.modules.runs.domain import TripState
-from app.modules.runs.live_schemas import GpsPointSchema
-from app.modules.runs.schemas import (
-    EpisodeSchema,
-    Id,
-    RepeatSettingsSchema,
-    RunRequestSchema,
-    VisitResultSchema,
+from app.modules.runs.domain import (
+    EndReason,
+    ScheduleStatus,
+    TripState,
+    VisitStatus,
 )
 from app.modules.runs.simulation import RunState
 
 type Revision = Annotated[int, Field(ge=1)]
+type EventId = Annotated[str, StringConstraints(pattern=r"^[^\x00]+$")]
+type EventCoordinates = tuple[
+    Annotated[float, Field(strict=True, ge=-180, le=180)],
+    Annotated[float, Field(strict=True, ge=-90, le=90)],
+]
+type NonNegative = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
 
 
-class GpsPointRecordedPayload(GpsPointSchema):
+class GpsPointRecordedPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str
+    run_trip_id: str
+    bus_id: str
+    seq: Annotated[int, Field(ge=1)]
+    observed_at: AwareDatetime
+    coordinates: EventCoordinates
+    speed_mps: NonNegative
+    heading_deg: Annotated[float, Field(ge=0, lt=360)] | None
     revision: Revision
 
 
 class RunUpdatedPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    run_id: Id
+    run_id: EventId
     revision: Revision
     state: RunState
     simulation_at: AwareDatetime
@@ -33,17 +53,40 @@ class RunUpdatedPayload(BaseModel):
 class TripRevision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    run_id: Id
-    run_trip_id: Id
+    run_id: EventId
+    run_trip_id: EventId
     revision: Revision
 
 
+class RealtimeEpisode(BaseModel):
+    event_id: str
+    from_visit_id: str
+    to_visit_id: str
+    started_at: AwareDatetime
+    ended_at: AwareDatetime | None
+    duration_s: NonNegative | None
+    max_distance_m: NonNegative
+    exit_coordinates: EventCoordinates
+    return_coordinates: EventCoordinates | None
+    end_reason: EndReason | None
+
+
+class RealtimeVisit(BaseModel):
+    visit_id: str
+    stop_id: str
+    planned_at: AwareDatetime
+    status: VisitStatus
+    observed_at: AwareDatetime | None
+    delta_s: float | None
+    schedule_status: ScheduleStatus | None
+
+
 class EpisodeUpdatedPayload(TripRevision):
-    episode: EpisodeSchema
+    episode: RealtimeEpisode
 
 
 class VisitUpdatedPayload(TripRevision):
-    visit: VisitResultSchema
+    visit: RealtimeVisit
 
 
 class TripUpdatedPayload(TripRevision):
@@ -91,7 +134,7 @@ type RealtimeEvent = Annotated[
 ]
 
 
-def add_event_schemas(app: FastAPI) -> None:
+def add_event_schemas(app: FastAPI, *extra_models: type[BaseModel]) -> None:
     components = app.openapi().setdefault("components", {}).setdefault("schemas", {})
     schema = TypeAdapter(RealtimeEvent).json_schema(
         ref_template="#/components/schemas/{model}"
@@ -99,7 +142,7 @@ def add_event_schemas(app: FastAPI) -> None:
     for name, definition in schema.pop("$defs").items():
         components.setdefault(name, definition)
     components["RealtimeEvent"] = schema
-    for extra_model in (RunRequestSchema, RepeatSettingsSchema):
+    for extra_model in extra_models:
         extra_schema = extra_model.model_json_schema(
             ref_template="#/components/schemas/{model}"
         )

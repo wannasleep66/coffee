@@ -83,26 +83,20 @@ def _resolve_default_detour_nodes(
     plan_edges: tuple[RoadSegment, ...],
     off_plan_edges: tuple[RoadSegment, ...],
 ) -> tuple[int, int]:
-    if not off_plan_edges:
-        code = "detour_not_available"
-        raise DomainValidationError(code)
-
-    exit_node_id = off_plan_edges[0].from_node_id
     plan_nodes = [plan_edges[0].from_node_id] + [e.to_node_id for e in plan_edges]
-    if exit_node_id not in plan_nodes:
-        code = "invalid_detour_nodes"
-        raise DomainValidationError(code)
-
-    exit_idx = plan_nodes.index(exit_node_id)
-    for candidate_node in plan_nodes[exit_idx + 1 :]:
-        candidate_seq = _find_shortest_edge_sequence(
-            edges=off_plan_edges,
-            start_node_id=exit_node_id,
-            target_node_id=candidate_node,
-            excluded_edge_ids=set(),
-        )
-        if candidate_seq is not None:
-            return exit_node_id, candidate_node
+    exits = {edge.from_node_id for edge in off_plan_edges}
+    for exit_idx, exit_node_id in enumerate(plan_nodes[:-1]):
+        if exit_node_id not in exits:
+            continue
+        for candidate_node in plan_nodes[exit_idx + 1 :]:
+            candidate_seq = _find_shortest_edge_sequence(
+                edges=off_plan_edges,
+                start_node_id=exit_node_id,
+                target_node_id=candidate_node,
+                excluded_edge_ids=set(),
+            )
+            if candidate_seq is not None:
+                return exit_node_id, candidate_node
 
     code = "detour_not_available"
     raise DomainValidationError(code)

@@ -19,6 +19,7 @@ from app.modules.runs.schemas import (
     ComparisonSchema,
     DecisionSchema,
     DetectedEventItemSchema,
+    EpisodeSchema,
     Id,
     MatchSchema,
     ReasonSchema,
@@ -312,6 +313,10 @@ def comparison_to_schema(comparison: Comparison) -> ComparisonSchema:
             for match in comparison.matches
         ],
         missing_observation_visit_ids=list(comparison.missing_observation_visit_ids),
+        reference_episodes=[
+            EpisodeSchema.model_validate(episode, from_attributes=True)
+            for episode in comparison.reference_episodes
+        ],
     )
 
 

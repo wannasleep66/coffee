@@ -1,12 +1,14 @@
 from collections.abc import Sequence
+from datetime import datetime
 
 from pydantic import TypeAdapter
-from sqlalchemy import select, true, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import and_, func, or_, select, true, tuple_, update
+from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.modules.runs.domain import Observation
+from app.modules.runs.filters import RunFilter
 from app.modules.runs.models import (
     SimulationGpsPointRow,
     SimulationReferenceSampleRow,
@@ -14,6 +16,7 @@ from app.modules.runs.models import (
     SimulationTripRow,
 )
 from app.modules.runs.simulation import (
+    CURRENT_STREAM_VERSION,
     GpsPoint,
     ReferenceSample,
     SimulationAssignment,
@@ -54,6 +57,9 @@ def _to_run(row: SimulationRunRow) -> SimulationRun:
         row.recorded_to,
         row.revision,
         row.source_run_id,
+        CURRENT_STREAM_VERSION
+        if row.settings.get("stream_version") == CURRENT_STREAM_VERSION
+        else 1,
     )
 
 
@@ -93,7 +99,9 @@ class SimulationRepository:
         row = (await self.session.scalars(stmt)).unique().one_or_none()
         return _to_run(row) if row is not None else None
 
-    async def list_all(self) -> list[SimulationRun]:
+    async def list_analytics(
+        self, route_id: str | None, bus_id: str | None
+    ) -> list[SimulationRun]:
         stmt = (
             select(SimulationRunRow)
             .options(joinedload(SimulationRunRow.trips))
@@ -101,8 +109,56 @@ class SimulationRepository:
                 SimulationRunRow.created_at.desc(), SimulationRunRow.run_id.desc()
             )
         )
+        trip = SimulationTripRow
+        criteria = []
+        if route_id is not None:
+            criteria.append(trip.assignment["plan"]["route_id"].as_string() == route_id)
+        if bus_id is not None:
+            criteria.append(trip.assignment["bus_id"].as_string() == bus_id)
+        if criteria:
+            stmt = stmt.where(SimulationRunRow.trips.any(and_(*criteria)))
         rows = (await self.session.scalars(stmt)).unique().all()
         return [_to_run(row) for row in rows]
+
+    async def list_archive(
+        self, flt: RunFilter, cursor: tuple[datetime, str] | None, limit: int
+    ) -> list[SimulationRun]:
+        if flt.source == "import":
+            return []
+        run = SimulationRunRow
+        trip = SimulationTripRow
+        stmt = select(run).options(joinedload(run.trips))
+        if flt.created_from is not None:
+            stmt = stmt.where(run.created_at >= flt.created_from)
+        if flt.created_to is not None:
+            stmt = stmt.where(run.created_at < flt.created_to)
+        if flt.state is not None:
+            stmt = stmt.where(run.state == flt.state)
+        if flt.route_id is not None:
+            stmt = stmt.where(
+                run.trips.any(
+                    trip.assignment["plan"]["route_id"].as_string() == flt.route_id
+                )
+            )
+        if flt.bus_id is not None:
+            stmt = stmt.where(
+                run.trips.any(trip.assignment["bus_id"].as_string() == flt.bus_id)
+            )
+        if flt.bus_count is not None:
+            count = (
+                select(func.count()).where(trip.run_id == run.run_id).scalar_subquery()
+            )
+            stmt = stmt.where(count == flt.bus_count)
+        if flt.scenario_kind is not None:
+            stmt = stmt.where(
+                run.settings["scenario"].contains([{"kind": flt.scenario_kind}])
+            )
+        if cursor is not None:
+            stmt = stmt.where(tuple_(run.created_at, run.run_id) < tuple_(*cursor))
+        rows = await self.session.scalars(
+            stmt.order_by(run.created_at.desc(), run.run_id.desc()).limit(limit)
+        )
+        return [_to_run(row) for row in rows.unique()]
 
     async def create_run(
         self,
@@ -118,7 +174,10 @@ class SimulationRepository:
             source_run_id=source_run_id,
             idempotency_key_hash=key_hash,
             state="running",
-            settings=_settings.dump_python(settings, mode="json"),
+            settings={
+                **_settings.dump_python(settings, mode="json"),
+                "stream_version": CURRENT_STREAM_VERSION,
+            },
             trips=[
                 SimulationTripRow(
                     run_trip_id=assignment.run_trip_id,
@@ -236,10 +295,15 @@ class SimulationRepository:
                 )
             )
 
-    async def read_points(self, run_trip_id: str) -> list[tuple[int, Observation]]:
+    async def read_points(
+        self, run_trip_id: str, *, after_seq: int = 0
+    ) -> list[tuple[int, Observation]]:
         points = await self.session.execute(
             select(SimulationGpsPointRow.seq, SimulationGpsPointRow.observation)
-            .where(SimulationGpsPointRow.run_trip_id == run_trip_id)
+            .where(
+                SimulationGpsPointRow.run_trip_id == run_trip_id,
+                SimulationGpsPointRow.seq > after_seq,
+            )
             .order_by(SimulationGpsPointRow.seq)
         )
         return [(seq, _observation.validate_python(point)) for seq, point in points]
@@ -274,14 +338,14 @@ class SimulationRepository:
         return tuple(_reference.validate_python(sample) for sample in samples)
 
     async def read_references_for_trips(
-        self, run_trip_ids: Sequence[str]
+        self, run_trip_ids: Sequence[str], *, events_only: bool = False
     ) -> dict[str, tuple[ReferenceSample, ...]]:
         grouped: dict[str, list[ReferenceSample]] = {
             trip_id: [] for trip_id in run_trip_ids
         }
         if not run_trip_ids:
             return {}
-        rows = await self.session.execute(
+        query = (
             select(
                 SimulationReferenceSampleRow.run_trip_id,
                 SimulationReferenceSampleRow.sample,
@@ -292,6 +356,22 @@ class SimulationRepository:
                 SimulationReferenceSampleRow.sampled_at,
             )
         )
-        for trip_id, sample in rows:
-            grouped[trip_id].append(_reference.validate_python(sample))
+        if events_only:
+            sample = SimulationReferenceSampleRow
+            # Keep the first sample even when the reference has no events.
+            first = (
+                select(sample.id)
+                .where(sample.run_trip_id.in_(run_trip_ids))
+                .ext(distinct_on(sample.run_trip_id))
+                .order_by(sample.run_trip_id, sample.sampled_at)
+            )
+            query = query.where(
+                or_(
+                    func.jsonb_array_length(sample.sample["events"]) > 0,
+                    sample.id.in_(first),
+                )
+            )
+        rows = await self.session.execute(query)
+        for trip_id, payload in rows:
+            grouped[trip_id].append(_reference.validate_python(payload))
         return {trip_id: tuple(samples) for trip_id, samples in grouped.items()}

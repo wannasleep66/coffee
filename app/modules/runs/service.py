@@ -1,6 +1,6 @@
 import base64
 import json
-from dataclasses import dataclass
+from dataclasses import replace
 from datetime import datetime
 from hashlib import sha256
 from itertools import pairwise
@@ -11,12 +11,13 @@ from app.core.errors import (
     EntityConflictError,
     EntityNotFoundError,
 )
-from app.modules.route_deviations.control import analyse_route
+from app.modules.route_deviations.control import analyse_reference_route, analyse_route
 from app.modules.runs.domain import (
     Analytics,
     AnalyticsTrip,
     Comparison,
     DetectedEvent,
+    Episode,
     ExportGpsPoint,
     History,
     ImportedRun,
@@ -28,15 +29,12 @@ from app.modules.runs.domain import (
     RouteResult,
     RunPage,
     RunSummary,
-    ScenarioKind,
-    Source,
     StopPassage,
-    StopResult,
     Totals,
     TrackImport,
     TripHistory,
-    VisitResult,
 )
+from app.modules.runs.filters import RunFilter
 from app.modules.runs.live import (
     compute_gaps,
     simulation_episodes,
@@ -46,13 +44,12 @@ from app.modules.runs.live import (
 from app.modules.runs.repository import RunRepository
 from app.modules.runs.simulation import (
     ReferenceSample,
-    RunState,
     SimulationRun,
     SimulationTrip,
 )
 from app.modules.runs.simulation_repository import SimulationRepository
 from app.modules.runs.simulation_service import SnapshotReader
-from app.modules.stop_control.control import analyse_stops
+from app.modules.stop_control.control import analyse_stops, pending_stops
 from app.modules.trip_plans.domain import ResolvedTripPlan
 from app.modules.trip_plans.service import TripPlanService
 from app.modules.trip_verdict.service import (
@@ -60,34 +57,6 @@ from app.modules.trip_verdict.service import (
     compare_trip,
     decide_trip,
 )
-
-
-@dataclass(frozen=True)
-class RunFilter:
-    created_from: datetime | None = None
-    created_to: datetime | None = None
-    route_id: str | None = None
-    bus_id: str | None = None
-    bus_count: int | None = None
-    state: RunState | None = None
-    source: Source | None = None
-    scenario_kind: ScenarioKind | None = None
-
-    def to_dict(self) -> dict[str, object]:
-        return {
-            "created_from": (
-                self.created_from.isoformat() if self.created_from is not None else None
-            ),
-            "created_to": (
-                self.created_to.isoformat() if self.created_to is not None else None
-            ),
-            "route_id": self.route_id,
-            "bus_id": self.bus_id,
-            "bus_count": self.bus_count,
-            "state": self.state,
-            "source": self.source,
-            "scenario_kind": self.scenario_kind,
-        }
 
 
 def _replay(run: ImportedRun, track: TrackImport) -> ImportedRun:
@@ -125,16 +94,6 @@ def _find_simulation_trip(run: SimulationRun, run_trip_id: str) -> SimulationTri
     raise EntityNotFoundError(code)
 
 
-def _scheduled_stops(plan: ResolvedTripPlan) -> StopResult:
-    visits = tuple(
-        VisitResult(visit.visit_id, visit.stop_id, visit.planned_at, "pending")
-        for visit in plan.visits
-    )
-    return StopResult(
-        visits, confirmed_count=0, planned_count=len(visits), confirmed_fraction=0
-    )
-
-
 def _simulation_trip(run: SimulationRun, trip: SimulationTrip) -> RecordedTrip:
     plan = trip.assignment.plan
     rules = run.settings.rules
@@ -145,12 +104,7 @@ def _simulation_trip(run: SimulationRun, trip: SimulationTrip) -> RecordedTrip:
         results.route.gaps if results is not None else (),
     )
 
-    if results is not None:
-        stops = results.stops
-    elif trip.state == "scheduled":
-        stops = _scheduled_stops(plan)
-    else:
-        stops = analyse_stops(plan, (), rules)
+    stops = results.stops if results is not None else pending_stops(plan)
     return RecordedTrip(
         assignment=RecordedAssignment(
             run.run_id, trip.assignment.run_trip_id, trip.assignment.bus_id, plan
@@ -265,6 +219,8 @@ def _compare_simulation_trip(
     run: SimulationRun,
     trip: SimulationTrip,
     reference_samples: tuple[ReferenceSample, ...],
+    *,
+    include_reference_episodes: bool = False,
 ) -> Comparison:
     recorded = _simulation_trip(run, trip)
     assignment = recorded.assignment
@@ -297,29 +253,48 @@ def _compare_simulation_trip(
             reference_events,
             detected,
             recorded.stops.visits,
+            _reference_episodes(run, trip, reference_samples)
+            if include_reference_episodes
+            else (),
         ),
         available=True,
     )
 
 
-def _match_simulation_run(sim: SimulationRun, flt: RunFilter) -> RunSummary | None:
+def _reference_episodes(
+    run: SimulationRun, trip: SimulationTrip, samples: tuple[ReferenceSample, ...]
+) -> tuple[Episode, ...]:
+    results = trip.results
+    if results is None or results.reference is None:
+        return ()
+    if results.reference_episodes:
+        return results.reference_episodes
+    ids = tuple(
+        event_id
+        for reason in results.reference.reasons
+        if reason.rule == "fail_on_deviation"
+        for event_id in reason.event_ids
+    )
+    if not ids:
+        return ()
+    # Older results stored the reason IDs but not the deterministic episode geometry.
+    episodes = analyse_reference_route(
+        trip.assignment.plan,
+        tuple(sample.observation for sample in samples),
+        run.settings.rules,
+    ).episodes
+    if len(episodes) != len(ids):
+        return ()
+    return tuple(
+        replace(episode, event_id=event_id)
+        for episode, event_id in zip(episodes, ids, strict=True)
+    )
+
+
+def _simulation_summary(sim: SimulationRun) -> RunSummary:
     route_ids = tuple(
         dict.fromkeys(trip.assignment.plan.route_id for trip in sim.trips)
     )
-    bus_ids = {trip.assignment.bus_id for trip in sim.trips}
-    checks = (
-        flt.source in (None, "simulation"),
-        flt.created_from is None or sim.created_at >= flt.created_from,
-        flt.created_to is None or sim.created_at < flt.created_to,
-        flt.state is None or sim.state == flt.state,
-        flt.route_id is None or flt.route_id in route_ids,
-        flt.bus_id is None or flt.bus_id in bus_ids,
-        flt.bus_count is None or len(sim.trips) == flt.bus_count,
-        flt.scenario_kind is None
-        or any(event.kind == flt.scenario_kind for event in sim.settings.scenario),
-    )
-    if not all(checks):
-        return None
     return RunSummary(
         run_id=sim.run_id,
         source="simulation",
@@ -330,19 +305,8 @@ def _match_simulation_run(sim: SimulationRun, flt: RunFilter) -> RunSummary | No
     )
 
 
-def _match_imported_run(imp: ImportedRun, flt: RunFilter) -> RunSummary | None:
+def _import_summary(imp: ImportedRun) -> RunSummary:
     imp_route_id = imp.recording.plan.route_id
-    checks = (
-        flt.source in (None, "import") and flt.scenario_kind is None,
-        flt.created_from is None or imp.created_at >= flt.created_from,
-        flt.created_to is None or imp.created_at < flt.created_to,
-        flt.state in (None, "completed"),
-        flt.route_id is None or imp_route_id == flt.route_id,
-        flt.bus_id is None or imp.recording.track.bus_id == flt.bus_id,
-        flt.bus_count in (None, 1),
-    )
-    if not all(checks):
-        return None
     return RunSummary(
         run_id=imp.run_id,
         source="import",
@@ -393,6 +357,36 @@ def _parse_analytics_cursor(
         code = "invalid_cursor"
         raise DomainValidationError(code)
     return (str(data["run_id"]), str(data["run_trip_id"]))
+
+
+async def _analytics_sources(
+    simulations_repository: SimulationRepository,
+    imports_repository: RunRepository,
+    run_id: str | None,
+    route_id: str | None,
+    bus_id: str | None,
+) -> tuple[
+    list[SimulationRun], list[ImportedRun], dict[str, tuple[ReferenceSample, ...]]
+]:
+    if run_id is None:
+        simulations = await simulations_repository.list_analytics(route_id, bus_id)
+        imports = await imports_repository.list_analytics(route_id, bus_id)
+    else:
+        simulation = await simulations_repository.find_run(run_id)
+        imported = await imports_repository.find_run(run_id)
+        simulations = [simulation] if simulation is not None else []
+        imports = [imported] if imported is not None else []
+    sim_trip_ids = [
+        trip.assignment.run_trip_id
+        for simulation in simulations
+        for trip in simulation.trips
+        if (route_id is None or trip.assignment.plan.route_id == route_id)
+        and (bus_id is None or trip.assignment.bus_id == bus_id)
+    ]
+    references = await simulations_repository.read_references_for_trips(
+        sim_trip_ids, events_only=True
+    )
+    return simulations, imports, references
 
 
 def _aggregate_analytics(
@@ -488,20 +482,6 @@ class RunService:
         self.plans = plans
         self.simulations = simulations
         self.read_snapshot = read_snapshot
-
-    async def _load_all_runs(
-        self,
-    ) -> tuple[list[SimulationRun], list[ImportedRun]]:
-        if self.read_snapshot is not None:
-            async with self.read_snapshot() as snapshot:
-                return (
-                    await snapshot.repository.list_all(),
-                    await snapshot.imports.list_all(),
-                )
-        return (
-            await self.simulations.list_all(),
-            await self.repository.list_all(),
-        )
 
     async def _resolve_run_or_import(
         self, run_id: str, run_trip_id: str | None = None
@@ -662,25 +642,24 @@ class RunService:
 
         filter_state = flt.to_dict()
         cursor_pos = _parse_run_cursor(cursor, filter_state)
-        simulations, imports = await self._load_all_runs()
-
-        summaries = [
-            summary
-            for sim in simulations
-            if (summary := _match_simulation_run(sim, flt)) is not None
-        ]
-        summaries.extend(
-            summary
-            for imp in imports
-            if (summary := _match_imported_run(imp, flt)) is not None
+        if self.read_snapshot is not None:
+            async with self.read_snapshot() as snapshot:
+                simulations = await snapshot.repository.list_archive(
+                    flt, cursor_pos, limit + 1
+                )
+                imports = await snapshot.imports.list_archive(
+                    flt, cursor_pos, limit + 1
+                )
+        else:
+            simulations = await self.simulations.list_archive(
+                flt, cursor_pos, limit + 1
+            )
+            imports = await self.repository.list_archive(flt, cursor_pos, limit + 1)
+        summaries = sorted(
+            [*map(_simulation_summary, simulations), *map(_import_summary, imports)],
+            key=lambda item: (item.created_at, item.run_id),
+            reverse=True,
         )
-        summaries.sort(key=lambda item: (item.created_at, item.run_id), reverse=True)
-        if cursor_pos is not None:
-            summaries = [
-                item
-                for item in summaries
-                if (item.created_at, item.run_id) < cursor_pos
-            ]
 
         page_items = tuple(summaries[:limit])
         next_cursor: str | None = None
@@ -755,14 +734,18 @@ class RunService:
                 if simulation is not None:
                     trip = _find_simulation_trip(simulation, run_trip_id)
                     samples = await snapshot.repository.read_reference(run_trip_id)
-                    return _compare_simulation_trip(simulation, trip, samples)
+                    return _compare_simulation_trip(
+                        simulation, trip, samples, include_reference_episodes=True
+                    )
                 imported = await snapshot.imports.find_run(run_id, run_trip_id)
         else:
             simulation = await self.simulations.find_run(run_id)
             if simulation is not None:
                 trip = _find_simulation_trip(simulation, run_trip_id)
                 samples = await self.simulations.read_reference(run_trip_id)
-                return _compare_simulation_trip(simulation, trip, samples)
+                return _compare_simulation_trip(
+                    simulation, trip, samples, include_reference_episodes=True
+                )
             imported = await self.repository.find_run(run_id, run_trip_id)
 
         if imported is None:
@@ -783,10 +766,7 @@ class RunService:
         )
 
     async def _load_analytics_sources(
-        self,
-        run_id: str | None,
-        route_id: str | None,
-        bus_id: str | None,
+        self, run_id: str | None, route_id: str | None, bus_id: str | None
     ) -> tuple[
         list[SimulationRun],
         list[ImportedRun],
@@ -794,45 +774,12 @@ class RunService:
     ]:
         if self.read_snapshot is not None:
             async with self.read_snapshot() as snapshot:
-                if run_id is not None:
-                    sim = await snapshot.repository.find_run(run_id)
-                    simulations = [sim] if sim is not None else []
-                    imp = await snapshot.imports.find_run(run_id)
-                    imports = [imp] if imp is not None else []
-                else:
-                    simulations = await snapshot.repository.list_all()
-                    imports = await snapshot.imports.list_all()
-                sim_trip_ids = [
-                    trip.assignment.run_trip_id
-                    for sim_run in simulations
-                    for trip in sim_run.trips
-                    if (route_id is None or trip.assignment.plan.route_id == route_id)
-                    and (bus_id is None or trip.assignment.bus_id == bus_id)
-                ]
-                references_by_trip = (
-                    await snapshot.repository.read_references_for_trips(sim_trip_ids)
+                return await _analytics_sources(
+                    snapshot.repository, snapshot.imports, run_id, route_id, bus_id
                 )
-                return simulations, imports, references_by_trip
-
-        if run_id is not None:
-            sim = await self.simulations.find_run(run_id)
-            simulations = [sim] if sim is not None else []
-            imp = await self.repository.find_run(run_id)
-            imports = [imp] if imp is not None else []
-        else:
-            simulations = await self.simulations.list_all()
-            imports = await self.repository.list_all()
-        sim_trip_ids = [
-            trip.assignment.run_trip_id
-            for sim_run in simulations
-            for trip in sim_run.trips
-            if (route_id is None or trip.assignment.plan.route_id == route_id)
-            and (bus_id is None or trip.assignment.bus_id == bus_id)
-        ]
-        references_by_trip = await self.simulations.read_references_for_trips(
-            sim_trip_ids
+        return await _analytics_sources(
+            self.simulations, self.repository, run_id, route_id, bus_id
         )
-        return simulations, imports, references_by_trip
 
     async def get_analytics(
         self,

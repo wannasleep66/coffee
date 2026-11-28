@@ -231,15 +231,6 @@ def _find_deviations(
 
     for index, projection in enumerate(track):
         point = projection.observation
-        # Smoothing filters candidates. A confirmed episode needs an observed return.
-        effective_distance = (
-            projection.raw_distance_m
-            if reference or confirmed
-            else projection.smoothed_distance_m
-        )
-        outside = (
-            not projection.is_outlier and effective_distance > rules.route_tolerance_m
-        )
         if not reference and not confirmed and index > 0:
             gap = (
                 point.observed_at - track[index - 1].observation.observed_at
@@ -247,6 +238,17 @@ def _find_deviations(
             if gap > rules.max_gps_gap_s:
                 first_outside = None
                 last_inside = None
+        # Smoothing filters the first sample once its successor arrives.
+        # Subsequent samples use raw distances so the episode cannot disappear
+        # when the newest sample gains a successor.
+        effective_distance = (
+            projection.raw_distance_m
+            if reference or first_outside is not None
+            else projection.smoothed_distance_m
+        )
+        outside = (
+            not projection.is_outlier and effective_distance > rules.route_tolerance_m
+        )
         if outside and first_outside is None:
             first_outside = index
             max_distance = projection.raw_distance_m

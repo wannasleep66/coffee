@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from io import StringIO
+from math import cos, hypot, radians
 from os import getenv
 from secrets import token_hex
 from threading import Event
@@ -30,7 +31,7 @@ from app.db.session import make_engine, make_session_factory, open_session
 from app.modules.realtime.events import RealtimeEvent, RunUpdated
 from app.modules.realtime.transport import RealtimeTransport
 from app.modules.runs.domain import Observation
-from app.modules.runs.models import ImportedRunRow, SimulationRunRow
+from app.modules.runs.models import ImportedRunRow, SimulationRunRow, SimulationTripRow
 from app.modules.runs.simulation import (
     GpsPoint,
     ReferenceSample,
@@ -389,6 +390,7 @@ def test_series_rejects_trip_from_another_run(
 def controlled_deviation(
     simulation_settings: dict[str, object],
     monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
 ) -> tuple[Event, Event, Event]:
     release_start = Event()
     advance_clock = Event()
@@ -402,7 +404,26 @@ def controlled_deviation(
         start = first.planned_at
         while not release_start.is_set():
             yield SimulationTick(start, ())
-        observations = (first.coordinates, (66, 58), (66, 58))
+        return_to = first.coordinates
+        observations: tuple[tuple[float, float], ...] = (
+            first.coordinates,
+            (66, 58),
+            (66, 58),
+        )
+        if getattr(request, "param", False):
+            (lon, lat), (end_lon, end_lat), *_ = assignment.plan.geometry.coordinates
+            lon_scale = 111195 * cos(radians(lat))
+            dx = (end_lon - lon) * lon_scale
+            dy = (end_lat - lat) * 111195
+            length = hypot(dx, dy)
+            observations = tuple(
+                (
+                    lon + (end_lon - lon) * fraction + dy * offset / length / lon_scale,
+                    lat + (end_lat - lat) * fraction - dx * offset / length / 111195,
+                )
+                for fraction, offset in ((0.3, 0), (0.4, 80), (0.5, 55))
+            )
+            return_to = (lon + (end_lon - lon) * 0.6, lat + (end_lat - lat) * 0.6)
         points: list[GpsPoint] = []
         for seq, coordinates in enumerate(observations, start=1):
             at = start + timedelta(seconds=seq)
@@ -418,7 +439,7 @@ def controlled_deviation(
             )
             yield SimulationTick(now, ())
         end = last_observed + timedelta(seconds=121 if advance_clock.is_set() else 1)
-        point = Observation(end, first.coordinates, 2, None)
+        point = Observation(end, return_to, 2, None)
         yield SimulationTick(
             end, (GpsPoint(trip_id, bus_id, 4, point), TripFinished(trip_id, end, 4))
         )
@@ -431,6 +452,7 @@ def controlled_deviation(
     return release_start, advance_clock, release_return
 
 
+@pytest.mark.parametrize("controlled_deviation", [False, True], indirect=True)
 def test_series_keeps_episode_id_when_simulation_records_return(
     simulation_client: SimulationClient,
     simulation_settings: dict[str, object],
@@ -832,6 +854,56 @@ def test_simulation_rejects_departure_outside_datetime_range(
     assert response.json() == {"code": "invalid_scenario"}
 
 
+def test_simulation_records_actual_arrival_and_separate_outliers(
+    simulation_client: SimulationClient, simulation_settings: dict[str, object]
+) -> None:
+    simulation_settings["assignments"] = [
+        {"bus_id": "b1", "trip_id": "t101", "plan_version": "v1"}
+    ]
+    motion = simulation_settings["motion"]
+    assert isinstance(motion, dict)
+    motion["speed_variation_mps"] = 30
+    simulation_settings["scenario"] = [
+        {
+            "scenario_id": "late-stop",
+            "bus_id": "b1",
+            "kind": "late",
+            "visit_id": "v7-stroitel",
+            "delay_s": 90,
+        },
+        *(
+            {
+                "scenario_id": scenario_id,
+                "bus_id": "b1",
+                "kind": "gps_outlier",
+                "offset_s": 5,
+                "offset_m": 300,
+            }
+            for scenario_id in ("outlier-one", "outlier-two")
+        ),
+    ]
+    client = simulation_client.http
+    created = simulation_client.start(simulation_settings)
+    assert created.status_code == 201, created.text
+    location = created.headers["Location"]
+    _wait_for_run(client, location, "completed")
+    events = client.get(f"{location}/datasets/reference-events").json()
+    points = client.get(f"{location}/datasets/gps").json()
+    outlier_times = [
+        event["started_at"] for event in events if event["kind"] == "gps_outlier"
+    ]
+    assert len(set(outlier_times)) == len(outlier_times) == 2
+    (arrival,) = (event for event in events if event["kind"] == "late")
+    at = datetime.fromisoformat(arrival["started_at"])
+    at_stop = [
+        datetime.fromisoformat(point["observed_at"])
+        for point in points
+        if point["coordinates"] == arrival["coordinates"]
+    ]
+    assert at_stop
+    assert at <= at_stop[0] < at + timedelta(seconds=5)
+
+
 type GpsConflict = Literal["none", "before_complete", "after_complete"]
 
 
@@ -995,6 +1067,10 @@ def test_simulation_resumes_committed_recording_after_shutdown(
             sleep(0.01)
             report = client.get(report_url).json()
         assert report["stops"]["confirmed_count"] == 1
+        assert [visit["status"] for visit in report["stops"]["visits"]] == [
+            "confirmed",
+            *(["pending"] * 4),
+        ]
         assert report["decision"] is None
 
     finish.set()
@@ -1004,7 +1080,15 @@ def test_simulation_resumes_committed_recording_after_shutdown(
         _wait_for_run(client, location, "completed")
         resumed = client.get(report_url).json()
         assert resumed["observed_from"] == report["observed_from"]
-        assert resumed["stops"] == report["stops"]
+        assert resumed["stops"]["confirmed_count"] == report["stops"]["confirmed_count"]
+        assert (
+            resumed["stops"]["confirmed_fraction"]
+            == report["stops"]["confirmed_fraction"]
+        )
+        assert resumed["stops"]["visits"][0] == report["stops"]["visits"][0]
+        assert {visit["status"] for visit in resumed["stops"]["visits"][1:]} == {
+            "unconfirmed"
+        }
         assert resumed["decision"]["verdict"] == "fail"
 
 
@@ -1265,6 +1349,27 @@ def test_road_network_api_and_detour_routing(
     )
     assert invalid_resp.status_code == 422
     assert invalid_resp.json() == {"code": "invalid_detour_nodes"}
+
+
+def test_default_detour_finds_exit_when_internal_bypass_edge_is_first(
+    seeded_catalog_client: TestClient,
+) -> None:
+    async def reorder_edges() -> None:
+        engine = make_engine(DatabaseSettings())
+        try:
+            async with open_session(make_session_factory(engine)) as session:
+                await session.execute(
+                    update(RoadEdge)
+                    .where(RoadEdge.edge_id == "e7-detour-2")
+                    .values(id=0)
+                )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(reorder_edges())
+    path = seeded_catalog_client.get("/api/directions/d7-loop/detour")
+    assert path.status_code == 200, path.text
+    assert path.json()["detour_edge_ids"] == ["e7-detour-1", "e7-detour-2"]
 
 
 def test_resolved_trip_plan_for_control_modules(
@@ -2191,6 +2296,28 @@ def _check_history_endpoints(
     ).json() == {"code": "run_trip_not_found"}
 
 
+async def _remove_stored_reference_episodes(run_trip_id: str) -> None:
+    engine = make_engine(DatabaseSettings())
+    try:
+        async with open_session(make_session_factory(engine)) as session:
+            await session.execute(
+                update(SimulationTripRow)
+                .where(SimulationTripRow.run_trip_id == run_trip_id)
+                .values(results=SimulationTripRow.results.op("-")("reference_episodes"))
+            )
+    finally:
+        await engine.dispose()
+
+
+def _check_archived_reference_episodes(
+    client: TestClient, url: str, run_trip_id: str, expected: dict[str, Any]
+) -> None:
+    asyncio.run(_remove_stored_reference_episodes(run_trip_id))
+    response = client.get(url)
+    assert response.status_code == 200
+    assert response.json() == expected
+
+
 def _check_comparison_and_analytics(  # noqa: PLR0913
     client: TestClient,
     *,
@@ -2201,12 +2328,24 @@ def _check_comparison_and_analytics(  # noqa: PLR0913
     imp_id: str,
     imp_rt: str,
 ) -> None:
-    comp_b1_resp = client.get(f"{sim_loc}/trips/{rt_b1}/comparison")
+    comparison_url = f"{sim_loc}/trips/{rt_b1}/comparison"
+    comp_b1_resp = client.get(comparison_url)
     assert comp_b1_resp.status_code == 200
     comp_b1 = comp_b1_resp.json()
     assert comp_b1["available"] is True
     assert comp_b1["observed"]["verdict"] == "fail"
     assert comp_b1["reference"]["verdict"] == "fail"
+    reference_deviation_ids = [
+        event_id
+        for reason in comp_b1["reference"]["reasons"]
+        if reason["rule"] == "fail_on_deviation"
+        for event_id in reason["event_ids"]
+    ]
+    assert reference_deviation_ids
+    assert reference_deviation_ids == [
+        episode["event_id"] for episode in comp_b1["reference_episodes"]
+    ]
+    _check_archived_reference_episodes(client, comparison_url, rt_b1, comp_b1)
     assert any(ev["kind"] == "detour" for ev in comp_b1["reference_events"])
     assert any(ev["kind"] == "missed_stop" for ev in comp_b1["reference_events"])
     assert any(ev["kind"] == "deviation" for ev in comp_b1["detected_events"])
@@ -2234,6 +2373,7 @@ def _check_comparison_and_analytics(  # noqa: PLR0913
     assert comp_imp["available"] is False
     assert comp_imp["observed"]["verdict"] == "fail"
     assert comp_imp["reference"] is None
+    assert comp_imp["reference_episodes"] == []
     assert comp_imp["reference_events"] == []
     assert comp_imp["detected_events"] == []
     assert comp_imp["matches"] == []

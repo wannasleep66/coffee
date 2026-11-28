@@ -168,6 +168,8 @@ class Bus:
     def __init__(self, run: SimulationRun, assignment: SimulationAssignment) -> None:
         self.assignment = assignment
         self.motion = run.settings.motion
+        # Recovery must regenerate the same sequence for runs started before v2.
+        self.legacy_stream = run.stream_version == 1
         self.scenario = tuple(
             event
             for event in run.settings.scenario
@@ -196,6 +198,14 @@ class Bus:
         self.speed_mps = 0.0
         self.dwell_until = 0.0
         self.seq = 0
+        outliers = tuple(
+            event for event in self.scenario if isinstance(event, GpsOutlier)
+        )
+        self.outliers = (
+            outliers
+            if self.legacy_stream
+            else tuple(sorted(outliers, key=lambda event: event.offset_s))
+        )
         self.outliers_emitted: set[str] = set()
 
     def move(
@@ -206,6 +216,7 @@ class Bus:
         motion = self.motion
         remaining = self.path.length_m - self.distance_m
         limit = motion.max_speed_mps
+        time_left = 0.0
         if self.next_stop is not None:
             remaining = self.next_stop.distance_m - self.distance_m
             time_left = self.next_stop.target_s - elapsed_s
@@ -223,11 +234,15 @@ class Bus:
             * traffic_factor,
             sqrt(2 * motion.braking_mps2 * remaining),
         )
+        if not self.legacy_stream and time_left > 0:
+            target = min(target, limit)
         speed = max(
             self.speed_mps - motion.braking_mps2 * dt,
             min(self.speed_mps + motion.acceleration_mps2 * dt, target),
         )
         travelled = min(remaining, (self.speed_mps + speed) * dt / 2)
+        if not self.legacy_stream and time_left > 0:
+            travelled = min(travelled, remaining * dt / (time_left + dt))
         self.distance_m += travelled
         self.speed_mps = speed if travelled < remaining else 0.0
 
@@ -238,7 +253,7 @@ class Bus:
             self.next_stop is not None and self.distance_m >= self.next_stop.distance_m
         ):
             stop = self.next_stop
-            if elapsed_s < stop.target_s:
+            if self.legacy_stream and elapsed_s < stop.target_s:
                 break
             visits.append(stop.visit.visit_id)
             facts.extend(stop.scenario_ids)
@@ -261,15 +276,16 @@ class Bus:
             actual.coordinates, self.gps_random.uniform(0, noise), self.gps_random
         )
         facts = []
-        for event in self.scenario:
+        for event in self.outliers:
             if (
-                isinstance(event, GpsOutlier)
-                and event.offset_s <= elapsed_s
+                event.offset_s <= elapsed_s
                 and event.scenario_id not in self.outliers_emitted
             ):
                 self.outliers_emitted.add(event.scenario_id)
                 facts.append(event.scenario_id)
                 coordinates = _offset(coordinates, event.offset_m, self.gps_random)
+                if not self.legacy_stream:
+                    break
         self.seq += 1
         return GpsPoint(
             self.assignment.run_trip_id,

@@ -4,6 +4,7 @@ from typing import Literal
 
 from app.modules.runs.domain import (
     Decision,
+    Episode,
     Observation,
     ReferenceEventKind,
     RouteResult,
@@ -19,6 +20,7 @@ from app.modules.trip_plans.domain import (
 )
 
 type RunState = Literal["running", "completed", "stopped", "failed"]
+CURRENT_STREAM_VERSION: Literal[2] = 2
 
 
 @dataclass(frozen=True)
@@ -140,6 +142,7 @@ class TripResults:
     processed_seq: int = 0
     decision: Decision | None = None
     reference: Decision | None = None
+    reference_episodes: tuple[Episode, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -165,6 +168,7 @@ class SimulationRun:
     recorded_to: datetime | None
     revision: int = 0
     source_run_id: str | None = None
+    stream_version: Literal[1, 2] = CURRENT_STREAM_VERSION
 
     @property
     def simulation_at(self) -> datetime:

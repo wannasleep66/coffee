@@ -228,6 +228,7 @@ class Comparison:
     detected_events: tuple[DetectedEvent, ...]
     matches: tuple[Match, ...]
     missing_observation_visit_ids: tuple[str, ...]
+    reference_episodes: tuple[Episode, ...] = ()
 
 
 @dataclass(frozen=True)

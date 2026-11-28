@@ -6,8 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import EntityConflictError, EntityNotFoundError
 from app.db.session import open_session
-from app.modules.route_deviations.control import analyse_reference_route, analyse_route
-from app.modules.runs.domain import RouteResult, Rules
+from app.modules.route_deviations.control import analyse_route
+from app.modules.runs.domain import Observation, RouteResult, Rules
 from app.modules.runs.live_updates import SimulationWrites
 from app.modules.runs.simulation import (
     GpsPoint,
@@ -21,8 +21,11 @@ from app.modules.runs.simulation import (
 )
 from app.modules.runs.simulation_repository import SimulationRepository
 from app.modules.simulator.stream import Simulator
-from app.modules.stop_control.control import analyse_reference_stops, analyse_stops
-from app.modules.trip_verdict.service import decide_trip
+from app.modules.stop_control.control import (
+    analyse_stops,
+    analyse_stops_live,
+)
+from app.modules.trip_verdict.service import decide_trip, evaluate_reference
 
 # A batch commits a short interval of virtual time and yields to HTTP requests.
 _BATCH_SIZE = 24
@@ -91,22 +94,27 @@ def _preserve_episode_ids(route: RouteResult, previous: RouteResult) -> RouteRes
 
 
 async def _process_trip(
-    repository: SimulationRepository, trip: SimulationTrip, rules: Rules
+    repository: SimulationRepository,
+    trip: SimulationTrip,
+    rules: Rules,
+    prefix: list[Observation],
 ) -> SimulationTrip:
     if trip.state == "completed":
         return trip
     run_trip_id = trip.assignment.run_trip_id
-    sequenced = await repository.read_points(run_trip_id)
-    if trip.last_seq is not None and sequenced and sequenced[-1][0] > trip.last_seq:
+    sequenced = await repository.read_points(run_trip_id, after_seq=len(prefix))
+    highest_seq = sequenced[-1][0] if sequenced else len(prefix)
+    if trip.last_seq is not None and highest_seq > trip.last_seq:
         msg = f"GPS points follow the final seq for trip {run_trip_id}"
         raise SimulationSourceError(msg)
-    points = tuple(
+    prefix.extend(
         point
         for _, (_, point) in takewhile(
-            lambda item: item[0] == item[1][0], enumerate(sequenced, start=1)
+            lambda item: item[0] == item[1][0],
+            enumerate(sequenced, start=len(prefix) + 1),
         )
     )
-    processed_seq = len(points)
+    processed_seq = len(prefix)
     complete = trip.actual_start is not None and processed_seq == trip.last_seq
     if (
         not complete
@@ -115,23 +123,24 @@ async def _process_trip(
     ):
         return trip
 
+    points = tuple(prefix)
     plan = trip.assignment.plan
     route = analyse_route(plan, points, rules)
     if trip.results is not None and trip.results.route.episodes:
         route = _preserve_episode_ids(route, trip.results.route)
-    stops = analyse_stops(plan, points, rules)
     if not complete:
+        stops = analyse_stops_live(plan, points, rules)
         return replace(trip, results=TripResults(route, stops, processed_seq))
+    stops = analyse_stops(plan, points, rules)
     reference = await repository.read_reference(run_trip_id)
-    reference_route = analyse_reference_route(
-        plan, tuple(sample.observation for sample in reference), rules
-    )
     visits = {
         visit_id: sample.observation.observed_at
         for sample in reference
         for visit_id in sample.visit_ids
     }
-    reference_stops = analyse_reference_stops(plan, visits, rules)
+    reference_decision, reference_episodes = evaluate_reference(
+        plan, rules, tuple(sample.observation for sample in reference), visits
+    )
     return replace(
         trip,
         state="completed",
@@ -140,7 +149,8 @@ async def _process_trip(
             stops,
             processed_seq,
             decide_trip(rules, route, stops),
-            decide_trip(rules, reference_route, reference_stops),
+            reference_decision,
+            reference_episodes,
         ),
     )
 
@@ -149,6 +159,7 @@ async def _record_batch(
     repository: SimulationRepository,
     run: SimulationRun,
     ticks: tuple[SimulationTick, ...],
+    prefixes: dict[str, list[Observation]],
 ) -> tuple[SimulationRun, list[GpsPoint]]:
     trips = {trip.assignment.run_trip_id: trip for trip in run.trips}
     reference: list[ReferenceSample] = []
@@ -175,9 +186,15 @@ async def _record_batch(
             trips[event.run_trip_id] = trip
     await repository.save_reference_samples(reference)
     for run_trip_id in needs_processing:
-        trips[run_trip_id] = await _process_trip(
-            repository, trips[run_trip_id], run.settings.rules
+        trip = await _process_trip(
+            repository,
+            trips[run_trip_id],
+            run.settings.rules,
+            prefixes.setdefault(run_trip_id, []),
         )
+        trips[run_trip_id] = trip
+        if trip.state == "completed":
+            prefixes.pop(run_trip_id, None)
     clock = max(tick.at for tick in ticks)
     recorded = replace(
         run,
@@ -208,6 +225,7 @@ class SimulationRecorder:
             run = await SimulationRepository(session).find_run(run_id)
         if run is None or run.state != "running":
             return
+        prefixes: dict[str, list[Observation]] = {}
         for ticks in batched(self.simulator.ticks(run), _BATCH_SIZE, strict=False):
             await asyncio.sleep(_BATCH_PAUSE_S)
             async with self.updates.transaction() as update:
@@ -215,7 +233,7 @@ class SimulationRecorder:
                 previous = await repository.find_run(run_id, for_update=True)
                 if previous is None or previous.state != "running":
                     return
-                run, points = await _record_batch(repository, previous, ticks)
+                run, points = await _record_batch(repository, previous, ticks, prefixes)
                 await update.save(run, previous, points)
         async with self.updates.transaction() as update:
             run = await update.repository.find_run(run_id, for_update=True)

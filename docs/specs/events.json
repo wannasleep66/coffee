@@ -135,6 +135,13 @@
             "$ref": "#/$defs/Match"
           }
         },
+        "reference_episodes": {
+          "type": "array",
+          "description": "Фактические сходы из эталонной траектории. Причина незачёта ссылается на их event_id.",
+          "items": {
+            "$ref": "#/$defs/Episode"
+          }
+        },
         "missing_observation_visit_ids": {
           "type": "array",
           "items": {
@@ -151,7 +158,8 @@
         "reference_events",
         "detected_events",
         "matches",
-        "missing_observation_visit_ids"
+        "missing_observation_visit_ids",
+        "reference_episodes"
       ],
       "additionalProperties": false,
       "examples": [
@@ -225,6 +233,7 @@
               "detected_id": "e1"
             }
           ],
+          "reference_episodes": [],
           "missing_observation_visit_ids": [
             "v1-square"
           ]
@@ -251,6 +260,7 @@
           "reference_events": [],
           "detected_events": [],
           "matches": [],
+          "reference_episodes": [],
           "missing_observation_visit_ids": []
         }
       ],

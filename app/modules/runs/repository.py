@@ -1,9 +1,12 @@
+from datetime import datetime
+
 from pydantic import TypeAdapter
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.runs.domain import ImportedRun, Recording
+from app.modules.runs.filters import RunFilter
 from app.modules.runs.models import ImportedRunRow
 
 _recording = TypeAdapter(Recording)
@@ -43,11 +46,48 @@ class RunRepository:
         )
         return _to_domain(row) if row is not None else None
 
-    async def list_all(self) -> list[ImportedRun]:
-        rows = await self.session.scalars(
-            select(ImportedRunRow).order_by(
-                ImportedRunRow.created_at.desc(), ImportedRunRow.run_id.desc()
+    async def list_analytics(
+        self, route_id: str | None, bus_id: str | None
+    ) -> list[ImportedRun]:
+        run = ImportedRunRow
+        query = select(run).order_by(run.created_at.desc(), run.run_id.desc())
+        if route_id is not None:
+            query = query.where(
+                run.recording["plan"]["route_id"].as_string() == route_id
             )
+        if bus_id is not None:
+            query = query.where(run.recording["track"]["bus_id"].as_string() == bus_id)
+        rows = await self.session.scalars(query)
+        return [_to_domain(row) for row in rows]
+
+    async def list_archive(
+        self, flt: RunFilter, cursor: tuple[datetime, str] | None, limit: int
+    ) -> list[ImportedRun]:
+        if (
+            flt.source == "simulation"
+            or flt.state not in (None, "completed")
+            or flt.bus_count not in (None, 1)
+            or flt.scenario_kind is not None
+        ):
+            return []
+        run = ImportedRunRow
+        stmt = select(run)
+        if flt.created_from is not None:
+            stmt = stmt.where(run.created_at >= flt.created_from)
+        if flt.created_to is not None:
+            stmt = stmt.where(run.created_at < flt.created_to)
+        if flt.route_id is not None:
+            stmt = stmt.where(
+                run.recording["plan"]["route_id"].as_string() == flt.route_id
+            )
+        if flt.bus_id is not None:
+            stmt = stmt.where(
+                run.recording["track"]["bus_id"].as_string() == flt.bus_id
+            )
+        if cursor is not None:
+            stmt = stmt.where(tuple_(run.created_at, run.run_id) < tuple_(*cursor))
+        rows = await self.session.scalars(
+            stmt.order_by(run.created_at.desc(), run.run_id.desc()).limit(limit)
         )
         return [_to_domain(row) for row in rows]
 

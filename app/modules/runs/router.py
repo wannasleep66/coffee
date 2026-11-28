@@ -35,6 +35,7 @@ from app.modules.runs.domain import (
     Source,
     TripHistory,
 )
+from app.modules.runs.filters import RunFilter
 from app.modules.runs.live import LiveRunService
 from app.modules.runs.live_schemas import (
     DashboardSchema,
@@ -80,7 +81,7 @@ from app.modules.runs.schemas import (
     VisitResultSchema,
     parse_import,
 )
-from app.modules.runs.service import RunFilter, RunService
+from app.modules.runs.service import RunService
 from app.modules.runs.simulation import (
     RunState,
     SimulationRun,
@@ -585,6 +586,10 @@ def _comparison_schema(comp: Comparison) -> ComparisonSchema:
             for match in comp.matches
         ],
         missing_observation_visit_ids=list(comp.missing_observation_visit_ids),
+        reference_episodes=[
+            EpisodeSchema.model_validate(episode, from_attributes=True)
+            for episode in comp.reference_episodes
+        ],
     )
 
 

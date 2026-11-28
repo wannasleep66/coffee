@@ -171,7 +171,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Прочитать настройки и границы записи */
+    /**
+     * Прочитать настройки и границы записи
+     * @description Для импорта возвращает сохранённые правила, назначение и границы записи. Поле settings равно null.
+     */
     get: operations["getRun"];
     put?: never;
     post?: never;
@@ -192,7 +195,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Прочитать сохранённый план */
+    /**
+     * Прочитать сохранённый план
+     * @description План сохранён на момент создания прогона и остаётся доступен после изменения каталога.
+     */
     get: operations["getRecordedPlan"];
     put?: never;
     post?: never;
@@ -265,7 +271,7 @@ export interface paths {
     };
     /**
      * Открыть отчёт
-     * @description Для текущего или прерванного рейса decision=null. После завершения decision содержит правила с причинами. У импортированного рейса reference_verdict=null.
+     * @description Для текущего или прерванного рейса decision=null. После завершения decision содержит правила с причинами. В импорте actual_start и observed_from берутся из первой точки файла, actual_end и observed_to — из последней. У импортированного рейса reference_verdict=null.
      */
     get: operations["getReport"];
     put?: never;
@@ -1021,6 +1027,16 @@ export interface components {
      *     }
      */
     PlanSnapshot: components["schemas"]["ResolvedTripPlanSchema"];
+    Observation: {
+      /**
+       * Format: date-time
+       * @description Время с часовым поясом и точностью до микросекунд включительно.
+       */
+      observed_at: string;
+      coordinates: components["schemas"]["Coordinates"];
+      speed_mps: number;
+      heading_deg: number | null;
+    };
     GpsPoint: {
       run_id: string;
       run_trip_id: string;
@@ -1315,6 +1331,7 @@ export interface components {
      *           "detected_id": "e1"
      *         }
      *       ],
+     *       "reference_episodes": [],
      *       "missing_observation_visit_ids": [
      *         "v1-square"
      *       ]
@@ -1341,6 +1358,7 @@ export interface components {
      *       "reference_events": [],
      *       "detected_events": [],
      *       "matches": [],
+     *       "reference_episodes": [],
      *       "missing_observation_visit_ids": []
      *     }
      */
@@ -1353,6 +1371,8 @@ export interface components {
       reference_events: components["schemas"]["ReferenceEvent"][];
       detected_events: components["schemas"]["DetectedEvent"][];
       matches: components["schemas"]["Match"][];
+      /** @description Фактические сходы из эталонной траектории. Причина незачёта ссылается на их event_id. */
+      reference_episodes: components["schemas"]["Episode"][];
       missing_observation_visit_ids: string[];
     };
     LiveBus: {
@@ -1640,7 +1660,7 @@ export interface components {
       rules: components["schemas"]["Rules"];
       /**
        * Format: binary
-       * @description Файл UTF-8 JSON — массив Observation одного автобуса, минимум одна точка.
+       * @description Файл UTF-8 JSON с наблюдениями автобуса из bus_id. Времена включают часовой пояс и идут в порядке неубывания. При равных временах сохраняется порядок в файле. При записи seq начинается с 1 и соответствует позиции точки.
        */
       file: string;
     };
@@ -2041,7 +2061,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
-        /** @description Повтор с тем же ключом и эквивалентным содержимым возвращает исходные 201 и Location. Другое содержимое даёт 409 idempotency_conflict. Ключ сохраняется на время хранения прогона. */
+        /** @description Повтор с тем же ключом и эквивалентным содержимым возвращает исходные 201 и Location. Для импорта сравниваются автобус, рейс, версия плана, правила и значения наблюдений в порядке файла. Форматирование JSON, порядок ключей объекта, имя файла и запись того же момента с другим смещением часового пояса не влияют на сравнение. Другое содержимое даёт 409 idempotency_conflict. Ключ сохраняется на время хранения прогона. */
         "Idempotency-Key"?: string;
       };
       path?: never;
@@ -2087,11 +2107,6 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          /**
-           * @example {
-           *       "code": "plan_version_mismatch"
-           *     }
-           */
           "application/json": components["schemas"]["ErrorSchema"];
         };
       };

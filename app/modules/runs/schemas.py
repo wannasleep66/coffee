@@ -457,6 +457,7 @@ class ComparisonSchema(BaseModel):
     detected_events: list[DetectedEventItemSchema]
     matches: list[MatchSchema]
     missing_observation_visit_ids: list[str]
+    reference_episodes: list[EpisodeSchema]
 
 
 class TripHistoryPointSchema(BaseModel):
