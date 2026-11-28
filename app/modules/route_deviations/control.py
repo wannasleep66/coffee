@@ -170,14 +170,13 @@ def _project_track(
             if max(before, after) <= rules.max_gps_gap_s:
                 is_outlier = True
 
-        effective_inside = not is_outlier and smoothed_dist <= tolerance
-        if effective_inside:
+        if nearest.distance_m <= tolerance:
             forward = (
                 nearest
                 if nearest.progress_m >= progress
                 else geometry.project(point.coordinates, from_progress=progress)
             )
-            if forward.distance_m <= tolerance or smoothed_dist <= tolerance:
+            if forward.distance_m <= tolerance:
                 progress = max(progress, forward.progress_m)
         projected.append(
             ProjectedObservation(
@@ -232,8 +231,11 @@ def _find_deviations(
 
     for index, projection in enumerate(track):
         point = projection.observation
+        # Smoothing filters candidates. A confirmed episode needs an observed return.
         effective_distance = (
-            projection.raw_distance_m if reference else projection.smoothed_distance_m
+            projection.raw_distance_m
+            if reference or confirmed
+            else projection.smoothed_distance_m
         )
         outside = (
             not projection.is_outlier and effective_distance > rules.route_tolerance_m

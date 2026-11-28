@@ -1803,6 +1803,65 @@ def test_import_locates_returning_deviation_on_a_shared_route_segment(
     assert episode["to_visit_id"] == "v7-finish"
 
 
+def test_import_requires_an_observed_return_from_confirmed_deviation(
+    import_client: ImportClient, catalog_plan: Response
+) -> None:
+    plan = catalog_plan.json()
+    start = datetime.fromisoformat(plan["departure_at"])
+    lon, lat = plan["visits"][0]["coordinates"]
+    track = json.dumps(
+        [
+            _observation(
+                (start + timedelta(seconds=5 * index)).isoformat(),
+                [lon, lat + offset],
+            )
+            for index, offset in enumerate((0, -0.001, -0.00051, -0.0005, 0))
+        ]
+    )
+    response = import_client.post_track(track)
+    assert response.status_code == 201
+    (assignment,) = response.json()["assignments"]
+    report = import_client.http.get(
+        f"{response.headers['Location']}/trips/{assignment['run_trip_id']}/report"
+    )
+    assert report.status_code == 200
+    (episode,) = report.json()["episodes"]
+    assert episode["end_reason"] == "returned"
+    assert datetime.fromisoformat(episode["ended_at"]) == start + timedelta(seconds=20)
+    assert episode["duration_s"] == 15
+    assert episode["return_coordinates"] == [lon, lat]
+
+
+def test_import_does_not_jump_to_another_section_when_bus_backtracks(
+    import_client: ImportClient, shared_segment_track: str
+) -> None:
+    start = datetime.fromisoformat(json.loads(shared_segment_track)[0]["observed_at"])
+    coordinates = [
+        [0.0, 0.0],
+        [0.00198, 0.0],
+        [0.00146, 0.0],
+        [0.00146, -0.002],
+        [0.00146, -0.002],
+        [0.00198, 0.0],
+    ]
+    track = json.dumps(
+        [
+            _observation((start + timedelta(seconds=5 * index)).isoformat(), point)
+            for index, point in enumerate(coordinates)
+        ]
+    )
+    response = import_client.post_track(track)
+    assert response.status_code == 201
+    (assignment,) = response.json()["assignments"]
+    report = import_client.http.get(
+        f"{response.headers['Location']}/trips/{assignment['run_trip_id']}/report"
+    )
+    assert report.status_code == 200
+    (episode,) = report.json()["episodes"]
+    assert episode["from_visit_id"] == "v7-start"
+    assert episode["to_visit_id"] == "v7-stroitel"
+
+
 def _check_archive_listing(
     client: TestClient,
     sim_id: str,

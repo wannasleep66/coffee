@@ -214,6 +214,26 @@ def test_m4_f06_interpolation_of_missed_points_and_unconfirmed_gps_gaps() -> Non
     assert gap.to_visit_id == "v7-university"
 
 
+def test_confirmed_deviation_requires_an_observed_return() -> None:
+    plan = _build_loop_plan()
+    start = plan.departure_at
+    lon, lat = plan.visits[0].coordinates
+    coordinates = (
+        (lon, lat),
+        (lon, lat - 0.001),
+        (lon, lat - 0.00051),
+        (lon, lat - 0.0005),
+        (lon, lat),
+    )
+    observations = tuple(
+        _obs(start + timedelta(seconds=5 * index), coordinate)
+        for index, coordinate in enumerate(coordinates)
+    )
+    (episode,) = analyse_route(plan, observations, _default_rules()).episodes
+    assert episode.ended_at == observations[-1].observed_at
+    assert episode.return_coordinates == coordinates[-1]
+
+
 def test_m4_f06_f09_two_detours_and_open_episode_during_streaming() -> None:
     plan = _build_loop_plan()
     rules = _default_rules(route_tolerance_m=50.0, max_gps_gap_s=30.0)
