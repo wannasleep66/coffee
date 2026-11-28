@@ -22,6 +22,10 @@ const router = createBrowserRouter([
             lazy: () => import("@/features/run-archive/run-archive.page"),
           },
           {
+            path: routes.analytics,
+            lazy: () => import("@/features/analytics/analytics.page"),
+          },
+          {
             path: routes.summary,
             lazy: () => import("@/features/run-summary/run-summary.page"),
           },

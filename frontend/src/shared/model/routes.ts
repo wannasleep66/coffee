@@ -5,6 +5,7 @@ export const routes = {
   live: "/live",
   runControl: "/runs",
   archive: "/archive",
+  analytics: "/analytics",
   summary: "/runs/:runId/summary",
   summaryFor(runId: string) {
     return `/runs/${encodeURIComponent(runId)}/summary`;

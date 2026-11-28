@@ -25,6 +25,7 @@ export function Component() {
             Управление прогонами
           </NavLink>
           <NavLink to={routes.archive}>Архив прогонов</NavLink>
+          <NavLink to={routes.analytics}>Аналитика</NavLink>
         </nav>
       </header>
       <Stack p="md">

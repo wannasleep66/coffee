@@ -1336,6 +1336,7 @@ class ImportClient:
         track: str | bytes,
         *,
         plan: tuple[str, str] = ("t101", "v1"),
+        bus_id: str = "b1",
         rules_filename: str | None = None,
         key: str | None = None,
     ) -> Response:
@@ -1343,7 +1344,7 @@ class ImportClient:
             "/api/runs",
             headers={"Idempotency-Key": key} if key is not None else None,
             files={
-                "bus_id": (None, "b1"),
+                "bus_id": (None, bus_id),
                 "trip_id": (None, plan[0]),
                 "plan_version": (None, plan[1]),
                 "rules": (rules_filename, json.dumps(self.rules), "application/json"),
@@ -1579,6 +1580,30 @@ def diverted_track(catalog_plan: Response) -> str:
     )
 
     return json.dumps(points)
+
+
+def test_analytics_links_each_execution_of_same_plan_to_its_report(
+    import_client: ImportClient, scheduled_track: str, diverted_track: str
+) -> None:
+    client = import_client.http
+    bus_id = f"analytics-{token_hex(8)}"
+    for track in (scheduled_track, diverted_track):
+        assert import_client.post_track(track, bus_id=bus_id).status_code == 201
+
+    filters = {"route_id": "r7", "bus_id": bus_id}
+    analytics = client.get("/api/analytics", params=filters)
+    assert analytics.status_code == 200
+    trips = analytics.json()["trips"]
+    assert {trip["run_id"] for trip in trips} == import_client.run_ids
+    assert [trip["trip_id"] for trip in trips] == ["t101", "t101"]
+    assert {trip["verdict"] for trip in trips} == {"pass", "fail"}
+    for trip in trips:
+        run_id, run_trip_id = trip["run_id"], trip["run_trip_id"]
+        filtered = client.get("/api/analytics", params={**filters, "run_id": run_id})
+        assert filtered.json()["trips"] == [trip]
+        report = client.get(f"/api/runs/{run_id}/trips/{run_trip_id}/report")
+        assert report.status_code == 200
+        assert report.json()["decision"]["verdict"] == trip["verdict"]
 
 
 def test_import_explains_deviations_schedule_violation_and_stop_coverage(
