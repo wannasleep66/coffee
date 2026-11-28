@@ -134,6 +134,21 @@ def _wait_for_run(client: TestClient, location: str, state: str) -> Response:
         sleep(0.03)
 
 
+def _check_no_gps_comparison(
+    client: TestClient, trip_url: str, report: Response
+) -> None:
+    response = client.get(f"{trip_url}/comparison")
+    assert response.status_code == 200
+    comparison = response.json()
+    report_data = report.json()
+    assert comparison["observed"] == report_data["decision"]
+    assert comparison["reference"]["verdict"] == "pass"
+    assert comparison["missing_observation_visit_ids"] == [
+        visit["visit_id"] for visit in report_data["stops"]["visits"]
+    ]
+    assert [match["status"] for match in comparison["matches"]] == ["matched"]
+
+
 def test_simulation_records_two_buses_and_completes_without_gps_for_one(
     simulation_client: SimulationClient, simulation_settings: dict[str, object]
 ) -> None:
@@ -166,6 +181,9 @@ def test_simulation_records_two_buses_and_completes_without_gps_for_one(
         if trip["bus_id"] == "b2":
             assert data["observed_from"] is data["observed_to"] is None
             assert data["decision"]["verdict"] == "fail"
+            _check_no_gps_comparison(
+                client, f"{location}/trips/{trip['run_trip_id']}", report
+            )
         else:
             assert data["observed_from"] < data["observed_to"]
             assert data["decision"]["verdict"] == "pass"
@@ -2193,6 +2211,15 @@ def _check_comparison_and_analytics(  # noqa: PLR0913
     assert any(ev["kind"] == "missed_stop" for ev in comp_b1["reference_events"])
     assert any(ev["kind"] == "deviation" for ev in comp_b1["detected_events"])
     assert any(m["status"] == "matched" for m in comp_b1["matches"])
+    for side in ("reference", "detected"):
+        event_ids = {event["event_id"] for event in comp_b1[f"{side}_events"]}
+        matched_ids = [
+            match[f"{side}_id"]
+            for match in comp_b1["matches"]
+            if match[f"{side}_id"] is not None
+        ]
+        assert len(matched_ids) == len(event_ids)
+        assert set(matched_ids) == event_ids
 
     comp_b2_resp = client.get(f"{sim_loc}/trips/{rt_b2}/comparison")
     assert comp_b2_resp.status_code == 200

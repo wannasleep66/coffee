@@ -540,6 +540,42 @@ def test_m6_f13_tie_breaking_closest_start_then_smallest_event_id_and_single_use
     assert match_events((ref_open,), (det_open,), match_tolerance_s=0.0) == (
         Match("matched", "ref-open", "det-open"),
     )
+    later_gap = _det_event(
+        assignment,
+        "det-later",
+        "gps_gap",
+        t0 + timedelta(seconds=510),
+        t0 + timedelta(seconds=520),
+    )
+    assert match_events((ref_open,), (later_gap,), match_tolerance_s=0.0) == (
+        Match("matched", "ref-open", "det-later"),
+    )
+
+
+def test_m6_visit_events_without_end_are_points() -> None:
+    plan = _build_loop_plan()
+    assignment = RecordedAssignment("r1", "rt1", "b1", plan)
+    visit = plan.visits[0]
+    reference = _ref_event(
+        assignment, "ref", "late", visit.planned_at, visit_id=visit.visit_id
+    )
+    detected = _det_event(
+        assignment,
+        "det",
+        "late",
+        visit.planned_at + timedelta(seconds=5),
+        visit_id=visit.visit_id,
+    )
+    unmatched = (Match("missed", "ref", None), Match("false_positive", None, "det"))
+    assert match_events((reference,), (detected,), 0.0) == unmatched
+    assert (
+        match_events(
+            (replace(reference, started_at=detected.started_at),),
+            (replace(detected, started_at=reference.started_at),),
+            0.0,
+        )
+        == unmatched
+    )
 
 
 def test_m6_f13_compare_two_verdicts_with_gps_loss_and_imported_without_truth() -> None:

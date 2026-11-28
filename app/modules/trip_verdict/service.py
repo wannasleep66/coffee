@@ -113,13 +113,19 @@ def _is_candidate_match(
     if ref.kind in _VISIT_EVENT_KINDS and det.visit_id != ref.visit_id:
         return False
     ref_start = ref.started_at.timestamp()
-    ref_end = (ref.ended_at or ref.started_at).timestamp()
-    ref_end = max(ref_end, ref_start)
+    ref_end = ref.ended_at
+    if ref_end is None and ref.kind in _VISIT_EVENT_KINDS:
+        ref_end = ref.started_at
+    ref_end_s = ref_end.timestamp() if ref_end is not None else float("inf")
+    ref_end_s = max(ref_end_s, ref_start)
     det_start = det.started_at.timestamp()
-    det_end_s = det.ended_at.timestamp() if det.ended_at is not None else float("inf")
+    det_end = det.ended_at
+    if det_end is None and ref.kind in _VISIT_EVENT_KINDS:
+        det_end = det.started_at
+    det_end_s = det_end.timestamp() if det_end is not None else float("inf")
     det_end_s = max(det_end_s, det_start)
     return (
-        _interval_distance_s(ref_start, ref_end, det_start, det_end_s)
+        _interval_distance_s(ref_start, ref_end_s, det_start, det_end_s)
         <= match_tolerance_s
     )
 
