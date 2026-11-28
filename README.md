@@ -5,7 +5,7 @@
 ## Figma прототип интерфейса
 https://www.figma.com/design/9OJD6sweuLchqlMkDHHdNw/coffee%E2%80%932026?node-id=0-1&t=NyJK9wgMcNarDpGJ-1
 
-## Контракт приложения
+## Контракт приложенияя
 
 В проекте зафиксированы контракты [HTTP API](docs/specs/api.json) и [событий](docs/specs/events.json).
 
