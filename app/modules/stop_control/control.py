@@ -118,6 +118,9 @@ def _match_visits(
             ):
                 deferred = index, point.observed_at
             continue
+        if deferred is not None and deferred[0] < index:
+            # This observation follows the deferred visit in the schedule.
+            matched[deferred[0]] = deferred[1]
         deferred = None
         matched[index] = point.observed_at
         next_visit = index + 1

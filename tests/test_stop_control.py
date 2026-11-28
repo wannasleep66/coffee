@@ -289,7 +289,7 @@ def test_m5_f07_repeated_stop_visits_on_loop_and_multi_loop_routes() -> None:
         _obs(v_start.planned_at, v_start.coordinates),
         _obs(v_start.planned_at + timedelta(seconds=120), away),
         _obs(v_finish.planned_at - timedelta(seconds=300), v_finish.coordinates),
-        _obs(v_finish.planned_at + timedelta(seconds=180), away),
+        _obs(v_finish.planned_at - timedelta(seconds=180), away),
         _obs(v_finish.planned_at - timedelta(seconds=10), v_finish.coordinates),
     )
     res_deferred = analyse_stops(plan, deferred_return, rules)
@@ -838,3 +838,29 @@ def test_m5_anomalies_and_boundary_conditions_comprehensive() -> None:
     assert res_geo.visits[2].status == "confirmed"
     assert res_geo.visits[3].status == "confirmed"
     assert res_geo.visits[4].status == "confirmed"
+
+
+def test_m5_keeps_deferred_repeat_before_a_later_confirmed_stop() -> None:
+    plan = _build_loop_plan()
+    first, skipped, later, _, repeat = plan.visits
+    repeat = replace(repeat, planned_at=skipped.planned_at)
+    skipped = replace(skipped, planned_at=first.planned_at + timedelta(seconds=45))
+    plan = replace(plan, visits=(first, skipped, repeat, later))
+    away = (65.500, 57.100)
+    observations = (
+        _obs(first.planned_at, first.coordinates),
+        _obs(first.planned_at + timedelta(seconds=40), away),
+        _obs(first.planned_at + timedelta(seconds=60), away),
+        _obs(repeat.planned_at, repeat.coordinates),
+        _obs(later.planned_at, later.coordinates),
+    )
+    result = analyse_stops(plan, observations, _default_rules())
+    assert [visit.status for visit in result.visits] == [
+        "confirmed",
+        "missed",
+        "confirmed",
+        "confirmed",
+    ]
+    assert result.confirmed_fraction == 0.75
+    assert result.visits[2].observed_at == repeat.planned_at
+    assert result.visits[2].schedule_status == "on_time"
