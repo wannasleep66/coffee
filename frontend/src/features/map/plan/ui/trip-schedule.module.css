@@ -1,0 +1,18 @@
+.Visits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.Visit {
+  width: 100%;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-sm);
+  text-align: left;
+}
+.Visit:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+.Visit[aria-pressed="true"] {
+  background-color: var(--mantine-color-blue-light);
+  color: var(--mantine-color-blue-light-color);
+}

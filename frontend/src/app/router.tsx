@@ -1,21 +1,33 @@
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
+import { RoutePlan } from "@/features/map";
+import { routes } from "@/shared/model/routes";
 import App from "./app";
-import { QueryClientProvider } from "./providers/query";
-import { RealtimeProvider } from "./providers/realtime";
-import { UIProvider } from "./providers/ui";
 
 const router = createBrowserRouter([
   {
-    path: "/",
-    element: (
-      <UIProvider>
-        <QueryClientProvider>
-          <RealtimeProvider options={null}>
-            <App />
-          </RealtimeProvider>
-        </QueryClientProvider>
-      </UIProvider>
-    ),
+    element: <App />,
+    children: [
+      {
+        path: routes.plan,
+        lazy: () => import("@/features/map/map.page"),
+        children: [
+          { index: true, element: <RoutePlan /> },
+          { path: routes.live, lazy: () => import("@/features/map/live.page") },
+          {
+            path: routes.archive,
+            lazy: () => import("@/features/run-archive/run-archive.page"),
+          },
+          {
+            path: routes.summary,
+            lazy: () => import("@/features/run-summary/run-summary.page"),
+          },
+          {
+            path: routes.tripReport,
+            lazy: () => import("@/features/trip-report/trip-report.page"),
+          },
+        ],
+      },
+    ],
   },
 ]);
 

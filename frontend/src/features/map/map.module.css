@@ -1,0 +1,26 @@
+.Navigation {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--mantine-spacing-sm);
+  background: var(--mantine-color-body);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+.Navigation nav {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.Navigation nav a {
+  padding: 4px 8px;
+  border-radius: var(--mantine-radius-sm);
+  color: var(--mantine-color-text);
+  font-size: var(--mantine-font-size-sm);
+  text-decoration: none;
+}
+.Navigation nav a:hover,
+.Navigation nav a[aria-current="page"] {
+  color: var(--mantine-color-blue-light-color);
+  background: var(--mantine-color-blue-light);
+}

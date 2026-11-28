@@ -30,14 +30,11 @@ export type RealtimeOptions<Event extends RealtimeEvent> = {
   sessionId: string;
   getSessionToken: () => string;
   channel: string;
-  isEvent: (event: RealtimeEvent) => event is Event;
+  isEvent: (event: unknown) => event is Event;
   onEvent: (event: Event) => void;
-  onResubscribed: () => void;
+  onResubscribed?: () => void;
+  onSubscriptionChange?: (connected: boolean) => void;
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export function useRealtime<Event extends RealtimeEvent>(
   options: RealtimeOptions<Event> | null,
@@ -53,20 +50,20 @@ export function useRealtime<Event extends RealtimeEvent>(
   const dispatch = useEffectEvent(
     (owner: string, source: string, data: unknown) => {
       if (options?.sessionId !== owner || options.channel !== source) return;
-      if (
-        !isRecord(data) ||
-        typeof data.type !== "string" ||
-        !isRecord(data.payload)
-      )
-        return;
-      const event = { type: data.type, payload: data.payload };
-      if (options.isEvent(event)) options.onEvent(event);
+      if (options.isEvent(data)) options.onEvent(data);
     },
   );
   const resync = useEffectEvent((owner: string, source: string) => {
     if (options?.sessionId === owner && options.channel === source)
-      options.onResubscribed();
+      options.onResubscribed?.();
   });
+
+  const connectionChanged = useEffectEvent(
+    (owner: string, source: string, connected: boolean) => {
+      if (options?.sessionId === owner && options.channel === source)
+        options.onSubscriptionChange?.(connected);
+    },
+  );
 
   useEffect(() => {
     if (!sessionId || !channel) return;
@@ -78,9 +75,16 @@ export function useRealtime<Event extends RealtimeEvent>(
       dispatch(sessionId, channel, data),
     );
     subscription.on("subscribed", () => {
+      connectionChanged(sessionId, channel, true);
       if (subscribedOnce) resync(sessionId, channel);
       subscribedOnce = true;
     });
+    subscription.on("subscribing", () =>
+      connectionChanged(sessionId, channel, false),
+    );
+    subscription.on("unsubscribed", () =>
+      connectionChanged(sessionId, channel, false),
+    );
     subscription.subscribe();
     client.connect();
 

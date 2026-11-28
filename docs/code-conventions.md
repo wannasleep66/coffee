@@ -198,6 +198,8 @@ const direction = rqClient.useQuery("get", "/api/directions/{direction_id}", {
 
 Для UI используй компоненты Mantine. Настройки Mantine, TanStack Query и realtime размещай в `app/providers/`. Собирай провайдеры вокруг `App` в корневом маршруте `app/router.tsx`. В `app/` собирай роутер и провайдеры, в `features/` размещай экраны и логику фич, в `shared/` — общий клиент API и переиспользуемые компоненты. Импорты между слоями направлены вниз от `app` к `features` и `shared`. Используй правила размещения файлов и границ модулей из конфигурации `eslint-plugin-project-structure` проекта vkmax-mobilization.
 
+Порог группировки фичи, имена файлов хуков, публичные импорты и экспорт страниц описаны в [инструкциях для фронтенда](../frontend/AGENTS.md).
+
 ## Проверки
 
 Пиши только API-тесты на pytest. Вызывай эндпоинт HTTP-клиентом и проверяй статус и тело по спецификации. Данные для сценария готовь в фикстуре. Например, для БД с пустым каталогом:
@@ -239,7 +241,7 @@ def test_empty_route_catalog(client: TestClient) -> None:
 
 ### Подписка и обработка на фронте
 
-`RealtimeProvider` из `app/providers/realtime.tsx` вызывает [useRealtime](../frontend/src/shared/model/realtime.ts) один раз. При активной сессии передавай ему `options={{ sessionId, getSessionToken, channel, isEvent, onEvent, onResubscribed }}`, при выходе — `null`. Предикат `isEvent` проверяет поддерживаемые типы и поля payload. В `onResubscribed` обновляй затронутые запросы TanStack Query. Хук владеет клиентом и подпиской. Обработчик `onEvent` определяет, какие данные конкретной фичи обновить.
+Фича вызывает [useRealtime](../frontend/src/shared/model/realtime.ts) для выбранного канала. При активной сессии передавай хуку объект с параметрами подключения и обработчиками событий, при выходе — `null`. Предикат `isEvent` проверяет поддерживаемые типы и поля payload. В `onResubscribed` обновляй затронутые запросы TanStack Query. Хук владеет клиентом и подпиской. Обработчик `onEvent` определяет, какие данные конкретной фичи обновить.
 
 1. После появления сессии создай клиент через `createRealtimeClient(getSessionToken)`. Для первоначального подключения и обновления JWT callback `getToken` запрашивает `POST /api/realtime/subscription` с актуальным Bearer-токеном. Зарегистрируй обработчик `publication`, подпишись на канал и вызови `connect()`. Повторные подключения выполняет SDK.
 2. Принимай `publication.data` как `unknown`. Проверь `type` и обязательные поля соответствующего payload, затем передай типизированное событие в диспетчер. Неизвестный тип или повреждённый payload пропусти и продолжай принимать публикации.

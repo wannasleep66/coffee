@@ -1,12 +1,13 @@
-import { Anchor, Container, Stack, Title } from "@mantine/core";
+import { Outlet } from "react-router-dom";
+import { QueryClientProvider } from "./providers/query";
+import { UIProvider } from "./providers/ui";
 
 export default function App() {
   return (
-    <Container component="main" py="xl">
-      <Stack>
-        <Title>coffee</Title>
-        <Anchor href="/docs">Документация API</Anchor>
-      </Stack>
-    </Container>
+    <UIProvider>
+      <QueryClientProvider>
+        <Outlet />
+      </QueryClientProvider>
+    </UIProvider>
   );
 }

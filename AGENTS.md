@@ -20,7 +20,7 @@ coffee — хакатонный проект для симуляции и кон
 
 ## Фронтенд и интеграции
 
-- **Экран или провайдер.** [router.tsx](frontend/src/app/router.tsx) собирает маршруты и [провайдеры приложения](frontend/src/app/providers/). Для размещения кода используй [правила слоёв](docs/code-conventions.md#структура-фронтенда), для проверки импортов — [конфиги ESLint](frontend/eslint/).
+- **Экран или провайдер.** [router.tsx](frontend/src/app/router.tsx) собирает маршруты и [провайдеры приложения](frontend/src/app/providers/). При добавлении компонента, хука, страницы или публичного импорта следуй [архитектурным правилам фронтенда](frontend/AGENTS.md), для проверки импортов — [конфиги ESLint](frontend/eslint/).
 - **HTTP-контракт.** После изменения схем FastAPI запусти API и выполни `just api`. Приложи сгенерированные типы к изменению. Фронтенд обращается к API через [типизированный клиент](frontend/src/shared/api/instance.ts). См. [контракт FastAPI и React](docs/code-conventions.md#контракт-fastapi-и-react).
 - **Сессия и realtime.** От выдачи JWT и публикации в [серверном модуле](app/modules/realtime/) до [React-хука](frontend/src/shared/model/realtime.ts) следуй [правилам подписки и формата событий](docs/code-conventions.md#сессия-и-realtime).
 
