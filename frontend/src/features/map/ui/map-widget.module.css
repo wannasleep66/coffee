@@ -9,13 +9,10 @@
   position: absolute;
   inset: 0;
 }
-.Tools {
+.Basemap {
   position: absolute;
   top: 12px;
   right: 12px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 .Viewport :global(.maplibregl-ctrl-top-right) {
   top: 44px;
@@ -28,9 +25,6 @@
   max-height: calc(100% - 24px);
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-.Panel[hidden] {
-  display: none;
 }
 .Error {
   position: absolute;

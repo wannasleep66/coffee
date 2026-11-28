@@ -1,9 +1,8 @@
-import { ActionIcon, Alert, Button, Menu, Paper } from "@mantine/core";
-import { useDisclosure, useElementSize, useMediaQuery } from "@mantine/hooks";
+import { Alert, Button, Menu, Paper } from "@mantine/core";
+import { useElementSize, useMediaQuery } from "@mantine/hooks";
 import { type PropsWithChildren, useState } from "react";
 import { BaseMap } from "@/shared/ui/map";
 import { MapLayerContext, type MapLayerProps } from "../model/map-layers";
-import expandIcon from "./expand.svg";
 import classes from "./map-widget.module.css";
 
 const basemaps = [
@@ -30,7 +29,6 @@ const initialView = { longitude: 65.54, latitude: 57.15, zoom: 13 };
 
 export function MapWidget({ children }: PropsWithChildren) {
   const [layers, setLayers] = useState<MapLayerProps | null>(null);
-  const [panelHidden, { toggle }] = useDisclosure();
   const { ref, width, height } = useElementSize();
   const mobile = useMediaQuery("(max-width: 700px)");
   const [basemap, setBasemap] = useState<Basemap>(basemaps[0]);
@@ -46,8 +44,8 @@ export function MapWidget({ children }: PropsWithChildren) {
         <BaseMap
           {...layers}
           padding={{
-            left: panelHidden || mobile ? 0 : width + 12,
-            bottom: panelHidden || !mobile ? 0 : height + 8,
+            left: mobile ? 0 : width + 12,
+            bottom: mobile ? height + 8 : 0,
             top: 0,
             right: 0,
           }}
@@ -63,48 +61,40 @@ export function MapWidget({ children }: PropsWithChildren) {
           }
         />
       </section>
-      <div className={classes.Tools}>
-        <Menu position="bottom-end">
-          <Menu.Target>
-            <Button size="compact-sm" variant="default">
-              Подложка · {basemap.label}
-            </Button>
-          </Menu.Target>
-          <Menu.Dropdown>
-            {basemaps.map((item) => (
-              <Menu.Item
-                key={item.id}
-                role="menuitemradio"
-                aria-checked={basemap.id === item.id}
-                onClick={() => selectBasemap(item)}
-              >
-                {item.label}
-              </Menu.Item>
-            ))}
-            <Menu.Divider />
-            <Menu.Label>Источники карты</Menu.Label>
-            <Menu.Item component="a" href="https://openmaptiles.org/">
-              © OpenMapTiles
-            </Menu.Item>
+      <Menu position="bottom-end">
+        <Menu.Target>
+          <Button
+            className={classes.Basemap}
+            size="compact-sm"
+            variant="default"
+          >
+            Подложка · {basemap.label}
+          </Button>
+        </Menu.Target>
+        <Menu.Dropdown>
+          {basemaps.map((item) => (
             <Menu.Item
-              component="a"
-              href="https://www.openstreetmap.org/copyright"
+              key={item.id}
+              role="menuitemradio"
+              aria-checked={basemap.id === item.id}
+              onClick={() => selectBasemap(item)}
             >
-              © OpenStreetMap contributors
+              {item.label}
             </Menu.Item>
-          </Menu.Dropdown>
-        </Menu>
-        <ActionIcon
-          variant="default"
-          size="md"
-          aria-label={panelHidden ? "Показать панели" : "Скрыть панели"}
-          aria-controls="map-panel"
-          aria-expanded={!panelHidden}
-          onClick={toggle}
-        >
-          <img alt="" src={expandIcon} />
-        </ActionIcon>
-      </div>
+          ))}
+          <Menu.Divider />
+          <Menu.Label>Источники карты</Menu.Label>
+          <Menu.Item component="a" href="https://openmaptiles.org/">
+            © OpenMapTiles
+          </Menu.Item>
+          <Menu.Item
+            component="a"
+            href="https://www.openstreetmap.org/copyright"
+          >
+            © OpenStreetMap contributors
+          </Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
       {error && (
         <Alert
           className={classes.Error}
@@ -119,8 +109,6 @@ export function MapWidget({ children }: PropsWithChildren) {
       )}
       <Paper
         ref={ref}
-        id="map-panel"
-        hidden={panelHidden}
         className={classes.Panel}
         shadow="md"
         radius="md"
