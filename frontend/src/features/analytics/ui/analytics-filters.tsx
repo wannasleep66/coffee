@@ -1,5 +1,5 @@
-import { Button, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
-import { useId, useState } from "react";
+import { Autocomplete, Button, Group, Modal, Stack, Text } from "@mantine/core";
+import { useState } from "react";
 import { rqClient } from "@/shared/api/instance";
 import type { RunSchemas } from "@/shared/api/schema";
 
@@ -22,15 +22,17 @@ function FilterDialog({
   close: () => void;
   search: (p: URLSearchParams) => void;
 }) {
-  const id = useId();
   const [draft, setDraft] = useState(() => ({
     run_id: params.get("run_id") ?? "",
     route_id: params.get("route_id") ?? "",
     bus_id: params.get("bus_id") ?? "",
   }));
-  const runs = rqClient.useQuery("get", "/api/runs", {
-    params: { query: { limit: 100 } },
-  });
+  const runs = rqClient.useQuery(
+    "get",
+    "/api/runs",
+    { params: { query: { limit: 100 } } },
+    { refetchInterval: 5000 },
+  );
   const routes = rqClient.useQuery("get", "/api/routes");
   const knownRun =
     runs.data?.items.some((run) => run.run_id === draft.run_id) ||
@@ -89,33 +91,26 @@ function FilterDialog({
             Сводка и графики обновятся вместе
           </Text>
           {fields.map(({ key, label, all }) => (
-            <div key={key}>
-              <TextInput
-                data-autofocus={key === initial || undefined}
-                list={id + key}
-                label={label}
-                placeholder={all}
-                value={draft[key]}
-                onChange={(e) =>
-                  setDraft({ ...draft, [key]: e.currentTarget.value })
-                }
-              />
-              <datalist id={id + key}>
-                {choices[key].map((value) => (
-                  <option
-                    key={value}
-                    value={value}
-                    label={
-                      key === "route_id"
-                        ? routeNames.get(value)
-                        : key === "run_id"
-                          ? runDates.get(value)
-                          : undefined
-                    }
-                  />
-                ))}
-              </datalist>
-            </div>
+            <Autocomplete
+              key={key}
+              data-autofocus={key === initial || undefined}
+              label={label}
+              clearable
+              placeholder={all}
+              value={draft[key]}
+              onChange={(value) => setDraft({ ...draft, [key]: value })}
+              data={choices[key]}
+              renderOption={({ option }) => (
+                <span>
+                  {option.value}
+                  {key === "route_id" && routeNames.has(option.value)
+                    ? " · " + routeNames.get(option.value)
+                    : key === "run_id" && runDates.has(option.value)
+                      ? " · " + runDates.get(option.value)
+                      : ""}
+                </span>
+              )}
+            />
           ))}
           <Group justify="end">
             <Button variant="default" onClick={close}>

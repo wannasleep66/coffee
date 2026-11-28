@@ -273,6 +273,9 @@ class RunPage:
 
 @dataclass(frozen=True)
 class Totals:
+    runs: int
+    trips: int
+    interrupted: int
     completed: int
     passed: int
     failed: int

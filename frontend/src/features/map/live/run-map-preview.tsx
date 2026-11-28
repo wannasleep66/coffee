@@ -6,14 +6,19 @@ import { Focusable } from "@/shared/ui/map";
 import { MapLayers } from "../ui/map-layers";
 import { type LiveRun, readSnapshot } from "./domain/live-run";
 import { mapPlans } from "./model/use-live-plans";
+import { BusMarkers } from "./ui/events/map-markers";
 import { LiveLayers } from "./ui/live-layers";
 
 export function RunMapPreview({
   snapshot,
   plans,
+  selectBus,
+  focus = "run",
 }: {
   snapshot: RunSchemas["Live"];
   plans: RunSchemas["PlanSnapshot"][];
+  focus?: "initial" | "run" | "none";
+  selectBus?: (bus: RunSchemas["LiveBus"]) => void;
 }) {
   const id = snapshot.summary.run_id;
   const running = snapshot.summary.state === "running";
@@ -61,7 +66,10 @@ export function RunMapPreview({
   );
   return (
     <MapLayers>
-      <Focusable target={layout}>
+      <Focusable
+        target={focus === "none" ? null : layout}
+        initialOnly={focus === "initial"}
+      >
         <LiveLayers
           run={run}
           geometry={layout.geometry}
@@ -71,6 +79,13 @@ export function RunMapPreview({
           stopId={null}
         />
       </Focusable>
+      {selectBus && (
+        <BusMarkers
+          buses={run.buses}
+          selectedBus={null}
+          selectBus={selectBus}
+        />
+      )}
     </MapLayers>
   );
 }

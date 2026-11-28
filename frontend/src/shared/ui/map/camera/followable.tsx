@@ -1,6 +1,8 @@
-import { useEffect, useEffectEvent } from "react";
+import { useContext, useEffect, useEffectEvent } from "react";
 import type { MapEventType } from "maplibre-gl";
 import { useMap } from "react-map-gl/maplibre";
+
+import { CameraInsets, focusOffset } from "./camera-insets";
 
 type FollowableProps = {
   coordinates: readonly [longitude: number, latitude: number] | null;
@@ -14,6 +16,8 @@ export function Followable({
   onInterrupt,
 }: FollowableProps) {
   const { current: map } = useMap();
+  const insets = useContext(CameraInsets);
+  const offset = useEffectEvent(() => focusOffset(insets));
   const interrupt = useEffectEvent(onInterrupt);
   const lng = coordinates?.[0];
   const lat = coordinates?.[1];
@@ -37,6 +41,7 @@ export function Followable({
     if (!map || lng === undefined || lat === undefined) return;
     map.easeTo({
       center: [lng, lat],
+      offset: offset(),
       zoom:
         minZoom === undefined ? undefined : Math.max(map.getZoom(), minZoom),
       duration: 500,

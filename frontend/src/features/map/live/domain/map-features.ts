@@ -2,7 +2,7 @@ import type { FeatureCollection, Point, MultiLineString } from "geojson";
 import type { Bus, LiveRun } from "./live-run";
 import { trackGeometry } from "./track-geometry";
 
-function colorKey(id: string) {
+export function colorKey(id: string) {
   let hash = 0;
   for (const character of id)
     hash = (hash * 31 + character.charCodeAt(0)) >>> 0;

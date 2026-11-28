@@ -10,35 +10,18 @@ import {
 } from "@mantine/core";
 import { useNavigate } from "react-router-dom";
 import { routes } from "@/shared/model/routes";
-import {
-  assignmentReady,
-  defaultMotion,
-  parameterProblem,
-  type Assignment,
-  type Rules,
-} from "../domain/settings";
+import { assignmentReady, type Assignment } from "../domain/settings";
 import { useTrackImport } from "../model/use-track-import";
-import type { useTripChoices } from "../model/use-trip-choices";
+import { useTripChoices } from "../model/use-trip-choices";
 import { AssignmentFields, CatalogStatus } from "./assignments";
 import { RulesFields } from "./settings-fields";
 
-type Catalog = ReturnType<typeof useTripChoices>;
-type Editor =
-  { kind: "plan"; value: Assignment } | { kind: "rules"; value: Rules };
-
-export function ImportTrack({
-  catalog,
-  close,
-}: {
-  catalog: Catalog;
-  close: () => void;
-}) {
+export function ImportTrack({ close }: { close: () => void }) {
+  const catalog = useTripChoices();
   const model = useTrackImport();
   const navigate = useNavigate();
-  const [editor, setEditor] = useState<Editor | null>(null);
+  const [editor, setEditor] = useState<Assignment | null>(null);
   const trip = catalog.selectedTrip(model.assignment);
-  const rulesProblem =
-    editor?.kind === "rules" && parameterProblem(defaultMotion, editor.value);
   function back() {
     if (editor) setEditor(null);
     else if (!model.pending) close();
@@ -58,56 +41,34 @@ export function ImportTrack({
       centered
       title={
         <Text fw={700} size="xl">
-          {editor?.kind === "plan"
-            ? "План рейса"
-            : editor
-              ? "Правила оценки"
-              : "Импорт GPS-трека"}
+          {editor ? "План рейса" : "Импорт GPS-трека"}
         </Text>
       }
-      closeButtonProps={{ "aria-label": "Назад", disabled: model.pending }}
+      closeButtonProps={{
+        "aria-label": editor ? "Назад" : "Закрыть окно",
+        disabled: model.pending,
+      }}
       closeOnEscape={!model.pending}
       closeOnClickOutside={!model.pending}
     >
       {editor ? (
         <Stack>
-          {editor.kind === "plan" ? (
-            <>
-              <CatalogStatus catalog={catalog} />
-              <AssignmentFields
-                assignment={editor.value}
-                onChange={(value) => setEditor({ kind: "plan", value })}
-                catalog={catalog}
-              />
-            </>
-          ) : (
-            <>
-              <RulesFields
-                expanded
-                value={editor.value}
-                onChange={(value) => setEditor({ kind: "rules", value })}
-              />
-              {rulesProblem && (
-                <Text c="red" size="sm">
-                  {rulesProblem}
-                </Text>
-              )}
-            </>
-          )}
+          <CatalogStatus catalog={catalog} />
+          <AssignmentFields
+            assignment={editor}
+            onChange={setEditor}
+            catalog={catalog}
+          />
           <Group justify="flex-end">
             <Button variant="default" onClick={back}>
               Отмена
             </Button>
             <Button
               disabled={
-                editor.kind === "plan"
-                  ? !assignmentReady(editor.value) ||
-                    !catalog.selectedTrip(editor.value)
-                  : Boolean(rulesProblem)
+                !assignmentReady(editor) || !catalog.selectedTrip(editor)
               }
               onClick={() => {
-                if (editor.kind === "plan") model.setAssignment(editor.value);
-                else model.setRules(editor.value);
+                model.setAssignment(editor);
                 setEditor(null);
               }}
             >
@@ -137,7 +98,7 @@ export function ImportTrack({
           <Button
             variant="default"
             disabled={model.pending}
-            onClick={() => setEditor({ kind: "plan", value: model.assignment })}
+            onClick={() => setEditor(model.assignment)}
           >
             Выбрать автобус и план
           </Button>
@@ -150,17 +111,17 @@ export function ImportTrack({
           <Text size="sm" fw={600}>
             Правила оценки
           </Text>
-          <Button
-            variant="default"
+          <fieldset
             disabled={model.pending}
-            onClick={() => setEditor({ kind: "rules", value: model.rules })}
+            style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}
           >
-            Изменить правила
-          </Button>
-          <Text size="sm">
-            Отклонение до {model.rules.route_tolerance_m} м · расписание −
-            {model.rules.early_tolerance_s} / +{model.rules.late_tolerance_s} с
-          </Text>
+            <RulesFields value={model.rules} onChange={model.setRules} />
+          </fieldset>
+          {model.rulesProblem && (
+            <Text c="red" size="sm">
+              {model.rulesProblem}
+            </Text>
+          )}
           {model.error && (
             <Alert role="alert" color="red">
               {model.error}

@@ -1,5 +1,11 @@
 import "@mantine/core/styles.css";
-import { MantineProvider, type CSSVariablesResolver } from "@mantine/core";
+import { Chevron } from "@/shared/ui/chevron";
+import {
+  createTheme,
+  Modal,
+  MantineProvider,
+  type CSSVariablesResolver,
+} from "@mantine/core";
 import type { PropsWithChildren } from "react";
 
 const mapTheme: CSSVariablesResolver = () => ({
@@ -24,9 +30,17 @@ const mapTheme: CSSVariablesResolver = () => ({
   },
 });
 
+const theme = createTheme({
+  components: {
+    ModalCloseButton: Modal.CloseButton.extend({
+      defaultProps: { icon: <Chevron />, "aria-label": "Закрыть окно" },
+    }),
+  },
+});
+
 export function UIProvider({ children }: PropsWithChildren) {
   return (
-    <MantineProvider cssVariablesResolver={mapTheme}>
+    <MantineProvider theme={theme} cssVariablesResolver={mapTheme}>
       {children}
     </MantineProvider>
   );

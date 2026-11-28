@@ -46,12 +46,6 @@ export function useTripChoices() {
       plan_version: trip?.plan_version ?? "",
     };
   }
-  async function refresh() {
-    await Promise.all([
-      catalog.refetch(),
-      ...plans.map((plan) => plan.refetch()),
-    ]);
-  }
   return {
     catalog,
     directions,
@@ -61,6 +55,5 @@ export function useTripChoices() {
     assignTrip,
     loading: catalog.isPending || plans.some((plan) => plan.isPending),
     failed: catalog.isError || plans.some((plan) => plan.isError),
-    refresh,
   };
 }

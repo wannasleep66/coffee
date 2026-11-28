@@ -75,7 +75,7 @@
   min-width: 0;
   flex: 1;
 }
-.Filters select {
+.Filters input {
   font-size: 13px;
 }
 .LiveTraffic .Search,
@@ -152,7 +152,7 @@
   background: light-dark(#fceaf0, #402734);
 }
 .Event [data-tone="gap"],
-.BusPin[data-lost] {
+.BusPin[data-lost] span {
   background: light-dark(#fff1dd, #483320);
   color: light-dark(#935911, #ffd392);
 }
@@ -171,7 +171,7 @@
   outline: 2px solid #1688e2;
   background: rgb(13 114 208 / 12%);
 }
-.BusPin,
+.BusPin span,
 .Boundary {
   color: var(--mantine-color-text);
   background: var(--mantine-color-body);
@@ -185,6 +185,18 @@
 }
 .BusPin {
   cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.BusPin[aria-pressed="true"] span {
+  border-color: var(--mantine-color-blue-filled);
+}
+.BusPin:focus-visible {
+  outline: 2px solid var(--mantine-color-blue-filled);
 }
 .Boundary {
   padding: 6px 9px;
@@ -249,4 +261,24 @@
     max-height: 36dvh;
     flex-shrink: 0;
   }
+}
+
+.VisitList {
+  padding-inline-start: 28px;
+  margin: 6px 0;
+}
+.VisitList li::marker {
+  color: var(--mantine-color-dimmed);
+}
+.VisitList button {
+  border: 0;
+  padding: 6px;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: var(--mantine-color-anchor);
+  cursor: pointer;
+}
+.VisitList button:hover {
+  text-decoration: underline;
 }

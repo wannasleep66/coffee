@@ -499,6 +499,9 @@ class HistorySchema(BaseModel):
 class TotalsSchema(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    runs: Annotated[int, Field(ge=0)]
+    trips: Annotated[int, Field(ge=0)]
+    interrupted: Annotated[int, Field(ge=0)]
     completed: Annotated[int, Field(ge=0)]
     passed: Annotated[int, Field(ge=0)]
     failed: Annotated[int, Field(ge=0)]

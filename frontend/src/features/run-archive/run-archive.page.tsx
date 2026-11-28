@@ -1,3 +1,5 @@
+import { Chevron } from "@/shared/ui/chevron";
+import { RunStateChip } from "./ui/run-state-chip";
 import { type ReactNode, useState } from "react";
 import {
   Link,
@@ -6,20 +8,20 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
-import { StopRun } from "@/features/run-control";
+import { ImportTrack, StopRun } from "@/features/run-control";
 import { routes } from "@/shared/model/routes";
 import { rqClient } from "@/shared/api/instance";
 import type { RunSchemas } from "@/shared/api/schema";
 import { QueryStatus } from "@/shared/ui/query-status";
 import { ArchiveEntry } from "./ui/archive-entry";
 import { ArchiveSearch } from "./ui/archive-search";
-import { useRunArchive, states, sources } from "./model/use-run-archive";
+import { useRunArchive, sources } from "./model/use-run-archive";
 import classes from "./run-archive.module.css";
 
 function ArchiveList() {
   const archive = useRunArchive();
   const { state } = useLocation();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const { toggle } = useOutletContext<{ toggle: ReactNode }>();
   const [filtering, setFiltering] = useState(false);
   const createdId =
@@ -69,25 +71,24 @@ function ArchiveList() {
             <strong title={run.run_id}>Прогон {run.run_id}</strong>
             <small>
               {new Date(run.created_at).toLocaleString("ru-RU")} ·{" "}
-              {run.route_ids.join(", ")} · Автобусов {run.bus_count}
+              {run.route_ids.join(", ")} · Автобусов {run.bus_count} ·{" "}
+              {sources[run.source]}
             </small>
           </span>
-          <span className={classes.Tag}>
-            {states[run.state]} · {sources[run.source]}
-          </span>
-          <span aria-hidden="true">›</span>
+          <RunStateChip state={run.state} />
+          <Chevron direction="right" />
         </Link>
         {run.state === "running" && (
-          <Group gap="xs" mt={4}>
+          <Group gap={8} mt={4} className={classes.RunActions}>
             <Button
-              variant="light"
-              size="xs"
+              variant="filled"
+              color="#aa3344"
               component={Link}
               to={routes.liveFor(run.run_id)}
             >
               Открыть эфир на карте
             </Button>
-            <StopRun runId={run.run_id} />
+            <StopRun runId={run.run_id} variant="default" />
           </Group>
         )}
       </div>
@@ -97,19 +98,36 @@ function ArchiveList() {
     <section className={classes.Archive}>
       <header>
         <div>
-          <h1>Архив прогонов</h1>
+          <h1>Прогоны</h1>
           <p>Записи, сценарии и результаты</p>
         </div>
         {toggle}
       </header>
-      <Group gap="xs">
+      <Group gap="xs" className={classes.Actions}>
         <Button component={Link} to={routes.runControl}>
           Новый прогон
         </Button>
-        <Button variant="default" component={Link} to={routes.trackImport}>
-          Импортировать трек
+        <Button
+          variant="subtle"
+          onClick={() => {
+            const next = new URLSearchParams(params);
+            next.set("mode", "import");
+            setParams(next);
+          }}
+        >
+          Проверить GPS-трек
         </Button>
       </Group>
+      {params.get("mode") === "import" && (
+        <ImportTrack
+          close={() => {
+            const next = new URLSearchParams(params);
+            next.delete("mode");
+            setParams(next, { replace: true });
+          }}
+        />
+      )}
+      <h2>Список прогонов</h2>
       <Group gap="xs">
         <Button variant="default" size="xs" onClick={() => setFiltering(true)}>
           {dateRange}
@@ -118,7 +136,7 @@ function ArchiveList() {
           {route ? "Маршрут " + route : "Все маршруты"}
         </Button>
         <Button variant="default" size="xs" onClick={() => setFiltering(true)}>
-          Фильтры архива
+          Фильтры прогонов
           {Object.keys(other).length > 0 && " · " + Object.keys(other).length}
         </Button>
         {(filtered || archive.invalid) && (
@@ -134,7 +152,6 @@ function ArchiveList() {
           close={() => setFiltering(false)}
         />
       )}
-      <h2>Сохранённые прогоны</h2>
       {archive.invalid ? (
         <Alert color="red">
           Проверьте параметры поиска и повторите запрос.
@@ -142,9 +159,9 @@ function ArchiveList() {
       ) : (
         <QueryStatus
           query={archive.query}
-          source="Архив"
+          source="Прогоны"
           loading="Загружаем прогоны…"
-          failure="Не удалось загрузить архив."
+          failure="Не удалось загрузить прогоны."
         />
       )}
       {showCreated && (

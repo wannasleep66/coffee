@@ -1,8 +1,7 @@
 import { RunExport } from "@/features/run-export";
 import { QueryStatus } from "@/shared/ui/query-status";
-import type { ReactNode } from "react";
 import { Anchor, Button, Group, Stack, Text, Title } from "@mantine/core";
-import { Link, useOutletContext, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { rqClient } from "@/shared/api/instance";
 import type { RunSchemas } from "@/shared/api/schema";
 import { routes } from "@/shared/model/routes";
@@ -23,7 +22,6 @@ function episodeDuration(episode: RunSchemas["Episode"]) {
 }
 
 export function Component() {
-  const { toggle } = useOutletContext<{ toggle: ReactNode }>();
   const { runId = "", runTripId = "" } = useParams();
   const report = rqClient.useQuery(
     "get",
@@ -52,17 +50,14 @@ export function Component() {
             ? `Рейс ${data.trip_id} · автобус ${data.bus_id}`
             : "Отчёт по рейсу"}
         </Title>
-        <Group gap={4} wrap="nowrap">
-          <Button
-            component={Link}
-            variant="default"
-            size="xs"
-            to={routes.archive}
-          >
-            К прогонам
-          </Button>
-          {toggle}
-        </Group>
+        <Button
+          component={Link}
+          variant="default"
+          size="xs"
+          to={routes.archive}
+        >
+          К прогонам
+        </Button>
       </Group>
       <QueryStatus
         query={report}
@@ -76,7 +71,7 @@ export function Component() {
             Прогон {data.run_id} · маршрут {data.route_id} · выполнение{" "}
             {data.run_trip_id}
           </Text>
-          <RunExport key={data.run_trip_id} runId={data.run_id} trip={data} />
+          <RunExport key={data.run_id} runId={data.run_id} />
           <TripVerdict
             decision={data.decision}
             state={data.state}

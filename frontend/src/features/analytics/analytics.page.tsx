@@ -30,7 +30,10 @@ const filters = z.object({
   cursor: id.optional(),
 });
 const metrics = [
-  ["completed", "Завершено"],
+  ["runs", "Прогоны"],
+  ["trips", "Рейсы"],
+  ["completed", "Завершённые рейсы"],
+  ["interrupted", "Прерванные рейсы"],
   ["passed", "С зачётом"],
   ["failed", "С незачётом"],
   ["deviations", "Сходы"],
@@ -51,7 +54,7 @@ export function Component() {
     "get",
     "/api/analytics",
     { params: { query: parsed.data } },
-    { enabled: parsed.success },
+    { enabled: parsed.success, refetchInterval: 5000 },
   );
   const data = parsed.success ? result.data : undefined;
   const execution = params.get("execution");
@@ -70,7 +73,12 @@ export function Component() {
   const comparing = !!trip && params.get("view") === "comparison";
   return (
     <Stack gap="sm">
-      <Group justify="space-between" align="start" wrap="nowrap">
+      <Group
+        component="header"
+        justify="space-between"
+        align="start"
+        wrap="nowrap"
+      >
         <div>
           <Title order={1} size="h3">
             {comparing ? "Сверка с эталоном" : "Аналитика"}
@@ -117,27 +125,29 @@ export function Component() {
         <Alert color="red">Проверьте параметры поиска.</Alert>
       )}
       {trip && comparing && <TripComparison trip={trip} />}
+      {data && !comparing && (
+        <dl
+          className={classes.Metrics}
+          data-filtered={
+            !!(
+              parsed.data?.run_id ||
+              parsed.data?.route_id ||
+              parsed.data?.bus_id
+            ) || undefined
+          }
+        >
+          {metrics.map(([key, label]) => (
+            <div key={key}>
+              <dt>{label}</dt>
+              <dd data-metric={key}>{data.totals[key]}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {data &&
         !comparing &&
         (trip ? (
           <>
-            <dl
-              className={classes.Metrics}
-              data-filtered={
-                !!(
-                  parsed.data?.run_id ||
-                  parsed.data?.route_id ||
-                  parsed.data?.bus_id
-                ) || undefined
-              }
-            >
-              {metrics.map(([key, label]) => (
-                <div key={key}>
-                  <dt>{label}</dt>
-                  <dd data-metric={key}>{data.totals[key]}</dd>
-                </div>
-              ))}
-            </dl>
             {data.trips.length > 1 ? (
               <Select
                 label="Выполнение рейса"

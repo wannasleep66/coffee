@@ -25,20 +25,12 @@ const sections = [
     path: routes.plan,
     paths: [routes.plan, routes.live],
     icon: "m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3z M9 3v15 M15 6v15",
-    links: [
-      { label: "План маршрута", path: routes.plan },
-      { label: "Эфир", path: routes.live },
-    ],
   },
   {
     label: "Прогоны",
     path: routes.archive,
     paths: [routes.archive, routes.runControl, routes.tripReport],
     icon: "M15 4H8a4 4 0 0 0 0 8h8a4 4 0 0 1 0 8H9 M21 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M7 20a2 2 0 1 1-4 0 2 2 0 0 1 4 0",
-    links: [
-      { label: "Список", path: routes.archive },
-      { label: "Управление", path: routes.runControl },
-    ],
   },
   {
     label: "Аналитика",
@@ -55,37 +47,29 @@ export function MapShell() {
     section.paths.some((path) => matchPath(path, pathname)),
   )!;
   const [collapsedPath, setCollapsedPath] = useState<string | null>(null);
-  const expanded = collapsedPath !== pathname;
-  const planOpen = pathname === routes.plan && expanded;
-  const liveOpen = pathname === routes.live && expanded;
-  const reportOpen =
-    Boolean(matchPath(routes.tripReport, pathname)) && expanded;
-  const draftOpen = pathname === routes.runControl && expanded;
-  const archiveOpen = pathname === routes.archive && expanded;
+  const planOpen = pathname === routes.plan;
+  const liveOpen = pathname === routes.live;
+  const reportOpen = Boolean(matchPath(routes.tripReport, pathname));
+  const draftOpen = pathname === routes.runControl;
+  const archiveOpen = pathname === routes.archive;
   const archiveDetail =
     archiveOpen && Boolean(new URLSearchParams(search).get("run_id")?.trim());
-  const summaryOpen = active.path === routes.overview && expanded;
-  const analyticsOpen = pathname === routes.analytics && expanded;
-  const sectionHeader =
-    !analyticsOpen &&
-    !summaryOpen &&
-    !archiveOpen &&
-    !planOpen &&
-    !liveOpen &&
-    !reportOpen &&
-    !draftOpen;
+  const summaryOpen = active.path === routes.overview;
+  const expanded = collapsedPath !== pathname;
+  const analyticsOpen = pathname === routes.analytics;
+  const toggleLabel = expanded ? "Свернуть панель" : "Развернуть панель";
   const panelToggle = (
     <button
       className={classes.PanelToggle}
       type="button"
       aria-expanded={expanded}
       aria-controls="section-content"
-      aria-label={expanded ? "Свернуть панель" : "Развернуть панель"}
-      title={expanded ? "Свернуть панель" : "Развернуть панель"}
+      aria-label={toggleLabel}
+      title={toggleLabel}
       onClick={() => setCollapsedPath(expanded ? pathname : null)}
     >
       <svg aria-hidden="true" viewBox="0 0 24 24">
-        <path d={expanded ? "m7 7 10 10 M17 7 7 17" : "m6 9 6 6 6-6"} />
+        <path d={expanded ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"} />
       </svg>
     </button>
   );
@@ -93,7 +77,6 @@ export function MapShell() {
     <MapWidget
       planning={pathname === routes.plan}
       live={pathname === routes.live}
-      expanded={expanded}
       archiveDetail={archiveDetail}
     >
       <nav aria-label="Рабочие разделы" className={classes.Navigation}>
@@ -139,33 +122,12 @@ export function MapShell() {
             </div>
           </div>
         )}
-        {sectionHeader && (
-          <header className={classes.Header}>
-            <h1>{active.label}</h1>
-            {panelToggle}
-          </header>
-        )}
         <div
           id="section-content"
-          hidden={!expanded}
+          data-collapsed={!expanded || undefined}
           className={classes.Content}
           key={active.path}
         >
-          {sectionHeader && active.links && (
-            <nav aria-label={active.label} className={classes.Modes}>
-              {active.links.map((link) => (
-                <Link
-                  key={link.path}
-                  to={link.path}
-                  aria-current={
-                    matchPath(link.path, pathname) ? "page" : undefined
-                  }
-                >
-                  {link.label}
-                </Link>
-              ))}
-            </nav>
-          )}
           <QueryClientProvider section={active.path}>
             <Outlet
               context={{
@@ -174,11 +136,6 @@ export function MapShell() {
               }}
             />
           </QueryClientProvider>
-          {sectionHeader && (
-            <a className={classes.Docs} href="/docs">
-              Документация API
-            </a>
-          )}
         </div>
       </aside>
     </MapWidget>

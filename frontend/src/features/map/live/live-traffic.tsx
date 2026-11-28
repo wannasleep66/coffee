@@ -35,11 +35,13 @@ const interactiveLayers = [
 export function LiveTraffic({
   runId,
   run: recording,
+  runAction,
   link,
 }: {
   runId: string;
   run: LiveRun;
   link: MapLink;
+  runAction?: ReactNode;
 }) {
   const { toggle, expand } = useOutletContext<{
     toggle: ReactNode;
@@ -62,9 +64,6 @@ export function LiveTraffic({
   });
   const [searching, setSearching] = useState(false);
   const [following, setFollowing] = useState(Boolean(link.tripId && !event));
-  const [busTarget, setBusTarget] = useState<{
-    geometry: { type: "Point"; coordinates: number[] };
-  } | null>(null);
   const [fitRoutes, setFitRoutes] = useState(!link.tripId);
   const { plans, reads } = useLivePlans(runId, recording.buses);
   const catalog = rqClient.useQuery("get", "/api/routes");
@@ -87,6 +86,17 @@ export function LiveTraffic({
         ),
       ),
     [plans, routeId, filterDirection, filterVersion],
+  );
+  const otherRoutes = useMemo(
+    () => ({
+      type: "MultiLineString" as const,
+      coordinates: routeId
+        ? plans
+            .filter((p) => p.route_id !== routeId)
+            .map((p) => p.geometry.coordinates)
+        : [],
+    }),
+    [plans, routeId],
   );
   const timezone =
     plans.find(
@@ -186,7 +196,6 @@ export function LiveTraffic({
     );
   const target =
     eventTarget ??
-    busTarget ??
     (stop
       ? layout.markers.features.find((f) => f.properties?.id === stopId)
       : selected && following && !selected.last_point
@@ -195,7 +204,6 @@ export function LiveTraffic({
           ? layout
           : null);
   function clear() {
-    setBusTarget(null);
     setEvent(null);
     setSelectedId(null);
     setStopId(null);
@@ -207,11 +215,7 @@ export function LiveTraffic({
     expand();
     setFitRoutes(false);
     setSelectedId(bus.run_trip_id);
-    if (bus.last_point)
-      setBusTarget({
-        geometry: { type: "Point", coordinates: bus.last_point.coordinates },
-      });
-    else setFollowing(true);
+    setFollowing(true);
     if (routeId && bus.route_id !== routeId) setRouteId(null);
     if (busFilter && bus.run_trip_id !== busFilter) setBusFilter(null);
   }
@@ -285,6 +289,7 @@ export function LiveTraffic({
           toggle
         )}
       </header>
+      {runAction}
       {selectedId && !selected && (
         <Alert color="yellow">
           В этом прогоне нет выполнения рейса {selectedId}.
@@ -389,6 +394,7 @@ export function LiveTraffic({
             selectedId={selectedId}
             eventId={episode?.event_id ?? null}
             geometry={layout.geometry}
+            otherRoutes={otherRoutes}
             stops={layout.markers}
             stopId={stopId}
             selectedGap={gap}
@@ -400,6 +406,7 @@ export function LiveTraffic({
         <MapMarkers
           buses={visible.buses}
           stops={layout.stops}
+          selectedBus={selectedId}
           selectedStop={stopId}
           selectBus={selectBus}
           selectStop={selectStop}
@@ -475,7 +482,6 @@ export function LiveTraffic({
           showTripState={run === recording}
           following={following}
           toggleFollowing={() => {
-            setBusTarget(null);
             setFollowing(!following);
           }}
         />
@@ -490,7 +496,7 @@ export function LiveTraffic({
             searching={searching}
             setSearching={setSearching}
             select={selectBus}
-            selectStop={(id) => selectStop(id, true)}
+            selectStop={(id) => selectStop(id, searching)}
             eventTrips={
               new Set(
                 events

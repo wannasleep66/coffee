@@ -19,6 +19,15 @@ const request = vi.hoisted(() => {
 import { RunExport } from "../src/features/run-export";
 
 beforeAll(() => {
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
     addEventListener() {},
@@ -27,24 +36,20 @@ beforeAll(() => {
 });
 afterEach(cleanup);
 
-it("retries the selected trip, dataset and format and only confirms a downloaded file", async () => {
-  const trip = {
-    trip_id: "scheduled",
-    run_trip_id: "execution-2",
-    bus_id: "bus-2",
-  };
+it("retries the selected dataset and format for all trips and only confirms a downloaded file", async () => {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MantineProvider env="test">
-        <RunExport runId="run" trip={trip} />
+        <RunExport runId="run" />
       </MantineProvider>
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole("button", { name: "Выгрузка данных" }));
   const dialog = within(await screen.findByRole("dialog"));
-  expect(dialog.getByText("Рейс scheduled · автобус bus-2")).toBeTruthy();
+  expect(dialog.getByText("Все рейсы прогона")).toBeTruthy();
   fireEvent.click(dialog.getByRole("radio", { name: /Эталонные события/ }));
-  fireEvent.click(dialog.getByRole("radio", { name: "JSON" }));
+  fireEvent.click(dialog.getByRole("combobox", { name: "Формат" }));
+  fireEvent.click(await screen.findByRole("option", { name: "JSON" }));
   const submit = dialog.getByRole<HTMLButtonElement>("button", {
     name: "Скачать JSON",
   });
@@ -92,7 +97,7 @@ it("retries the selected trip, dataset and format and only confirms a downloaded
   for (const [input] of request.mock.calls) {
     const sent = input as Request;
     expect(sent.url).toBe(
-      "http://coffee.test/api/runs/run/datasets/reference-events?run_trip_id=execution-2",
+      "http://coffee.test/api/runs/run/datasets/reference-events",
     );
     expect(sent.headers.get("Accept")).toBe("application/json");
   }

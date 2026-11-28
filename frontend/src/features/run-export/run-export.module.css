@@ -8,25 +8,6 @@
   font-size: 23px;
   line-height: 28px;
 }
-.Back {
-  font-size: 13px;
-  height: 36px;
-  width: auto;
-  padding-inline: 14px;
-  border: 1px solid var(--mantine-color-default-border);
-  color: var(--mantine-color-blue-light-color);
-  border-radius: 8px;
-}
-.Scope {
-  width: 100%;
-  padding: 4px;
-  color: var(--mantine-color-text);
-  background: var(--mantine-color-body);
-  border: 1px solid var(--mantine-color-default-border);
-  border-radius: 6px;
-  font: inherit;
-  font-size: 13px;
-}
 .Choices {
   display: grid;
   gap: 12px;
@@ -41,8 +22,7 @@
   font-size: 16px;
   font-weight: 700;
 }
-.Option,
-.Format {
+.Option {
   position: relative;
   display: flex;
   align-items: center;
@@ -72,32 +52,16 @@
   gap: 2px;
 }
 .Icon {
-  flex: 0 0 26px;
+  flex: none;
+  display: grid;
+  place-items: center;
   width: 26px;
   height: 26px;
-  border: 1px solid var(--mantine-color-default-border);
-  border-radius: 5px;
 }
-.Option:has(:checked) .Option > span:last-child {
-  display: grid;
-  gap: 2px;
+.Icon img {
+  width: 24px;
+  height: 24px;
 }
-.Icon {
-  border-color: var(--mantine-color-blue-light-color);
-}
-.Format {
-  justify-content: center;
-  min-height: 40px;
-  padding-inline: 16px;
-  border: 1px solid var(--mantine-color-default-border);
-  font-size: 13px;
-  color: var(--mantine-color-blue-light-color);
-}
-.Format:has(:checked) {
-  background: light-dark(#176ac0, var(--mantine-primary-color-filled));
-  color: white;
-}
-
 .Actions button {
   height: 40px;
   font-size: 13px;

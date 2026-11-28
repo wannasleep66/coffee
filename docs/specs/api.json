@@ -4423,6 +4423,18 @@
       "Totals": {
         "type": "object",
         "properties": {
+          "runs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "trips": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "interrupted": {
+            "type": "integer",
+            "minimum": 0
+          },
           "completed": {
             "type": "integer",
             "minimum": 0
@@ -4453,6 +4465,9 @@
           }
         },
         "required": [
+          "runs",
+          "trips",
+          "interrupted",
           "completed",
           "passed",
           "failed",

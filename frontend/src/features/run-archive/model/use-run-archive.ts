@@ -2,12 +2,6 @@ import { useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { rqClient } from "@/shared/api/instance";
 
-export const states = {
-  running: "Идёт",
-  completed: "Завершён",
-  stopped: "Остановлен",
-  failed: "Ошибка",
-};
 export const sources = { simulation: "Симуляция", import: "Импорт" };
 export const kinds = {
   traffic: "Пробка",

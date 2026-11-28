@@ -118,3 +118,13 @@ export function describeEvent(event: ScenarioEvent): string {
     }
   }
 }
+
+export const eventLabels = {
+  traffic: "Пробка",
+  early: "Опережение",
+  late: "Опоздание",
+  detour: "Объезд",
+  gps_loss: "Потеря сигнала GPS",
+  gps_noise: "Шум GPS",
+  gps_outlier: "Выброс координат",
+} satisfies Record<EventKind, string>;

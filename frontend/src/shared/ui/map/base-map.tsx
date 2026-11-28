@@ -1,5 +1,10 @@
 import "maplibre-gl/dist/maplibre-gl.css";
-import type { ReactNode, Ref } from "react";
+import {
+  CameraInsets,
+  CameraMoved,
+  type FocusInsets,
+} from "./camera/camera-insets";
+import { useRef, type ReactNode, type Ref } from "react";
 import Map, {
   NavigationControl,
   type MapProps,
@@ -10,7 +15,6 @@ type BaseMapProps = Pick<
   MapProps,
   | "attributionControl"
   | "initialViewState"
-  | "padding"
   | "interactiveLayerIds"
   | "onClick"
   | "onMoveEnd"
@@ -19,15 +23,25 @@ type BaseMapProps = Pick<
   | "onError"
 > & {
   mapStyle: NonNullable<MapProps["mapStyle"]>;
+  focusInsets: FocusInsets;
   ref?: Ref<MapRef>;
   children?: ReactNode;
 };
 
-export function BaseMap({ children, ...props }: BaseMapProps) {
+export function BaseMap({ children, focusInsets, ...props }: BaseMapProps) {
+  const moved = useRef(false);
   return (
-    <Map styleDiffing={false} {...props}>
+    <Map
+      styleDiffing={false}
+      {...props}
+      onMoveStart={(event) => {
+        if (event.originalEvent?.type !== "resize") moved.current = true;
+      }}
+    >
       <NavigationControl position="top-right" showCompass={false} />
-      {children}
+      <CameraInsets.Provider value={focusInsets}>
+        <CameraMoved.Provider value={moved}>{children}</CameraMoved.Provider>
+      </CameraInsets.Provider>
     </Map>
   );
 }

@@ -16,6 +16,7 @@ export function TripAnalytics({ trip }: { trip: RunSchemas["AnalyticsTrip"] }) {
     "get",
     "/api/runs/{run_id}/trips/{run_trip_id}/series",
     { params },
+    { refetchInterval: 5000 },
   );
   const report = rqClient.useQuery(
     "get",

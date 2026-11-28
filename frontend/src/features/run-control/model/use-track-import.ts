@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import {
   assignmentReady,
   defaultRules,
+  defaultMotion,
+  parameterProblem,
   emptyAssignment,
 } from "../domain/settings";
 import { useCreateRun } from "./use-create-run";
@@ -26,12 +28,14 @@ export function useTrackImport() {
   }, [file]);
   const create = useCreateRun();
   const online = useOnline();
+  const rulesProblem = parameterProblem(defaultMotion, rules);
   const ready =
     online &&
     assignmentReady(assignment) &&
     file !== null &&
     checked?.file === file &&
     !checked.problem &&
+    !rulesProblem &&
     !create.pending;
   async function importTrack() {
     if (!ready) return;
@@ -61,6 +65,7 @@ export function useTrackImport() {
       setFile(next);
     },
     fileProblem: checked?.file === file ? checked?.problem : undefined,
+    rulesProblem,
     ready,
     pending: create.pending,
     error: create.error && commandError(create.error),

@@ -5,7 +5,15 @@ import { rqClient } from "@/shared/api/instance";
 import { useOnline } from "@/shared/model/use-online";
 import { commandError } from "../model/command-error";
 
-export function StopRun({ runId }: { runId: string }) {
+export function StopRun({
+  runId,
+  onStopped,
+  variant = "light",
+}: {
+  runId: string;
+  variant?: "light" | "default";
+  onStopped?: () => void;
+}) {
   const [opened, setOpened] = useState(false);
   const online = useOnline();
   const client = useQueryClient();
@@ -28,19 +36,23 @@ export function StopRun({ runId }: { runId: string }) {
       await client.cancelQueries({ queryKey, exact: true });
       client.setQueryData(queryKey, stopped);
       setOpened(false);
+      onStopped?.();
     } catch {
       await client.invalidateQueries({
         queryKey: ["get", "/api/runs/{run_id}", { params }],
       });
     } finally {
-      await client.invalidateQueries({ queryKey: ["get", "/api/runs"] });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["get", "/api/runs"] }),
+        client.invalidateQueries({ queryKey: ["running-runs"] }),
+      ]);
       busy.current = false;
     }
   }
   return (
     <>
       <Button
-        variant="light"
+        variant={variant}
         disabled={!online}
         onClick={() => {
           stop.reset();
@@ -61,7 +73,8 @@ export function StopRun({ runId }: { runId: string }) {
       >
         <Stack>
           <Text>
-            Запись будет доступна в архиве. Черновик нового прогона сохранится.
+            Запись будет доступна в разделе «Прогоны». Черновик нового прогона
+            сохранится.
           </Text>
           {stop.error && <Alert color="red">{commandError(stop.error)}</Alert>}
           <Group justify="end">

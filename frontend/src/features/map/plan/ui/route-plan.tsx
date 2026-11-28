@@ -1,7 +1,5 @@
 import { Button } from "@mantine/core";
 import { type ReactNode, useState } from "react";
-import { Link } from "react-router-dom";
-import { routes } from "@/shared/model/routes";
 import { QueryStatus } from "@/shared/ui/query-status";
 import { useRoutePlan } from "../model/use-route-plan";
 import { RouteCatalog } from "./route-catalog";
@@ -35,16 +33,8 @@ export function RoutePlan({ panelToggle }: { panelToggle: ReactNode }) {
             Назад
           </Button>
         ) : (
-          <Button
-            variant="default"
-            className={classes.Back}
-            component={Link}
-            to={routes.live}
-          >
-            Назад
-          </Button>
+          panelToggle
         )}
-        {panelToggle}
       </header>
       <QueryStatus
         query={catalog}

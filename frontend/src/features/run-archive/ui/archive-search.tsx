@@ -1,8 +1,11 @@
+import { Disclosure } from "@/shared/ui/disclosure";
+import { states } from "../model/run-state";
 import {
+  Autocomplete,
   Button,
   Group,
   Modal,
-  NativeSelect,
+  Select,
   SimpleGrid,
   Stack,
   Text,
@@ -10,18 +13,10 @@ import {
 } from "@mantine/core";
 import { useState } from "react";
 import { rqClient } from "@/shared/api/instance";
-import {
-  kinds,
-  sources,
-  states,
-  type ArchiveFilters,
-} from "../model/use-run-archive";
+import { kinds, sources, type ArchiveFilters } from "../model/use-run-archive";
 
 function options(labels: Record<string, string>) {
-  return [
-    { value: "", label: "Все" },
-    ...Object.entries(labels).map(([value, label]) => ({ value, label })),
-  ];
+  return Object.entries(labels).map(([value, label]) => ({ value, label }));
 }
 function localInput(iso?: string) {
   if (!iso) return "";
@@ -40,6 +35,10 @@ export function ArchiveSearch({
   close: () => void;
 }) {
   const routes = rqClient.useQuery("get", "/api/routes");
+  const routeChoices = (routes.data ?? []).map((r) => ({
+    id: r.route_id,
+    label: r.name + " · " + r.route_id,
+  }));
   const localFrom = localInput(filters.created_from);
   const localTo = localInput(filters.created_to);
   const nextDay = new Date(localFrom);
@@ -55,7 +54,7 @@ export function ArchiveSearch({
     <Modal
       opened
       onClose={close}
-      title="Фильтры архива"
+      title="Фильтры прогонов"
       yOffset="min(15dvh, 136px)"
       padding="lg"
       overlayProps={{ color: "#112738", backgroundOpacity: 0.21 }}
@@ -97,10 +96,11 @@ export function ArchiveSearch({
             labels: Record<T, string>,
           ) => Object.keys(labels).find((key): key is T => key === read(name));
           const count = read("bus_count");
+          const route = read("route_id");
           search({
             created_from: from,
             created_to: to,
-            route_id: read("route_id"),
+            route_id: routeChoices.find((r) => r.label === route)?.id ?? route,
             bus_id: read("bus_id"),
             bus_count: count === undefined ? undefined : Number(count),
             state: choice("state", states),
@@ -155,20 +155,14 @@ export function ArchiveSearch({
               defaultValue={singleDay ? localFrom.slice(0, 10) : ""}
             />
           )}
-          <TextInput
+          <Autocomplete
             label="Маршрут"
+            clearable
             placeholder="Все маршруты"
             name="route_id"
-            list="archive-routes"
             defaultValue={filters.route_id}
+            data={routeChoices.map((r) => r.label)}
           />
-          <datalist id="archive-routes">
-            {routes.data?.map((r) => (
-              <option key={r.route_id} value={r.route_id}>
-                {r.name}
-              </option>
-            ))}
-          </datalist>
           <TextInput
             label="Число автобусов"
             name="bus_count"
@@ -177,43 +171,47 @@ export function ArchiveSearch({
             step={1}
             defaultValue={filters.bus_count}
           />
-          <details
-            open={
+          <Disclosure
+            label="Другие параметры"
+            defaultOpened={Boolean(
               filters.bus_id ||
               filters.source ||
               filters.state ||
-              filters.scenario_kind
-                ? true
-                : undefined
-            }
+              filters.scenario_kind,
+            )}
           >
-            <summary>Другие параметры</summary>
-            <SimpleGrid cols={{ base: 1, xs: 2 }} mt="xs">
+            <SimpleGrid cols={{ base: 1, xs: 2 }}>
               <TextInput
                 name="bus_id"
                 label="Автобус"
                 defaultValue={filters.bus_id}
               />
-              <NativeSelect
+              <Select
+                clearable
+                placeholder="Все"
                 name="state"
                 label="Состояние"
                 data={options(states)}
                 defaultValue={filters.state}
               />
-              <NativeSelect
+              <Select
+                clearable
+                placeholder="Все"
                 name="source"
                 label="Источник"
                 data={options(sources)}
                 defaultValue={filters.source}
               />
-              <NativeSelect
+              <Select
+                clearable
+                placeholder="Все"
                 name="scenario_kind"
                 label="Событие сценария"
                 data={options(kinds)}
                 defaultValue={filters.scenario_kind}
               />
             </SimpleGrid>
-          </details>
+          </Disclosure>
           {error && (
             <Text c="red" size="sm" role="alert">
               {error}

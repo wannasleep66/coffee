@@ -414,10 +414,16 @@ def test_simulation_stop_is_repeatable_and_keeps_recorded_plan(
     while client.get(location).json()["recorded_from"] is None:
         assert monotonic() < deadline
         sleep(0.01)
+    filters = {"run_id": created.json()["run_id"], "limit": 1}
+    totals = client.get("/api/analytics", params=filters).json()["totals"]
+    assert (totals["runs"], totals["trips"], totals["interrupted"]) == (1, 2, 0)
     stopped = client.patch(location, json={"state": "stopped"})
     assert stopped.status_code == 200
     data = stopped.json()
     assert data["state"] == "stopped"
+    totals = client.get("/api/analytics", params=filters).json()["totals"]
+    assert (totals["runs"], totals["trips"], totals["interrupted"]) == (1, 2, 2)
+    assert totals["completed"] == 0
     assert data["settings"] == simulation_settings
     assert data["recorded_from"] is not None
     live = _get_live(client, location)
@@ -1836,10 +1842,15 @@ def test_analytics_links_each_execution_to_its_report_comparison_and_charts(
 ) -> None:
     client = import_client.http
     bus_id = f"analytics-{token_hex(8)}"
-    for track in (scheduled_track, diverted_track):
-        assert import_client.post_track(track, bus_id=bus_id).status_code == 201
-
     filters = {"route_id": "r7", "bus_id": bus_id}
+    for count, track in enumerate((scheduled_track, diverted_track), start=1):
+        assert import_client.post_track(track, bus_id=bus_id).status_code == 201
+        totals = client.get("/api/analytics", params=filters).json()["totals"]
+        assert (totals["runs"], totals["trips"], totals["interrupted"]) == (
+            count,
+            count,
+            0,
+        )
     analytics = client.get("/api/analytics", params=filters)
     assert analytics.status_code == 200
     trips = analytics.json()["trips"]

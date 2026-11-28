@@ -1,5 +1,5 @@
 import { QueryStatus } from "@/shared/ui/query-status";
-import { Button, Select, Stack, Text, TextInput } from "@mantine/core";
+import { Select, Stack, Text, TextInput } from "@mantine/core";
 import type { Assignment } from "../../domain/settings";
 import type { useTripChoices } from "../../model/use-trip-choices";
 
@@ -29,13 +29,6 @@ export function CatalogStatus({ catalog }: { catalog: Catalog }) {
       {!catalog.failed && !catalog.loading && !catalog.trips.length && (
         <Text>В каталоге пока нет рейсов.</Text>
       )}
-      <Button
-        variant="subtle"
-        size="compact-xs"
-        onClick={() => void catalog.refresh()}
-      >
-        Обновить рейсы
-      </Button>
     </>
   );
 }

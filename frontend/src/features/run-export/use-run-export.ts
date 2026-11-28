@@ -12,7 +12,6 @@ export type ExportFormat = "csv" | "json";
 
 type ExportSelection = {
   runId: string;
-  runTripId?: string;
   dataset: Dataset;
   format: ExportFormat;
 };
@@ -20,15 +19,10 @@ type ExportSelection = {
 export function useRunExport() {
   return useMutation({
     networkMode: "always",
-    mutationFn: async ({
-      runId,
-      runTripId,
-      dataset,
-      format,
-    }: ExportSelection) => {
+    mutationFn: async ({ runId, dataset, format }: ExportSelection) => {
       const mime = format === "csv" ? "text/csv" : "application/json";
       const { data, response } = await fetchClient.GET(paths[dataset], {
-        params: { path: { run_id: runId }, query: { run_trip_id: runTripId } },
+        params: { path: { run_id: runId } },
         headers: { Accept: mime },
         parseAs: "blob",
       });
@@ -39,7 +33,7 @@ export function useRunExport() {
       ) {
         throw new Error(
           response.status === 404
-            ? "Прогон или рейс не найден."
+            ? "Прогон не найден."
             : "Не удалось выгрузить данные.",
         );
       }

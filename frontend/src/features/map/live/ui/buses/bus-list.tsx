@@ -1,5 +1,6 @@
+import { SearchInput } from "@/shared/ui/search-input";
 import { useState } from "react";
-import { Button, NativeSelect, TextInput } from "@mantine/core";
+import { Button, SegmentedControl, Select } from "@mantine/core";
 import { Link } from "react-router-dom";
 import { routes } from "@/shared/model/routes";
 import type { Bus } from "../../domain/live-run";
@@ -35,6 +36,7 @@ export function BusList({
   setSearching: (value: boolean) => void;
   eventTrips: Set<string>;
 }) {
+  const [section, setSection] = useState("buses");
   const [query, setQuery] = useState("");
   const needle = query.trim().toLocaleLowerCase("ru");
   const match = (...values: string[]) =>
@@ -44,6 +46,8 @@ export function BusList({
   const routeBuses = buses.filter(
     (bus) => !routeId || bus.route_id === routeId,
   );
+  const routePlans = plans.filter((plan) => plan.route_id === routeId);
+  const showStops = !searching && !!routeId && section === "stops";
   const endpoints = (id: string) => {
     const plan = plans.find((p) => p.route_id === id);
     const first = plan?.visits[0],
@@ -103,8 +107,7 @@ export function BusList({
   }
   return (
     <>
-      <TextInput
-        type="search"
+      <SearchInput
         aria-label="Поиск на карте"
         placeholder="Поиск автобуса или остановки"
         value={searching ? query : ""}
@@ -129,69 +132,108 @@ export function BusList({
         </>
       ) : (
         <div className={classes.Filters}>
-          <NativeSelect
+          <Select
+            searchable
+            clearable
             aria-label="Фильтр маршрута"
-            value={routeId ?? ""}
-            onChange={(e) => filterRoute(e.currentTarget.value || null)}
-            data={[
-              { value: "", label: "Все маршруты" },
-              ...routeIds.map((id) => ({
-                value: id,
-                label: "Маршрут " + routeName(id),
-              })),
-            ]}
+            value={routeId}
+            placeholder="Все маршруты"
+            onChange={filterRoute}
+            data={routeIds.map((id) => ({
+              value: id,
+              label: "Маршрут " + routeName(id),
+            }))}
           />
-          <NativeSelect
+          <Select
+            searchable
+            clearable
             aria-label="Фильтр автобуса"
-            value={busFilter ?? ""}
-            onChange={(e) => filterBus(e.currentTarget.value || null)}
-            data={[
-              { value: "", label: "Все автобусы" },
-              ...routeBuses.map((bus) => ({
-                value: bus.run_trip_id,
-                label: bus.bus_id + " · " + bus.trip_id,
-              })),
-            ]}
+            value={busFilter}
+            placeholder="Все автобусы"
+            onChange={filterBus}
+            data={routeBuses.map((bus) => ({
+              value: bus.run_trip_id,
+              label: bus.bus_id + " · " + bus.trip_id,
+            }))}
           />
         </div>
       )}
-      <h2>
-        {searching
-          ? "Автобусы · " + matchingBuses.length
-          : routeId
-            ? "Маршрут " + routeName(routeId)
-            : "На карте"}
-      </h2>
-      {matchingBuses.map((bus) => {
-        const deviation = eventTrips.has(bus.run_trip_id);
-        const label = deviation ? "Сход с трассы" : connection[bus.connection];
-        return (
-          <div key={bus.run_trip_id}>
-            {row(
-              "Автобус " + bus.bus_id,
-              label + " · маршрут " + routeName(bus.route_id),
-              () => finish(() => select(bus)),
-              deviation
-                ? "deviation"
-                : bus.connection === "lost"
-                  ? "gap"
-                  : "normal",
-            )}
-            {!searching && routeId && (
-              <Button
-                component={Link}
-                to={routes.reportFor(bus.run_id, bus.run_trip_id)}
-                variant="subtle"
-                size="compact-xs"
-              >
-                Отчёт по рейсу {bus.trip_id}
-              </Button>
-            )}
-          </div>
-        );
-      })}
-      {!searching && !matchingBuses.length && (
-        <p>Автобусов на карте пока нет.</p>
+      {!searching && routeId && (
+        <SegmentedControl
+          fullWidth
+          size="sm"
+          aria-label="Список маршрута"
+          value={section}
+          onChange={setSection}
+          data={[
+            { value: "buses", label: "Автобусы · " + routeBuses.length },
+            { value: "stops", label: "Остановки" },
+          ]}
+        />
+      )}
+      {showStops &&
+        routePlans.map((plan) => (
+          <section key={JSON.stringify([plan.direction_id, plan.plan_version])}>
+            <h2>
+              {plan.visits[0]?.stop_name} → {plan.visits.at(-1)?.stop_name}
+            </h2>
+            <ol className={classes.VisitList}>
+              {plan.visits.map((visit) => (
+                <li key={visit.visit_id}>
+                  <button
+                    type="button"
+                    onClick={() => selectStop(visit.stop_id)}
+                  >
+                    {visit.stop_name}
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ))}
+      {!showStops && (
+        <>
+          <h2>
+            {searching
+              ? "Автобусы · " + matchingBuses.length
+              : routeId
+                ? "Маршрут " + routeName(routeId)
+                : "На карте"}
+          </h2>
+          {matchingBuses.map((bus) => {
+            const deviation = eventTrips.has(bus.run_trip_id);
+            const label = deviation
+              ? "Сход с трассы"
+              : connection[bus.connection];
+            return (
+              <div key={bus.run_trip_id}>
+                {row(
+                  "Автобус " + bus.bus_id,
+                  label + " · маршрут " + routeName(bus.route_id),
+                  () => finish(() => select(bus)),
+                  deviation
+                    ? "deviation"
+                    : bus.connection === "lost"
+                      ? "gap"
+                      : "normal",
+                )}
+                {!searching && routeId && (
+                  <Button
+                    component={Link}
+                    to={routes.reportFor(bus.run_id, bus.run_trip_id)}
+                    variant="subtle"
+                    size="compact-xs"
+                  >
+                    Отчёт по рейсу {bus.trip_id}
+                  </Button>
+                )}
+              </div>
+            );
+          })}
+          {!searching && !matchingBuses.length && (
+            <p>Автобусов на карте пока нет.</p>
+          )}
+        </>
       )}
       {searching && (
         <>

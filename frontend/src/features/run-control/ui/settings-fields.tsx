@@ -42,61 +42,51 @@ function NumericFields<K extends string>({
 export function MotionFields({
   value,
   onChange,
-  expanded = false,
 }: {
-  expanded?: boolean;
   value: Motion;
   onChange: (v: Motion) => void;
 }) {
   return (
-    <details open={expanded || undefined}>
-      <summary>Движение и измерения</summary>
-      <Stack gap="xs">
-        <NumericFields
-          labels={motionLabels}
-          value={value}
-          change={(key, v) => onChange({ ...value, [key]: v })}
-        />
-      </Stack>
-    </details>
+    <Stack gap="xs">
+      <NumericFields
+        labels={motionLabels}
+        value={value}
+        change={(key, v) => onChange({ ...value, [key]: v })}
+      />
+    </Stack>
   );
 }
 export function RulesFields({
   value,
   onChange,
-  expanded = false,
 }: {
-  expanded?: boolean;
   value: Rules;
   onChange: (v: Rules) => void;
 }) {
   return (
-    <details open={expanded || undefined}>
-      <summary>Правила проверки</summary>
-      <Stack gap="xs">
-        <NumericFields
-          labels={ruleLabels}
-          value={value}
-          change={(key, v) => onChange({ ...value, [key]: v })}
-        />
-        <Checkbox
-          label="Не засчитывать рейс при сходе с маршрута"
-          checked={value.fail_on_deviation}
-          onChange={(e) =>
-            onChange({ ...value, fail_on_deviation: e.currentTarget.checked })
-          }
-        />
-        <Checkbox
-          label="Не засчитывать рейс при нарушении расписания"
-          checked={value.fail_on_schedule_violation}
-          onChange={(e) =>
-            onChange({
-              ...value,
-              fail_on_schedule_violation: e.currentTarget.checked,
-            })
-          }
-        />
-      </Stack>
-    </details>
+    <Stack gap="xs">
+      <NumericFields
+        labels={ruleLabels}
+        value={value}
+        change={(key, v) => onChange({ ...value, [key]: v })}
+      />
+      <Checkbox
+        label="Не засчитывать рейс при сходе с маршрута"
+        checked={value.fail_on_deviation}
+        onChange={(e) =>
+          onChange({ ...value, fail_on_deviation: e.currentTarget.checked })
+        }
+      />
+      <Checkbox
+        label="Не засчитывать рейс при нарушении расписания"
+        checked={value.fail_on_schedule_violation}
+        onChange={(e) =>
+          onChange({
+            ...value,
+            fail_on_schedule_violation: e.currentTarget.checked,
+          })
+        }
+      />
+    </Stack>
   );
 }

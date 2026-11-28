@@ -3,13 +3,7 @@ import { Button, Group, Select, Text } from "@mantine/core";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { fetchClient } from "@/shared/api/instance";
 
-export function RunPicker({
-  runId,
-  choose,
-}: {
-  runId: string | null;
-  choose: (id: string | null) => void;
-}) {
+export function RunPicker({ choose }: { choose: (id: string | null) => void }) {
   const runs = useInfiniteQuery({
     queryKey: ["running-runs"],
     initialPageParam: null as string | null,
@@ -27,7 +21,6 @@ export function RunPicker({
   const ids = new Set(
     runs.data?.pages.flatMap((page) => page.items.map((item) => item.run_id)),
   );
-  if (runId) ids.add(runId);
   return (
     <Group align="end">
       <Select
@@ -35,7 +28,6 @@ export function RunPicker({
         searchable
         placeholder="Выберите прогон"
         data={[...ids]}
-        value={runId}
         onChange={choose}
         nothingFoundMessage="Прогон не найден"
       />

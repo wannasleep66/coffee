@@ -1,5 +1,13 @@
+import { Disclosure } from "@/shared/ui/disclosure";
+import { Chevron } from "@/shared/ui/chevron";
 import { useState } from "react";
-import { Alert, Button, Checkbox, SegmentedControl } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  SegmentedControl,
+  Stack,
+} from "@mantine/core";
 import type { Point } from "geojson";
 import { Popup } from "react-map-gl/maplibre";
 import { QueryStatus } from "@/shared/ui/query-status";
@@ -50,7 +58,7 @@ export function TripSchedule({
         <div
           role="group"
           aria-label="Рейсы по отправлению"
-          className={classes.Choices}
+          className={[classes.Choices, classes.Departures].join(" ")}
         >
           {plan.trips.map((item) => (
             <button
@@ -106,9 +114,7 @@ export function TripSchedule({
                 </strong>
                 {visit.time && <small>{visit.time}</small>}
               </span>
-              {selection?.id === visit.stopId && (
-                <span aria-hidden="true">›</span>
-              )}
+              {selection?.id === visit.stopId && <Chevron direction="right" />}
             </button>
           </li>
         ))}
@@ -156,25 +162,26 @@ export function TripSchedule({
           </Popup>
         )}
       </MapLayers>
-      <details className={classes.Display}>
-        <summary>Отображение на карте</summary>
-        <Checkbox
-          label="Показать остановки"
-          checked={showStops}
-          onChange={toggleStops}
-        />
-        <SegmentedControl<LinePattern | "solid">
-          aria-label="Линия маршрута"
-          size="xs"
-          value={pattern}
-          onChange={setPattern}
-          data={[
-            { value: "solid", label: "Линия" },
-            { value: "dots", label: "Точки" },
-            { value: "dashes", label: "Штрихи" },
-          ]}
-        />
-      </details>
+      <Disclosure label="Отображение на карте">
+        <Stack gap="xs" align="flex-start">
+          <Checkbox
+            label="Показать остановки"
+            checked={showStops}
+            onChange={toggleStops}
+          />
+          <SegmentedControl<LinePattern | "solid">
+            aria-label="Линия маршрута"
+            size="xs"
+            value={pattern}
+            onChange={setPattern}
+            data={[
+              { value: "solid", label: "Линия" },
+              { value: "dots", label: "Точки" },
+              { value: "dashes", label: "Штрихи" },
+            ]}
+          />
+        </Stack>
+      </Disclosure>
     </>
   );
 }

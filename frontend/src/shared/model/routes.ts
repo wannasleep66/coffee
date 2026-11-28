@@ -8,7 +8,7 @@ export const routes = {
   repeatFor(runId: string) {
     return "/runs?" + new URLSearchParams({ source_run_id: runId });
   },
-  trackImport: "/runs?mode=import",
+  trackImport: "/archive?mode=import",
   archive: "/archive",
   archiveFor(runId: string, listParams?: URLSearchParams) {
     const params = new URLSearchParams(listParams);

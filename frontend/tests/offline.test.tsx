@@ -61,6 +61,18 @@ it("keeps the last successful read in its section during retry and recovery", as
 
   const view = render(section("map"));
   await screen.findByText("№ 7");
+  let completeRefresh!: (routes: string[]) => void;
+  read.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        completeRefresh = resolve;
+      }),
+  );
+  fireEvent.click(screen.getByText("Обновить каталог"));
+  await vi.waitFor(() => expect(completeRefresh).toBeTypeOf("function"));
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(view.container.querySelector("time")).toBeNull();
+  await act(async () => completeRefresh(["№ 7"]));
   read.mockRejectedValueOnce(new Error("unavailable"));
   fireEvent.click(screen.getByText("Обновить каталог"));
   await screen.findByText(/Ошибка каталога/);

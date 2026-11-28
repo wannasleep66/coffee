@@ -112,3 +112,7 @@
     bottom: calc(50dvh + 88px + env(safe-area-inset-bottom));
   }
 }
+
+.MapWidget:has([data-empty-summary]) .Legend {
+  display: none;
+}

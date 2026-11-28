@@ -1536,6 +1536,9 @@ export interface components {
       visit: components["schemas"]["VisitResult"];
     };
     Totals: {
+      runs: number;
+      trips: number;
+      interrupted: number;
       completed: number;
       passed: number;
       failed: number;

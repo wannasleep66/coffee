@@ -1,21 +1,39 @@
-import { useEffect, type PropsWithChildren } from "react";
+import {
+  useContext,
+  useEffect,
+  useEffectEvent,
+  type PropsWithChildren,
+} from "react";
 import type { LineString, MultiLineString, Point } from "geojson";
 import { useMap } from "react-map-gl/maplibre";
+
+import { CameraInsets, CameraMoved, focusOffset } from "./camera-insets";
 
 type FocusTarget = { geometry: Point | LineString | MultiLineString };
 
 export function Focusable({
   target,
+  initialOnly = false,
   children,
-}: PropsWithChildren<{ target: FocusTarget | null }>) {
+}: PropsWithChildren<{ target: FocusTarget | null; initialOnly?: boolean }>) {
   const { current: map } = useMap();
+  const insets = useContext(CameraInsets);
+  const moved = useContext(CameraMoved);
+  const currentInsets = useEffectEvent(() => insets);
   const geometry = target?.geometry;
   useEffect(() => {
-    if (!map || !geometry) return;
+    if (!map || !geometry || (initialOnly && moved.current)) return;
+    const insets = currentInsets();
     if (geometry.type === "Point") {
       const [lng, lat] = geometry.coordinates;
-      map.flyTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 15) });
-      return;
+      map.flyTo({
+        center: [lng, lat],
+        offset: focusOffset(insets),
+        zoom: Math.max(map.getZoom(), 15),
+      });
+      return () => {
+        if (map.isEasing()) map.stop();
+      };
     }
 
     const lines =
@@ -34,13 +52,24 @@ export function Focusable({
     }
     if (southwest[0] === Infinity) return;
     const canvas = map.getCanvas();
-    const { left = 0, right = 0, top = 0, bottom = 0 } = map.getPadding();
-    const padding = Math.min(
+    const { left, right, top, bottom } = insets;
+    const margin = Math.min(
       48,
       (canvas.clientWidth - left - right) / 8,
       (canvas.clientHeight - top - bottom) / 8,
     );
-    map.fitBounds([southwest, northeast], { padding, maxZoom: 16 });
-  }, [map, geometry]);
+    map.fitBounds([southwest, northeast], {
+      padding: {
+        left: left + margin,
+        right: right + margin,
+        top: top + margin,
+        bottom: bottom + margin,
+      },
+      maxZoom: 16,
+    });
+    return () => {
+      if (map.isEasing()) map.stop();
+    };
+  }, [map, geometry, initialOnly, moved]);
   return children;
 }

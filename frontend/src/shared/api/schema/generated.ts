@@ -1335,6 +1335,12 @@ export interface components {
     };
     /** TotalsSchema */
     TotalsSchema: {
+      /** Runs */
+      runs: number;
+      /** Trips */
+      trips: number;
+      /** Interrupted */
+      interrupted: number;
       /** Completed */
       completed: number;
       /** Passed */

@@ -44,7 +44,7 @@ const router = createBrowserRouter([
             path: routes.archive,
             element: (
               <SectionPage
-                name="Архив"
+                name="Прогоны"
                 load={() => import("@/features/run-archive/run-archive.page")}
               />
             ),

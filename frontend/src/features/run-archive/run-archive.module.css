@@ -35,13 +35,9 @@
 }
 .Archive header p,
 .Row small,
-.Archive dt,
-.Archive details {
+.Archive dt {
   font-size: 13px;
   color: var(--mantine-color-dimmed);
-}
-.Archive summary {
-  cursor: pointer;
 }
 .Row {
   text-decoration: none;
@@ -68,39 +64,102 @@
   white-space: nowrap;
   font-size: 14px;
 }
-.Tag {
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--mantine-color-dimmed);
-  font-weight: 600;
-}
-.State {
-  width: fit-content;
-  border-radius: 5px;
-  background: var(--mantine-color-teal-light);
-  color: var(--mantine-color-teal-light-color);
-  font-size: 11px;
-  padding: 3px 10px;
-  font-weight: 600;
-}
-.Rules {
-  display: grid;
-  grid-template-columns: minmax(110px, 0.85fr) 1.15fr;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 13px;
-}
-.Rules dd {
-  font-weight: 600;
-}
 @media (max-width: 700px) {
   .Row {
     flex-wrap: wrap;
   }
-  .Row .Tag {
-    max-width: 90px;
-  }
-  .Rules {
-    grid-template-columns: 1fr 1fr;
+}
+
+.Actions {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  margin-bottom: 4px;
+}
+
+.Detail {
+  gap: 8px;
+}
+.Detail header p {
+  margin-top: 3px;
+}
+.Detail :global(.mantine-Button-root) {
+  height: 40px;
+  border-radius: 8px;
+  padding-inline: 16px;
+  font:
+    400 13px/20px Roboto,
+    Arial,
+    sans-serif;
+}
+.Detail header :global(.mantine-Button-root) {
+  height: 36px;
+}
+.Detail :global(.mantine-Button-root[data-variant="default"]) {
+  color: var(--mantine-color-blue-light-color);
+}
+.AdditionalRules {
+  display: grid;
+  gap: 8px;
+}
+.Rules {
+  display: grid;
+  font-size: 13px;
+  grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+  grid-auto-rows: minmax(24px, auto);
+  align-items: center;
+  gap: 8px 12px;
+  line-height: 18px;
+}
+.Rules dd,
+.Detail .Row strong {
+  font-weight: 500;
+}
+.Detail .Row {
+  padding: 8px 11px;
+}
+.Detail .Row small {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 17px;
+}
+.TextAction {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.TextAction {
+  justify-self: start;
+  color: var(--mantine-color-blue-light-color);
+  font-size: 13px;
+}
+.TextAction:hover {
+  text-decoration: underline;
+}
+
+.RunActions :global(.mantine-Button-root) {
+  height: 36px;
+  padding-inline: 16px;
+  border-radius: 8px;
+  font:
+    400 14px/20px Roboto,
+    Arial,
+    sans-serif;
+}
+.RunActions button:enabled {
+  color: light-dark(#aa3344, #ffabb7);
+}
+.RunActions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  width: fit-content;
+  max-width: 100%;
+}
+@media (max-width: 440px) {
+  .RunActions {
+    grid-template-columns: 1fr;
   }
 }

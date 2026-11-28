@@ -1,0 +1,10 @@
+.ListToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-block: 4px;
+  font-weight: 700;
+}
+.ListToggle[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}

@@ -155,6 +155,7 @@ export function TripComparison({
     "get",
     "/api/runs/{run_id}/trips/{run_trip_id}/comparison",
     { params },
+    { refetchInterval: 5000 },
   );
   const detail = rqClient.useQuery("get", "/api/runs/{run_id}", {
     params: { path: { run_id: trip.run_id } },

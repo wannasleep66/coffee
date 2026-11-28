@@ -126,7 +126,10 @@ export function useLiveRun(runId: string) {
           else void refresh(true);
         }
       },
-      refresh: () => void refresh(true),
+      refresh: () => {
+        if (loading) retrySoon = true;
+        else void refresh(true);
+      },
     };
     void refresh(true);
     const unsubscribe = onlineManager.subscribe((online) => {

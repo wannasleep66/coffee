@@ -3,14 +3,13 @@ import { QueryStatus } from "@/shared/ui/query-status";
 import { routes } from "@/shared/model/routes";
 
 import { Alert, Button, Stack } from "@mantine/core";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useTripChoices } from "./model/use-trip-choices";
-import { ImportTrack } from "./ui/import-track";
 import { ManageRun } from "./ui/manage-run";
 
 export function Component() {
   const catalog = useTripChoices();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const sourceId = params.get("source_run_id");
   const detail = rqClient.useQuery(
     "get",
@@ -48,25 +47,14 @@ export function Component() {
               to={sourceId ? routes.archiveFor(sourceId) : routes.archive}
               variant="default"
             >
-              К архиву
+              К прогонам
             </Button>
           </>
         )}
       </Stack>
     );
   }
-  return (
-    <Stack>
-      <ManageRun catalog={catalog} />
-      <Button variant="default" onClick={() => setParams({ mode: "import" })}>
-        Импортировать трек
-      </Button>
-      {params.get("mode") === "import" && (
-        <ImportTrack
-          catalog={catalog}
-          close={() => setParams({}, { replace: true })}
-        />
-      )}
-    </Stack>
-  );
+  if (params.get("mode") === "import")
+    return <Navigate replace to={routes.trackImport} />;
+  return <ManageRun catalog={catalog} />;
 }

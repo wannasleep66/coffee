@@ -1,4 +1,6 @@
-import { TextInput, UnstyledButton } from "@mantine/core";
+import { Chevron } from "@/shared/ui/chevron";
+import { SearchInput } from "@/shared/ui/search-input";
+import { UnstyledButton } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useQueries } from "@tanstack/react-query";
 import type { MethodResponse } from "openapi-fetch";
@@ -75,8 +77,7 @@ export function RouteCatalog({
   );
   return (
     <>
-      <TextInput
-        type="search"
+      <SearchInput
         aria-label="Поиск по номеру или остановке"
         placeholder="Поиск по номеру или остановке"
         value={search}
@@ -94,7 +95,7 @@ export function RouteCatalog({
             <strong>Маршрут {route.name}</strong>
             <small>{terminals(route)}</small>
           </span>
-          <span aria-hidden="true">›</span>
+          <Chevron direction="right" />
         </UnstyledButton>
       ))}
       {reads.map(
@@ -120,9 +121,6 @@ export function RouteCatalog({
             : "В каталоге пока нет маршрутов."}
         </p>
       )}
-      <p className={classes.Note}>
-        Плановое время указано по местному времени маршрута.
-      </p>
     </>
   );
 }

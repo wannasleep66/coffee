@@ -1,0 +1,15 @@
+.item[data-active] {
+  background: transparent;
+}
+.control {
+  padding-inline: 8px;
+  border-radius: var(--mantine-radius-sm);
+  font-size: var(--mantine-font-size-sm);
+}
+.label {
+  padding-block: 8px;
+  font-weight: 500;
+}
+.content {
+  padding: 4px 8px 8px;
+}

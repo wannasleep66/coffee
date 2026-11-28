@@ -20,12 +20,10 @@ export function MapWidget({
   children,
   planning,
   live,
-  expanded,
   archiveDetail,
 }: PropsWithChildren<{
   planning: boolean;
   live: boolean;
-  expanded: boolean;
   archiveDetail: boolean;
 }>) {
   const [layers, setLayers] = useState<MapLayerProps | null>(null);
@@ -34,18 +32,27 @@ export function MapWidget({
   // Fit a direction into the map area above the schedule and the bottom navigation.
   const sidePanel = archiveDetail
     ? 108 + Math.min(714, width * 0.55)
-    : !expanded
-      ? 108
-      : planning || live
-        ? 108 + Math.min(410, width * 0.44)
-        : Math.min(480, width * 0.45);
+    : planning || live
+      ? 108 + Math.min(410, width * 0.44)
+      : Math.min(480, width * 0.45);
   const bottomPanel = live
-    ? Math.min(height - 155, 222 + (expanded ? height * 0.4 : 60))
-    : !expanded
-      ? 144
-      : planning || archiveDetail
-        ? Math.min(height * 0.5 + 80, height * 0.72)
-        : height * 0.45;
+    ? Math.min(height - 155, 222 + height * 0.4)
+    : planning || archiveDetail
+      ? Math.min(height * 0.5 + 80, height * 0.72)
+      : height * 0.45;
+  const focusInsets = useMemo(
+    () => ({
+      left: mobile ? 0 : sidePanel,
+      bottom: mobile
+        ? Math.max(0, bottomPanel)
+        : live
+          ? Math.min(height * 0.22, 185)
+          : 0,
+      top: mobile && (planning || live) ? Math.min(94, height * 0.12) : 0,
+      right: 0,
+    }),
+    [mobile, sidePanel, bottomPanel, live, height, planning],
+  );
   const theme = useComputedColorScheme("light");
   const colors = useMapColors();
   const [basemap, setBasemap] = useLocalStorage<Basemap>({
@@ -76,16 +83,7 @@ export function MapWidget({
       <section className={classes.Viewport} aria-label="Карта">
         <BaseMap
           {...layers}
-          padding={{
-            left: mobile ? 0 : sidePanel,
-            bottom: mobile
-              ? Math.max(0, bottomPanel)
-              : live
-                ? Math.min(height * 0.22, 185)
-                : 0,
-            top: mobile && (planning || live) ? Math.min(94, height * 0.12) : 0,
-            right: 0,
-          }}
+          focusInsets={focusInsets}
           attributionControl={{ compact: true }}
           initialViewState={initialView}
           mapStyle={

@@ -1,13 +1,20 @@
 .SummaryPanel {
+  --summary-soft: light-dark(#f3f6f8, #23303c);
+  --summary-secondary: light-dark(#40556a, #bac9d7);
+  --summary-danger: light-dark(#aa3344, #ffa2ad);
+  --summary-success: light-dark(#15684e, #82d6b9);
   display: grid;
   gap: 9px;
+  min-width: 0;
   font:
-    14px/1.4 Roboto,
+    14px/20px Roboto,
     Arial,
     sans-serif;
 }
-.SummaryPanel header,
-.Event {
+.SummaryPanel:has(.Empty) {
+  gap: 12px;
+}
+.SummaryPanel header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -21,43 +28,74 @@
 }
 .SummaryPanel h1 {
   font-size: 28px;
+  line-height: 34px;
   letter-spacing: -0.5px;
 }
 .SummaryPanel h2 {
   font-size: 16px;
   line-height: 22px;
 }
-.Status {
-  justify-self: start;
-  display: flex;
+.Dashboard,
+.Events,
+.Empty {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+.SummaryPanel .Status {
+  width: fit-content;
+  padding: 0 8px;
+  border-radius: 7px;
+  background: var(--summary-soft);
+}
+.Status :global(.mantine-Accordion-label) {
+  padding: 4px 0;
+}
+.StatusLabel {
+  display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 8px;
-  font-size: 12px;
-  font-weight: 700;
-  border-radius: 7px;
-  background: var(--mantine-color-default-hover);
+  font:
+    700 12px/17px Roboto,
+    Arial,
+    sans-serif;
 }
-.Status[data-live] {
-  color: light-dark(#15684e, #8dddc2);
+.SummaryPanel .Status:has([data-live]) {
+  color: var(--summary-success);
   background: light-dark(#e5f4ee, #214237);
 }
+.StatusLabel[data-live]::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-right: 2px;
+  background: url("./assets/live-dot.svg") center/contain no-repeat;
+}
+.Actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 9px;
+}
 .Metrics {
+  width: min(310px, 100%);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 9px 8px;
 }
-.Metrics div,
-.Empty {
-  background: light-dark(#f3f6f8, #263542);
+.Metrics div {
+  background: var(--summary-soft);
   border-radius: 9px;
-  padding: 8px 10px;
+  padding: 7px 10px;
+  display: grid;
+  gap: 3px;
 }
-.Metrics dt,
-.Event small,
-.Event time {
-  color: var(--mantine-color-dimmed);
+.Metrics dt {
   font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--summary-secondary);
 }
 .Metrics dd {
   font-size: 23px;
@@ -65,59 +103,158 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.Metrics [data-tone="success"] {
-  color: light-dark(#15684e, #82d6b9);
-}
 .Metrics [data-tone="danger"] {
-  color: light-dark(#aa3344, #ffa2ad);
+  color: var(--summary-danger);
+}
+.Metrics [data-tone="success"] {
+  color: var(--summary-success);
 }
 .Events {
   border-top: 1px solid var(--mantine-color-default-border);
-  padding-top: 10px;
+  padding-top: 9px;
 }
 .Event {
-  min-height: 55px;
-  gap: 6px;
-  text-decoration: none;
-  color: inherit;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  min-height: 47px;
   border-radius: 7px;
-}
-.Event:before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  flex: none;
-  border-radius: 50%;
-  background: light-dark(#aa6215, #e7a656);
-}
-.Event[data-kind="deviation"]:before,
-.Event[data-kind="missed_stop"]:before {
-  background: #cc4862;
+  color: inherit;
+  text-decoration: none;
 }
 .Event:hover {
   background: var(--mantine-color-default-hover);
 }
 .Event span {
+  min-width: 0;
   flex: 1;
+  display: grid;
+  gap: 2px;
+}
+.Event strong {
+  font-size: 13px;
+  line-height: 19px;
 }
 .Event small,
-.Event strong {
-  display: block;
-}
-.Event strong {
-  font-size: 13px;
-}
-.Empty {
-  display: grid;
-  justify-items: start;
-  gap: 9px;
-  padding: 13px;
-}
-.Empty p,
-.SummaryPanel details {
-  font-size: 13px;
+.Event time,
+.Events p {
+  font-size: 11px;
+  line-height: 16px;
   color: var(--mantine-color-dimmed);
 }
-.SummaryPanel summary {
-  cursor: pointer;
+.Event time {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.Event::before,
+.Event::after {
+  content: "";
+  display: block;
+  flex: none;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+.Event::before {
+  width: 8px;
+  height: 8px;
+  background-image: var(--event-dot);
+}
+.Event::after {
+  width: 14px;
+  height: 14px;
+  background-image: url("./assets/right.svg");
+}
+.Event[data-tone="gps"] {
+  --event-dot: url("./assets/gps.svg");
+}
+.Event[data-tone="deviation"] {
+  --event-dot: url("./assets/deviation.svg");
+}
+.Event[data-tone="completed"] {
+  --event-dot: url("./assets/completed.svg");
+}
+:global([data-mantine-color-scheme="dark"]) .Event[data-tone="gps"] {
+  --event-dot: url("./assets/gps-dark.svg");
+}
+:global([data-mantine-color-scheme="dark"]) .Event[data-tone="deviation"] {
+  --event-dot: url("./assets/deviation-dark.svg");
+}
+:global([data-mantine-color-scheme="dark"]) .Event[data-tone="completed"] {
+  --event-dot: url("./assets/completed-dark.svg");
+}
+:global([data-mantine-color-scheme="dark"]) .Event::after {
+  background-image: url("./assets/right-dark.svg");
+}
+:global([data-mantine-color-scheme="dark"]) .StatusLabel[data-live]::before {
+  background-image: url("./assets/live-dot-dark.svg");
+}
+.Empty {
+  justify-items: start;
+  padding: 13px;
+  border-radius: 10px;
+  background: var(--summary-soft);
+}
+.Empty h2 {
+  font-size: 17px;
+  line-height: 23px;
+}
+.Empty p {
+  color: var(--summary-secondary);
+  font-size: 13px;
+  line-height: 19px;
+}
+.SummaryPanel .Primary,
+.SummaryPanel .Secondary,
+.SummaryPanel .MobileToggle {
+  height: 40px;
+  width: fit-content;
+  padding: 0 15px;
+  border-radius: 8px;
+  font:
+    400 13px/20px Roboto,
+    Arial,
+    sans-serif;
+  color: var(--mantine-color-blue-light-color);
+}
+.SummaryPanel .Primary {
+  font-size: 14px;
+  color: white;
+  background: #176ac0;
+}
+.SummaryPanel .Primary:hover {
+  background: #135ca6;
+}
+.SummaryPanel .MobileToggle {
+  display: none;
+}
+.More {
+  justify-self: start;
+}
+@media (max-width: 700px) {
+  .SummaryPanel,
+  .Dashboard {
+    gap: 7px;
+  }
+  .SummaryPanel h1 {
+    font-size: 23px;
+    line-height: 28px;
+  }
+  .Metrics {
+    width: min(316px, 100%);
+  }
+  .Dashboard:not([data-expanded]) .Metrics div:nth-child(n + 3),
+  .Dashboard:not([data-expanded]) .Events h2,
+  .Dashboard:not([data-expanded]) .Event ~ .Event,
+  .Dashboard:not([data-expanded]) .More {
+    display: none;
+  }
+  .Dashboard:not([data-expanded]) .Events {
+    padding: 0;
+    border: 0;
+  }
+  .SummaryPanel .MobileToggle {
+    display: inline-flex;
+    height: 36px;
+  }
 }

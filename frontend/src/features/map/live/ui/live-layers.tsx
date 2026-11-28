@@ -15,6 +15,7 @@ export function LiveLayers({
   selectedId,
   eventId,
   geometry,
+  otherRoutes,
   stops,
   stopId,
   archivedTrack,
@@ -24,6 +25,7 @@ export function LiveLayers({
   selectedId: string | null;
   eventId: string | null;
   geometry: MultiLineString;
+  otherRoutes?: MultiLineString;
   stops: FeatureCollection<Point>;
   stopId: string | null;
   archivedTrack?: Track;
@@ -79,6 +81,18 @@ export function LiveLayers({
   const buses = useMemo(() => busFeatures(run.buses), [run.buses]);
   return (
     <>
+      {otherRoutes && (
+        <GeoJsonLayer
+          id="live-other-routes"
+          type="line"
+          data={otherRoutes}
+          paint={{
+            "line-width": 4,
+            "line-color": colors.plan,
+            "line-opacity": 0.24,
+          }}
+        />
+      )}
       <GeoJsonLayer
         id="live-plans"
         type="line"

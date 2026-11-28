@@ -1,4 +1,4 @@
-import { Button, NativeSelect, Paper, Portal } from "@mantine/core";
+import { Button, Select, Paper, Portal } from "@mantine/core";
 import { Link } from "react-router-dom";
 import { routes } from "@/shared/model/routes";
 import type { LiveRun } from "../domain/live-run";
@@ -56,15 +56,17 @@ export function Timeline({
           {live ? (
             <b>Эфир</b>
           ) : (
-            <NativeSelect
+            <Select
               aria-label="Скорость воспроизведения"
               size="xs"
-              value={speed}
+              value={String(speed)}
+              allowDeselect={false}
+              w={76}
               data={[0.5, 1, 2, 4, 8].map((v) => ({
                 value: String(v),
                 label: v + "×",
               }))}
-              onChange={(e) => playback.setSpeed(Number(e.currentTarget.value))}
+              onChange={(value) => value && playback.setSpeed(Number(value))}
             />
           )}
           {archiveId && (
@@ -74,7 +76,7 @@ export function Timeline({
               component={Link}
               to={routes.archiveFor(archiveId)}
             >
-              В архив
+              К прогонам
             </Button>
           )}
           {run.state === "running" && !live && (

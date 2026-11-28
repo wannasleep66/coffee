@@ -1,3 +1,4 @@
+import { CollapsibleList } from "@/shared/ui/collapsible-list";
 import {
   Alert,
   Anchor,
@@ -10,16 +11,16 @@ import {
   Text,
   Title,
 } from "@mantine/core";
-import { type ReactNode, useState } from "react";
-import { Link, useNavigate, useOutletContext } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { routes } from "@/shared/model/routes";
 import { QueryStatus } from "@/shared/ui/query-status";
-import { parameterProblem, type Motion, type Rules } from "../domain/settings";
+import { parameterProblem, type Motion } from "../domain/settings";
 import type { RepeatSource } from "../model/use-run-scenario";
 import { useManageRun } from "../model/use-manage-run";
 import type { useTripChoices } from "../model/use-trip-choices";
 import { AssignmentEditor } from "./assignments";
-import { ScenarioFields } from "./scenario-fields";
+import { ScenarioFields, ScenarioGenerator } from "./scenario";
 import { MotionFields, RulesFields } from "./settings-fields";
 import classes from "./manage-run.module.css";
 import { StopRun } from "./stop-run";
@@ -35,15 +36,10 @@ export function ManageRun({
   const { scenario } = model;
   const { buses, motion, rules } = scenario.draft;
   const navigate = useNavigate();
-  const { toggle } = useOutletContext<{ toggle: ReactNode }>();
   const [assigning, setAssigning] = useState(false);
-  const [parameters, setParameters] = useState<{
-    section: "motion" | "rules";
-    motion: Motion;
-    rules: Rules;
-  } | null>(null);
-  const error =
-    parameters && parameterProblem(parameters.motion, parameters.rules);
+  const [generating, setGenerating] = useState(false);
+  const [parameters, setParameters] = useState<Motion | null>(null);
+  const error = parameters && parameterProblem(parameters, rules);
   async function start() {
     const created = await model.startRun();
     if (created)
@@ -66,59 +62,75 @@ export function ManageRun({
                 : "Подготовка расписания и сценария"}
           </Text>
         </div>
-        <Group gap={4}>
-          <Button
-            component={Link}
-            to={source ? routes.archiveFor(source.run_id) : routes.archive}
-            variant="default"
-            size="xs"
-          >
-            Назад
-          </Button>
-          {toggle}
-        </Group>
-      </Group>
-      <Group justify="space-between">
-        <Text fw={700}>Маршруты и рейсы</Text>
-        <Button size="xs" variant="default" onClick={() => setAssigning(true)}>
-          Выбрать маршруты
+        <Button
+          component={Link}
+          to={source ? routes.archiveFor(source.run_id) : routes.archive}
+          variant="default"
+          size="xs"
+        >
+          Назад
         </Button>
       </Group>
-      {buses.map((bus) => {
-        const trip = catalog.selectedTrip(bus.assignment);
-        return (
-          <Paper key={bus.id} className={classes.Row} p="xs">
-            <Text fw={600}>
-              {trip?.direction.routeName ??
-                source?.assignments.find(
-                  (a) =>
-                    a.trip_id === bus.assignment.trip_id &&
-                    a.plan_version === bus.assignment.plan_version,
-                )?.route_id}{" "}
-              {trip &&
-                trip.direction.from_stop_name +
-                  " → " +
-                  trip.direction.to_stop_name}
-            </Text>
-            <Text size="sm">
-              Рейс {bus.assignment.trip_id} ·{" "}
-              {trip &&
-                new Date(trip.departure_at).toLocaleTimeString("ru-RU", {
-                  timeZone: trip.timezone,
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}{" "}
-              · автобус {bus.assignment.bus_id}
-            </Text>
-          </Paper>
-        );
-      })}
+      <CollapsibleList
+        title="Автобусы"
+        count={buses.length}
+        actions={
+          <Group gap="xs">
+            <Button
+              size="xs"
+              variant="light"
+              onClick={() => setGenerating(true)}
+            >
+              Сгенерировать сценарий
+            </Button>
+            <Button
+              size="xs"
+              variant="default"
+              onClick={() => setAssigning(true)}
+            >
+              Выбрать маршруты
+            </Button>
+          </Group>
+        }
+      >
+        {() =>
+          buses.map((bus) => {
+            const trip = catalog.selectedTrip(bus.assignment);
+            return (
+              <Paper key={bus.id} className={classes.Row} p="xs">
+                <Text fw={600}>
+                  {trip?.direction.routeName ??
+                    source?.assignments.find(
+                      (a) =>
+                        a.trip_id === bus.assignment.trip_id &&
+                        a.plan_version === bus.assignment.plan_version,
+                    )?.route_id}{" "}
+                  {trip &&
+                    trip.direction.from_stop_name +
+                      " → " +
+                      trip.direction.to_stop_name}
+                </Text>
+                <Text size="sm">
+                  Рейс {bus.assignment.trip_id} ·{" "}
+                  {trip &&
+                    new Date(trip.departure_at).toLocaleTimeString("ru-RU", {
+                      timeZone: trip.timezone,
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}{" "}
+                  · автобус {bus.assignment.bus_id}
+                </Text>
+              </Paper>
+            );
+          })
+        }
+      </CollapsibleList>
       <Group justify="space-between">
         <Text fw={700}>Параметры движения</Text>
         <Button
           size="xs"
           variant="default"
-          onClick={() => setParameters({ section: "motion", motion, rules })}
+          onClick={() => setParameters(motion)}
         >
           Настроить
         </Button>
@@ -129,28 +141,18 @@ export function ManageRun({
         {motion.dwell_s} с
       </Text>
       <Switch
-        label="Случайные события в каждом прогоне"
+        label="Дополнительно сгенерировать пробку и GPS-сбой при запуске"
         checked={scenario.draft.randomEvents}
         onChange={(event) =>
           scenario.apply({ randomEvents: event.currentTarget.checked })
         }
       />
       <ScenarioFields model={scenario} />
-      <Group justify="space-between">
-        <Text fw={700}>Правила проверки</Text>
-        <Button
-          size="xs"
-          variant="default"
-          onClick={() => setParameters({ section: "rules", motion, rules })}
-        >
-          Изменить правила
-        </Button>
-      </Group>
-      <Text size="sm">
-        Допуск маршрута {rules.route_tolerance_m} м · расписание −
-        {rules.early_tolerance_s} / +{rules.late_tolerance_s} с · подтверждено ≥{" "}
-        {+(rules.min_confirmed_fraction * 100).toFixed(2)}%
-      </Text>
+      <Text fw={700}>Правила проверки</Text>
+      <RulesFields
+        value={rules}
+        onChange={(rules) => scenario.apply({ rules })}
+      />
       <QueryStatus
         query={model.activeRuns}
         source="Активные прогоны"
@@ -165,26 +167,17 @@ export function ManageRun({
           failure={model.statusError ?? "Не удалось загрузить прогон."}
         />
       )}
-      {model.run && (
+      {model.run && model.canStop && (
         <Stack gap="xs">
           <Text size="sm">
-            {model.canStop
-              ? "Завершите активный прогон, чтобы запустить новый. Черновик сохранится."
-              : "Последний прогон"}{" "}
-            · {model.run.run_id}
+            Завершите активный прогон {model.run.run_id}, чтобы запустить новый.
+            Черновик сохранится.
           </Text>
           <Group>
-            {model.canStop && (
-              <>
-                <Anchor component={Link} to={routes.liveFor(model.run.run_id)}>
-                  Открыть эфир
-                </Anchor>
-                <StopRun key={model.run.run_id} runId={model.run.run_id} />
-              </>
-            )}
-            <Anchor component={Link} to={routes.summaryFor(model.run.run_id)}>
-              Сводка прогона
+            <Anchor component={Link} to={routes.liveFor(model.run.run_id)}>
+              Открыть эфир
             </Anchor>
+            <StopRun key={model.run.run_id} runId={model.run.run_id} />
           </Group>
         </Stack>
       )}
@@ -207,6 +200,17 @@ export function ManageRun({
           Запустить прогон
         </Button>
       </Group>
+      {generating && (
+        <ScenarioGenerator
+          catalog={catalog}
+          hasBuses={!!buses.length}
+          close={() => setGenerating(false)}
+          apply={(buses) => {
+            scenario.apply({ buses, randomEvents: false });
+            setGenerating(false);
+          }}
+        />
+      )}
       {assigning && (
         <AssignmentEditor
           buses={buses}
@@ -226,27 +230,11 @@ export function ManageRun({
         opened={!!parameters}
         centered
         onClose={() => setParameters(null)}
-        title={
-          parameters?.section === "motion"
-            ? "Параметры движения"
-            : "Правила проверки"
-        }
+        title="Параметры движения"
       >
         {parameters && (
           <Stack>
-            {parameters.section === "motion" ? (
-              <MotionFields
-                expanded
-                value={parameters.motion}
-                onChange={(motion) => setParameters({ ...parameters, motion })}
-              />
-            ) : (
-              <RulesFields
-                expanded
-                value={parameters.rules}
-                onChange={(rules) => setParameters({ ...parameters, rules })}
-              />
-            )}
+            <MotionFields value={parameters} onChange={setParameters} />
             {error && <Text size="sm">{error}</Text>}
             <Group justify="end">
               <Button variant="default" onClick={() => setParameters(null)}>
@@ -256,8 +244,7 @@ export function ManageRun({
                 disabled={!!error}
                 onClick={() => {
                   scenario.apply({
-                    motion: parameters.motion,
-                    rules: parameters.rules,
+                    motion: parameters,
                   });
                   setParameters(null);
                 }}

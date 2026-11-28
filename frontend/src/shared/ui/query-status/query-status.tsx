@@ -50,7 +50,7 @@ export function QueryStatus({
         ))}
       </Stack>
     );
-  if (online && !query.isError && !query.isFetching) return null;
+  if (online && !query.isError) return null;
   return (
     <Stack gap={4}>
       <Text
@@ -63,9 +63,7 @@ export function QueryStatus({
           ? saved
             ? "Доступно для чтения."
             : "Для этих данных ещё нет снимка."
-          : query.isError
-            ? failure
-            : "Обновляем данные…"}
+          : failure}
         {saved && (
           <>
             {" "}
@@ -76,17 +74,16 @@ export function QueryStatus({
           </>
         )}
       </Text>
-      {(!online || query.isError) && (
-        <Button
-          variant="default"
-          size="compact-sm"
-          style={{ alignSelf: "start" }}
-          disabled={online && query.isFetching}
-          onClick={() => void retry()}
-        >
-          {retryLabel}
-        </Button>
-      )}
+
+      <Button
+        variant="default"
+        size="compact-sm"
+        style={{ alignSelf: "start" }}
+        disabled={online && query.isFetching}
+        onClick={() => void retry()}
+      >
+        {retryLabel}
+      </Button>
     </Stack>
   );
 }

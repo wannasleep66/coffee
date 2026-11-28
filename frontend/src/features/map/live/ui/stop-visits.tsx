@@ -4,7 +4,7 @@ import { visitLabel } from "@/features/trip-report";
 import { routes } from "@/shared/model/routes";
 import { QueryStatus } from "@/shared/ui/query-status";
 import { useStopVisits } from "../model/use-stop-visits";
-import { closeIcon } from "./assets";
+import { Chevron } from "@/shared/ui/chevron";
 import classes from "../live-traffic.module.css";
 
 export function StopVisits({
@@ -38,7 +38,7 @@ export function StopVisits({
           onClick={close}
           aria-label="Закрыть карточку остановки"
         >
-          <img alt="" src={closeIcon} />
+          <Chevron />
         </button>
       </header>
       <h3>Проезды автобусов</h3>

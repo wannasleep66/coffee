@@ -13,7 +13,7 @@ export function useRunSnapshot(runId: string) {
     },
   );
   const buses = query.data?.buses ?? [];
-  const { plans } = useLivePlans(runId, buses);
+  const { plans, reads } = useLivePlans(runId, buses);
   const clocks = new Map(
     plans.map((plan) => [
       JSON.stringify([plan.direction_id, plan.plan_version]),
@@ -37,5 +37,10 @@ export function useRunSnapshot(runId: string) {
       Date.parse(at),
     );
   }
-  return { query, plans, clock };
+  return {
+    query,
+    plans,
+    clock,
+    plansReady: reads.every((read) => read.data || read.isError),
+  };
 }

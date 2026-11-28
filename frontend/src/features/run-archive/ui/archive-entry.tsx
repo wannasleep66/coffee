@@ -1,7 +1,10 @@
+import { Chevron } from "@/shared/ui/chevron";
+import { RunStateChip } from "./run-state-chip";
+import { ArchiveParameters } from "./archive-parameters";
 import { useState } from "react";
-import { Link, type To } from "react-router-dom";
+import { Link, useNavigate, type To } from "react-router-dom";
 import { Button, Group, Text } from "@mantine/core";
-import { describeEvent, StopRun } from "@/features/run-control";
+import { StopRun } from "@/features/run-control";
 import { RunExport } from "@/features/run-export";
 import {
   eventNames,
@@ -11,13 +14,10 @@ import {
 } from "@/features/map";
 import { QueryStatus } from "@/shared/ui/query-status";
 import { rqClient } from "@/shared/api/instance";
-import type { RunSchemas } from "@/shared/api/schema";
 import { routes } from "@/shared/model/routes";
-import { kinds, states, sources } from "../model/use-run-archive";
+import { sources } from "../model/use-run-archive";
 import classes from "../run-archive.module.css";
 
-const date = new Intl.DateTimeFormat("ru-RU", { dateStyle: "long" });
-const number = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
 const tripStates = {
   scheduled: "По плану",
   running: "На линии",
@@ -26,84 +26,9 @@ const tripStates = {
   failed: "Ошибка",
 };
 
-function Parameters({ run }: { run: RunSchemas["RunDetail"] }) {
-  const motion = run.settings?.motion;
-  const r = run.rules;
-  return (
-    <>
-      <h2>Параметры и действовавшие правила</h2>
-      <dl className={classes.Rules}>
-        <dt>Движение</dt>
-        <dd>
-          Автобусов {run.bus_count}
-          {motion && (
-            <>
-              {" "}
-              · GPS каждые {motion.gps_interval_s} с · до{" "}
-              {number.format(motion.max_speed_mps * 3.6)} км/ч
-            </>
-          )}
-        </dd>
-        <dt>Сход с трассы</dt>
-        <dd>
-          Порог {r.route_tolerance_m} м ·{" "}
-          {r.fail_on_deviation ? "незачёт при сходе" : "допускается для зачёта"}
-        </dd>
-        <dt>Расписание</dt>
-        <dd>
-          −{r.early_tolerance_s} / +{r.late_tolerance_s} с · от{" "}
-          {number.format(r.min_confirmed_fraction * 100)}% подтверждений
-        </dd>
-      </dl>
-      <details>
-        <summary>Все параметры и события сценария</summary>
-        <dl className={classes.Rules}>
-          <dt>ID прогона</dt>
-          <dd>{run.run_id}</dd>
-          <dt>Маршруты</dt>
-          <dd>{run.route_ids.join(", ")}</dd>
-          <dt>Радиус остановки</dt>
-          <dd>{r.stop_radius_m} м</dd>
-          <dt>Допустимый разрыв GPS</dt>
-          <dd>{r.max_gps_gap_s} с</dd>
-          <dt>Допуск сопоставления</dt>
-          <dd>{r.match_tolerance_s} с</dd>
-          <dt>Незачёт при нарушении расписания</dt>
-          <dd>{r.fail_on_schedule_violation ? "Да" : "Нет"}</dd>
-          {motion && (
-            <>
-              <dt>Разгон / торможение</dt>
-              <dd>
-                {motion.acceleration_mps2} / {motion.braking_mps2} м/с²
-              </dd>
-              <dt>Стоянка</dt>
-              <dd>{motion.dwell_s} с</dd>
-              <dt>Разброс скорости / координат</dt>
-              <dd>
-                {motion.speed_variation_mps} м/с · {motion.gps_jitter_m} м
-              </dd>
-            </>
-          )}
-        </dl>
-        {run.generated_scenario?.map((e) => (
-          <p key={e.scenario_id}>
-            {kinds[e.kind]} · автобус {e.bus_id} · {describeEvent(e)} ·
-            случайное событие
-          </p>
-        ))}
-        {run.settings?.scenario.length
-          ? run.settings.scenario.map((e) => (
-              <p key={e.scenario_id}>
-                {kinds[e.kind]} · автобус {e.bus_id} · {describeEvent(e)}
-              </p>
-            ))
-          : !run.generated_scenario?.length && <p>Событий сценария нет.</p>}
-      </details>
-    </>
-  );
-}
-
 export function ArchiveEntry({ runId, back }: { runId: string; back: To }) {
+  const navigate = useNavigate();
+  const [allEvents, setAllEvents] = useState(false);
   const [cursor, setCursor] = useState<string>();
   const params = { path: { run_id: runId } };
   const detail = rqClient.useQuery(
@@ -131,16 +56,27 @@ export function ArchiveEntry({ runId, back }: { runId: string; back: To }) {
       t.verdict === "pass" ? "Зачёт" : t.verdict === "fail" ? "Незачёт" : null,
     ]),
   );
+  const trips = results.data?.trips.length
+    ? results.data.trips
+    : (run?.assignments ?? []);
+  const sortedEvents = events.data
+    ?.slice()
+    .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
+  const date = new Intl.DateTimeFormat("ru-RU", {
+    dateStyle: "long",
+    timeZone: plans[0]?.timezone,
+  });
   return (
-    <section className={classes.Archive}>
+    <section className={`${classes.Archive} ${classes.Detail}`}>
       <header>
         <div>
-          <h1 title={runId}>Прогон {runId.slice(0, 8)}</h1>
+          <h1 title={runId}>Прогон № {runId.slice(0, 8)}</h1>
           {run && (
             <p>
-              {date.format(Date.parse(run.created_at))} ·{" "}
-              {run.recorded_from && clock(run.recorded_from)}
-              {run.recorded_to && "–" + clock(run.recorded_to)} ·{" "}
+              {date.format(Date.parse(run.recorded_from ?? run.created_at))}
+              {run.recorded_from &&
+                " · " + clock(run.recorded_from).slice(0, 5)}
+              {run.recorded_to && "–" + clock(run.recorded_to).slice(0, 5)} ·{" "}
               {sources[run.source]}
             </p>
           )}
@@ -158,17 +94,33 @@ export function ArchiveEntry({ runId, back }: { runId: string; back: To }) {
       {run && (
         <>
           {snapshot.data && (
-            <RunMapPreview snapshot={snapshot.data} plans={plans} />
+            <RunMapPreview
+              snapshot={snapshot.data}
+              plans={plans}
+              selectBus={(bus) =>
+                void navigate(routes.liveFor(runId, bus.run_trip_id))
+              }
+            />
           )}
-          <b className={classes.State}>{states[run.state]}</b>
-          <Group gap="xs">
+          <RunStateChip state={run.state} detail />
+          <Group gap={8}>
             {run.recorded_from && (
-              <Button component={Link} to={routes.recordingFor(runId)}>
+              <Button
+                component={Link}
+                variant="filled"
+                color="#176ac0"
+                to={routes.recordingFor(runId)}
+              >
                 Открыть запись с начала
               </Button>
             )}
             {run.state === "running" && (
-              <Button component={Link} to={routes.liveFor(runId)}>
+              <Button
+                component={Link}
+                color="#aa3344"
+                variant="filled"
+                to={routes.liveFor(runId)}
+              >
                 Открыть эфир на карте
               </Button>
             )}
@@ -181,7 +133,7 @@ export function ArchiveEntry({ runId, back }: { runId: string; back: To }) {
                 Повторить настройки
               </Button>
             )}
-            <RunExport runId={runId} assignments={run.assignments} />
+            <RunExport runId={runId} label="Выгрузить" />
           </Group>
           {!run.recorded_from && (
             <Text size="sm">Пока нет записи для просмотра.</Text>
@@ -192,7 +144,7 @@ export function ArchiveEntry({ runId, back }: { runId: string; back: To }) {
             </Text>
           )}
           {run.state === "running" && <StopRun runId={runId} />}
-          <Parameters run={run} />
+          <ArchiveParameters run={run} />
           <h2>События и результаты</h2>
           <QueryStatus
             query={events}
@@ -200,8 +152,7 @@ export function ArchiveEntry({ runId, back }: { runId: string; back: To }) {
             loading="Загружаем события…"
             failure="Не удалось загрузить события."
           />
-          {events.data?.length === 0 && <p>Обнаруженных событий нет.</p>}
-          {events.data?.map((e) => (
+          {(allEvents ? sortedEvents : sortedEvents?.slice(0, 2))?.map((e) => (
             <Link
               key={e.run_trip_id + "/" + e.event_id}
               className={classes.Row}
@@ -220,26 +171,51 @@ export function ArchiveEntry({ runId, back }: { runId: string; back: To }) {
                     " · " + verdicts.get(e.run_trip_id)}
                 </small>
               </span>
-              <span aria-hidden="true">›</span>
+              <Chevron direction="right" />
             </Link>
           ))}
+          {sortedEvents?.length === 0 && (
+            <Text size="sm" c="dimmed">
+              Обнаруженных событий нет.
+            </Text>
+          )}
+          {sortedEvents && sortedEvents.length > 2 && (
+            <button
+              className={classes.TextAction}
+              aria-expanded={allEvents}
+              onClick={() => setAllEvents(!allEvents)}
+            >
+              {allEvents
+                ? "Свернуть события"
+                : `Все события · ${sortedEvents.length}`}
+            </button>
+          )}
           <QueryStatus
             query={results}
             source="Результаты рейсов"
             loading="Загружаем результаты…"
             failure="Не удалось загрузить результаты."
           />
+          <Group gap={8}>
+            <Button
+              component={Link}
+              variant="default"
+              size="xs"
+              to={
+                routes.analytics + "?" + new URLSearchParams({ run_id: runId })
+              }
+            >
+              Сверка прогона
+            </Button>
+          </Group>
           {results.data && (
             <p>
               С зачётом {results.data.totals.passed} · с незачётом{" "}
               {results.data.totals.failed}
             </p>
           )}
-          <Group gap="xs">
-            {(results.data?.trips.length
-              ? results.data.trips
-              : run.assignments
-            ).map((t) => (
+          <Group gap={8}>
+            {trips.map((t) => (
               <Button
                 key={t.run_trip_id}
                 size="xs"
@@ -266,26 +242,6 @@ export function ArchiveEntry({ runId, back }: { runId: string; back: To }) {
               К первым результатам
             </Button>
           )}
-          <Group gap="xs">
-            <Button
-              component={Link}
-              variant="default"
-              size="xs"
-              to={routes.summaryFor(runId)}
-            >
-              Сводка прогона
-            </Button>
-            <Button
-              component={Link}
-              variant="default"
-              size="xs"
-              to={
-                routes.analytics + "?" + new URLSearchParams({ run_id: runId })
-              }
-            >
-              Сверка прогона
-            </Button>
-          </Group>
         </>
       )}
     </section>

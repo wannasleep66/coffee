@@ -1,3 +1,5 @@
+import { Chevron } from "@/shared/ui/chevron";
+import { CollapsibleList } from "@/shared/ui/collapsible-list";
 import { QueryStatus } from "@/shared/ui/query-status";
 import {
   Button,
@@ -12,24 +14,16 @@ import {
 import { useState } from "react";
 import {
   newEvent,
+  eventLabels as labels,
   eventProblem,
   describeEvent,
   type EventKind,
   type ScenarioEvent,
-} from "../domain/scenario";
-import type { useRunScenario } from "../model/use-run-scenario";
+} from "../../domain/scenario";
+import type { useRunScenario } from "../../model/use-run-scenario";
 
-import classes from "./manage-run.module.css";
+import classes from "../manage-run.module.css";
 
-const labels = {
-  traffic: "Пробка",
-  early: "Опережение",
-  late: "Опоздание",
-  detour: "Объезд",
-  gps_loss: "Потеря сигнала GPS",
-  gps_noise: "Шум GPS",
-  gps_outlier: "Выброс координат",
-} satisfies Record<EventKind, string>;
 type Scenario = ReturnType<typeof useRunScenario>;
 type Bus = Scenario["rows"][number];
 
@@ -183,90 +177,93 @@ export function ScenarioFields({ model }: { model: Scenario }) {
     });
   }
   return (
-    <Stack gap="xs">
-      <Group justify="space-between">
-        <Text fw={700}>События сценария</Text>
-        <Button
-          variant="default"
-          size="xs"
-          disabled={!model.rows.length}
-          onClick={() => setChoosing(true)}
-        >
-          Добавить событие
-        </Button>
-      </Group>
-      {!model.settings.scenario.length && (
-        <Text size="sm" c="dimmed">
-          События ещё не добавлены.
-        </Text>
-      )}
-      {model.rows.flatMap((row) =>
-        row.events.map((event) => (
+    <>
+      <CollapsibleList
+        title="События сценария"
+        countSeparator=" "
+        count={model.settings.scenario.length}
+        actions={
           <Button
-            key={event.scenario_id}
-            className={classes.Row}
             variant="default"
-            justify="start"
-            h="auto"
-            py="xs"
-            styles={{
-              label: {
-                display: "block",
-                whiteSpace: "normal",
-                textAlign: "left",
-              },
-            }}
-            onClick={() => setEditing({ busId: row.id, event, existing: true })}
+            size="xs"
+            disabled={!model.rows.length}
+            onClick={() => setChoosing(true)}
           >
-            {labels[event.kind]}
-            <Text size="xs" c="dimmed">
-              Автобус {row.assignment.bus_id} · {describeEvent(event)}
-            </Text>
+            Добавить событие
           </Button>
-        )),
-      )}
+        }
+      >
+        {() =>
+          model.rows.flatMap((row) =>
+            row.events.map((event) => (
+              <Button
+                key={event.scenario_id}
+                className={classes.Row}
+                variant="default"
+                justify="start"
+                h="auto"
+                py="xs"
+                styles={{
+                  label: {
+                    display: "block",
+                    whiteSpace: "normal",
+                    textAlign: "left",
+                  },
+                }}
+                onClick={() =>
+                  setEditing({ busId: row.id, event, existing: true })
+                }
+              >
+                {labels[event.kind]}
+                <Text size="xs" c="dimmed">
+                  Автобус {row.assignment.bus_id} · {describeEvent(event)}
+                </Text>
+              </Button>
+            )),
+          )
+        }
+      </CollapsibleList>
       <Modal
         size={500}
         radius={16}
         padding="lg"
         styles={{ title: { fontWeight: 700, fontSize: "1.25rem" } }}
-        opened={choosing}
+        opened={choosing || !!editing}
         centered
-        onClose={() => setChoosing(false)}
-        title="Добавить событие"
+        onClose={() => {
+          setChoosing(!!editing && !editing.existing);
+          setEditing(null);
+        }}
+        closeButtonProps={{
+          "aria-label": editing && !editing.existing ? "Назад" : "Закрыть окно",
+        }}
+        title={editing ? labels[editing.event.kind] : "Добавить событие"}
       >
-        <Stack gap="xs">
-          {(["Движение", "GPS"] as const).map((group) => (
-            <Stack key={group} gap="xs">
-              <Text fw={700}>{group}</Text>
-              {(Object.keys(labels) as EventKind[])
-                .filter((kind) => kind.startsWith("gps_") === (group === "GPS"))
-                .map((kind) => (
-                  <Button
-                    key={kind}
-                    variant="default"
-                    justify="space-between"
-                    className={classes.Row}
-                    rightSection="›"
-                    onClick={() => choose(kind)}
-                  >
-                    {labels[kind]}
-                  </Button>
-                ))}
-            </Stack>
-          ))}
-        </Stack>
-      </Modal>
-      <Modal
-        size={500}
-        radius={16}
-        padding="lg"
-        styles={{ title: { fontWeight: 700, fontSize: "1.25rem" } }}
-        opened={!!editing}
-        centered
-        onClose={() => setEditing(null)}
-        title={editing && labels[editing.event.kind]}
-      >
+        {choosing && (
+          <Stack gap="xs">
+            {(["Движение", "GPS"] as const).map((group) => (
+              <Stack key={group} gap="xs">
+                <Text fw={700}>{group}</Text>
+                {(Object.keys(labels) as EventKind[])
+                  .filter(
+                    (kind) => kind.startsWith("gps_") === (group === "GPS"),
+                  )
+                  .map((kind) => (
+                    <Button
+                      key={kind}
+                      variant="default"
+                      justify="space-between"
+                      className={classes.Row}
+                      rightSection={<Chevron direction="right" />}
+                      onClick={() => choose(kind)}
+                    >
+                      {labels[kind]}
+                    </Button>
+                  ))}
+              </Stack>
+            ))}
+          </Stack>
+        )}
         {editing && bus && (
           <Stack>
             <Select
@@ -326,6 +323,6 @@ export function ScenarioFields({ model }: { model: Scenario }) {
           </Stack>
         )}
       </Modal>
-    </Stack>
+    </>
   );
 }

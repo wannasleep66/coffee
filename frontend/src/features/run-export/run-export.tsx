@@ -1,4 +1,13 @@
-import { Alert, Button, Group, Modal, Stack, Text } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  CloseIcon,
+  Group,
+  Modal,
+  Select,
+  Stack,
+  Text,
+} from "@mantine/core";
 import { useState } from "react";
 import { check, minus } from "./assets";
 import classes from "./run-export.module.css";
@@ -7,11 +16,6 @@ import {
   type Dataset,
   type ExportFormat,
 } from "./use-run-export";
-
-type Assignment = { run_trip_id: string; trip_id: string; bus_id: string };
-type Scope =
-  | { assignments: Assignment[]; initialTripId?: string; trip?: never }
-  | { trip: Assignment; assignments?: never; initialTripId?: never };
 
 const datasets: { value: Dataset; label: string; description: string }[] = [
   {
@@ -31,23 +35,18 @@ const datasets: { value: Dataset; label: string; description: string }[] = [
   },
 ];
 
-function tripLabel(trip: Assignment) {
-  return `Рейс ${trip.trip_id} · автобус ${trip.bus_id}`;
-}
-
 export function RunExport({
   runId,
-  assignments,
-  initialTripId,
-  trip,
-}: { runId: string } & Scope) {
+  label = "Выгрузка данных",
+}: {
+  runId: string;
+  label?: string;
+}) {
   const [opened, setOpened] = useState(false);
-  const [tripId, setTripId] = useState("");
   const [dataset, setDataset] = useState<Dataset>("gps");
   const [format, setFormat] = useState<ExportFormat>("csv");
   const download = useRunExport();
   function open() {
-    setTripId(trip?.run_trip_id ?? initialTripId ?? "");
     setDataset("gps");
     setFormat("csv");
     download.reset();
@@ -59,7 +58,7 @@ export function RunExport({
   return (
     <>
       <Button variant="default" onClick={open}>
-        Выгрузка данных
+        {label}
       </Button>
       <Modal
         opened={opened}
@@ -71,37 +70,16 @@ export function RunExport({
         overlayProps={{ color: "#112738", backgroundOpacity: 0.21 }}
         classNames={{ header: classes.Header, title: classes.Title }}
         closeButtonProps={{
-          "aria-label": "Назад",
+          "aria-label": "Закрыть окно выгрузки",
           disabled: download.isPending,
-          icon: "Назад",
-          className: classes.Back,
+          icon: <CloseIcon size="18" />,
         }}
         title="Выгрузка данных"
       >
         <Stack gap={12}>
-          {trip ? (
-            <Text size="13px" lh="18px" c="dimmed">
-              {tripLabel(trip)}
-            </Text>
-          ) : (
-            <select
-              className={classes.Scope}
-              aria-label="Область выгрузки"
-              disabled={download.isPending}
-              value={tripId}
-              onChange={(event) => {
-                setTripId(event.target.value);
-                download.reset();
-              }}
-            >
-              <option value="">Весь прогон · {runId}</option>
-              {assignments.map((item) => (
-                <option key={item.run_trip_id} value={item.run_trip_id}>
-                  {tripLabel(item)}
-                </option>
-              ))}
-            </select>
-          )}
+          <Text size="sm" c="dimmed">
+            Все рейсы прогона
+          </Text>
           <fieldset className={classes.Choices} disabled={download.isPending}>
             <legend>Состав файла</legend>
             {datasets.map((item) => (
@@ -135,25 +113,22 @@ export function RunExport({
               </label>
             ))}
           </fieldset>
-          <fieldset className={classes.Choices} disabled={download.isPending}>
-            <legend>Формат</legend>
-            <Group gap={8}>
-              {(["csv", "json"] as const).map((value) => (
-                <label key={value} className={classes.Format}>
-                  <input
-                    type="radio"
-                    name="export-format"
-                    checked={format === value}
-                    onChange={() => {
-                      setFormat(value);
-                      download.reset();
-                    }}
-                  />
-                  {value.toUpperCase()}
-                </label>
-              ))}
-            </Group>
-          </fieldset>
+          <Select
+            label="Формат"
+            value={format}
+            allowDeselect={false}
+            data={[
+              { value: "csv", label: "CSV" },
+              { value: "json", label: "JSON" },
+            ]}
+            disabled={download.isPending}
+            onChange={(value) => {
+              if (value === "csv" || value === "json") {
+                setFormat(value);
+                download.reset();
+              }
+            }}
+          />
           <Text size="13px" lh="18px" c="dimmed">
             В записях сохраняются идентификаторы прогона, рейса и автобуса.
           </Text>
@@ -180,7 +155,6 @@ export function RunExport({
               onClick={() =>
                 download.mutate({
                   runId,
-                  runTripId: tripId || undefined,
                   dataset,
                   format,
                 })

@@ -397,6 +397,7 @@ def _aggregate_analytics(
     bus_id: str | None,
 ) -> tuple[Totals, list[AnalyticsTrip]]:
     completed = passed = failed = deviations = matched = missed = false_positive = 0
+    interrupted = 0
     items: list[AnalyticsTrip] = []
 
     for sim_run in simulations:
@@ -408,6 +409,7 @@ def _aggregate_analytics(
                 continue
             recorded = _simulation_trip(sim_run, trip)
             completed += recorded.state == "completed"
+            interrupted += recorded.state == "interrupted"
             if recorded.decision is not None:
                 passed += recorded.decision.verdict == "pass"
                 failed += recorded.decision.verdict == "fail"
@@ -458,6 +460,9 @@ def _aggregate_analytics(
     items.sort(key=lambda item: (item.assignment.run_id, item.assignment.run_trip_id))
     return (
         Totals(
+            runs=len({item.assignment.run_id for item in items}),
+            trips=len(items),
+            interrupted=interrupted,
             completed=completed,
             passed=passed,
             failed=failed,

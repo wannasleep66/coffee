@@ -1,3 +1,4 @@
+import { Disclosure } from "@/shared/ui/disclosure";
 import { Stack, Text, Title } from "@mantine/core";
 import type { RunSchemas } from "@/shared/api/schema";
 
@@ -25,7 +26,7 @@ export function ScheduleChart({
     Math.max(1, rules?.early_tolerance_s ?? 0, rules?.late_tolerance_s ?? 0),
   );
   const y = (seconds: number) => 62 - (seconds / limit) * 48;
-  const width = Math.max(320, visits.length * 54);
+  const width = Math.max(320, visits.length * 88);
   return (
     <Stack gap="xs">
       <Title order={3} size="h5">
@@ -75,12 +76,6 @@ export function ScheduleChart({
                 const x = ((i + 0.5) * width) / visits.length;
                 const delta = v.delta_s;
                 const name = names.get(v.visit_id) ?? v.stop_id;
-                const mark = {
-                  pending: "–",
-                  missed: "×",
-                  unconfirmed: "◇",
-                  confirmed: "•",
-                }[v.status];
                 const violation =
                   v.schedule_status === "early" || v.schedule_status === "late";
                 return (
@@ -105,7 +100,8 @@ export function ScheduleChart({
                     ) : (
                       <text
                         x={x}
-                        y={y(0) + 5}
+                        y={y(0) - 5}
+                        fontSize="11"
                         textAnchor="middle"
                         fill={
                           v.status === "missed"
@@ -113,7 +109,7 @@ export function ScheduleChart({
                             : "currentColor"
                         }
                       >
-                        {mark}
+                        {delta === 0 ? "0 с" : labels[v.status]}
                       </text>
                     )}
                     <text
@@ -130,9 +126,7 @@ export function ScheduleChart({
               })}
             </svg>
           </div>
-          <Text size="xs">◇ Нет GPS · × Пропуск · – Ожидается</Text>
-          <details>
-            <summary>Значения по остановкам</summary>
+          <Disclosure label="Значения по остановкам">
             {visits.map((v, i) => (
               <Text key={v.visit_id} size="xs">
                 {i + 1}. {names.get(v.visit_id) ?? v.stop_id} ·{" "}
@@ -140,7 +134,7 @@ export function ScheduleChart({
                 {v.delta_s !== null && " · " + number.format(v.delta_s) + " с"}
               </Text>
             ))}
-          </details>
+          </Disclosure>
         </>
       )}
     </Stack>

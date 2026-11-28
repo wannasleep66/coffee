@@ -1,0 +1,36 @@
+.RunStateChip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  flex: none;
+  height: 23px;
+  padding: 2px 12px;
+  border-radius: 7px;
+  font:
+    600 12px/14px Roboto,
+    Arial,
+    sans-serif;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: light-dark(#f3f6f8, #202e3c);
+  color: light-dark(#40556a, #c2d1de);
+}
+.RunStateChip[data-detail] {
+  height: 22px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+.RunStateChip[data-state="running"],
+.RunStateChip[data-state="completed"][data-detail] {
+  background: light-dark(#e6f5ed, #173d35);
+  color: light-dark(#15684e, #8ce2be);
+}
+.RunStateChip[data-state="stopped"] {
+  background: light-dark(#fff1db, #493522);
+  color: light-dark(#805018, #ffd398);
+}
+.RunStateChip[data-state="failed"] {
+  background: light-dark(#fcebf0, #482a37);
+  color: light-dark(#aa3344, #ffabb7);
+}
