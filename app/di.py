@@ -11,6 +11,7 @@ from app.modules.route_deviations.di import (
 )
 from app.modules.runs.di import ModuleProvider as RunModuleProvider
 from app.modules.simulator.di import ModuleProvider as SimulatorModuleProvider
+from app.modules.stop_control.di import ModuleProvider as StopControlModuleProvider
 from app.modules.trip_plans.di import ModuleProvider as TripPlanModuleProvider
 
 
@@ -25,6 +26,7 @@ def make_container(*providers: Provider) -> AsyncContainer:
         RouteDeviationModuleProvider(),
         RunModuleProvider(),
         SimulatorModuleProvider(),
+        StopControlModuleProvider(),
         TripPlanModuleProvider(),
         *providers,
     )

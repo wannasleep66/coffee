@@ -1759,6 +1759,59 @@ def test_import_confirms_early_return_and_leaves_gaps_unconfirmed(
     assert visits[-1]["schedule_status"] == "early"
 
 
+def test_import_preserves_repeat_before_later_stop(import_client: ImportClient) -> None:
+    async def arrange_visits() -> None:
+        engine = make_engine(DatabaseSettings())
+        try:
+            async with open_session(make_session_factory(engine)) as session:
+                for visit_id, stop_id in (
+                    ("v7-university", "station"),
+                    ("v7-finish", "university"),
+                ):
+                    await session.execute(
+                        update(Visit)
+                        .where(Visit.visit_id == visit_id)
+                        .values(stop_id=stop_id)
+                    )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(arrange_visits())
+    client = import_client.http
+    plan = client.get("/api/trips/t101/resolved-plan")
+    assert plan.status_code == 200
+    first, away, _, repeat, later = plan.json()["visits"]
+    track = json.dumps(
+        [
+            _observation(visit["planned_at"], coordinates)
+            for visit, coordinates in (
+                (first, first["coordinates"]),
+                (away, [65.538210, 57.150890]),
+                (repeat, repeat["coordinates"]),
+                (later, later["coordinates"]),
+            )
+        ]
+    )
+    created = import_client.post_track(track)
+    assert created.status_code == 201, created.text
+    (assignment,) = created.json()["assignments"]
+    report = client.get(
+        f"{created.headers['Location']}/trips/{assignment['run_trip_id']}/report"
+    )
+    assert report.status_code == 200
+    stops = report.json()["stops"]
+    assert [visit["status"] for visit in stops["visits"]] == [
+        "confirmed",
+        "unconfirmed",
+        "unconfirmed",
+        "confirmed",
+        "confirmed",
+    ]
+    assert stops["confirmed_fraction"] == 0.6
+    assert stops["visits"][3]["delta_s"] == 0
+    assert stops["visits"][3]["schedule_status"] == "on_time"
+
+
 @pytest.fixture
 def shared_segment_track(catalog_plan: Response) -> str:
     start = [0.0, 0.0]
