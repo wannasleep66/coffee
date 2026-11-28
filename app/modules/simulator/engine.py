@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from hashlib import sha256
 from itertools import pairwise
-from math import atan2, cos, degrees, pi, radians, sin
+from math import atan2, cos, degrees, isfinite, pi, radians, sin
 from random import Random
 
 from app.core.errors import DomainValidationError
@@ -38,11 +38,16 @@ from app.modules.trip_plans.domain import (
     DetourPath,
     LineStringGeometry,
     PlannedStopVisit,
+    RoadSegment,
 )
-from app.modules.trip_plans.graph import build_detour_path, haversine_distance_m
+from app.modules.trip_plans.graph import (
+    build_detour_path,
+    haversine_distance_m,
+    merge_edge_geometries,
+)
 
 EARTH_RADIUS_M = 6_371_008.8
-STOP_REACH_THRESHOLD_M = 20.0
+STOP_REACH_THRESHOLD_M = 35.0
 MIN_CRUISE_SPEED_MPS = 0.5
 MIN_POLYLINE_POINTS = 2
 MIN_TRIP_VISITS = 2
@@ -98,6 +103,59 @@ class BusScenarioGroup:
     gps_outliers: list[GpsOutlierScenarioEvent] = field(default_factory=list)
 
 
+def validate_motion_config(motion: MotionConfig) -> None:
+    finite_fields = (
+        motion.gps_interval_s,
+        motion.max_speed_mps,
+        motion.acceleration_mps2,
+        motion.braking_mps2,
+        motion.dwell_s,
+        motion.speed_variation_mps,
+        motion.gps_jitter_m,
+    )
+    if not all(isfinite(val) for val in finite_fields):
+        code = "invalid_motion_config"
+        raise DomainValidationError(code)
+    if (
+        motion.gps_interval_s <= 0
+        or motion.max_speed_mps <= 0
+        or motion.acceleration_mps2 <= 0
+        or motion.braking_mps2 <= 0
+        or motion.dwell_s < 0
+        or motion.speed_variation_mps < 0
+        or motion.gps_jitter_m < 0
+    ):
+        code = "invalid_motion_config"
+        raise DomainValidationError(code)
+
+
+def validate_assignment_consistency(assignment: SimulationAssignment) -> None:
+    ex = assignment.execution
+    plan = assignment.plan
+    net = assignment.network
+
+    if (
+        ex.trip_id != plan.trip_id
+        or ex.route_id != plan.route_id
+        or ex.direction_id != plan.direction_id
+        or ex.plan_version != plan.plan_version
+    ):
+        code = "assignment_plan_mismatch"
+        raise DomainValidationError(code)
+
+    if net.direction_id != plan.direction_id or net.plan_version != plan.plan_version:
+        code = "network_plan_mismatch"
+        raise DomainValidationError(code)
+
+    for detour in assignment.detours.values():
+        if (
+            detour.direction_id != plan.direction_id
+            or detour.plan_version != plan.plan_version
+        ):
+            code = "detour_plan_mismatch"
+            raise DomainValidationError(code)
+
+
 def build_polyline_profile(geometry: LineStringGeometry) -> PolylineProfile:
     pts = geometry.coordinates
     if len(pts) < MIN_POLYLINE_POINTS:
@@ -106,6 +164,9 @@ def build_polyline_profile(geometry: LineStringGeometry) -> PolylineProfile:
     cumulative: list[float] = [0.0]
     for a, b in pairwise(pts):
         cumulative.append(cumulative[-1] + haversine_distance_m(a, b))
+    if cumulative[-1] <= EPSILON_M:
+        code = "invalid_geometry"
+        raise DomainValidationError(code)
     return PolylineProfile(
         points=pts,
         cumulative_m=tuple(cumulative),
@@ -122,9 +183,10 @@ def compute_bearing_deg(first: Coordinate, second: Coordinate) -> float | None:
     y = sin(dlon) * cos(lat2)
     x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dlon)
     angle = (degrees(atan2(y, x)) + FULL_CIRCLE_DEG) % FULL_CIRCLE_DEG
-    if angle >= FULL_CIRCLE_DEG or angle < EPSILON_M:
+    rounded = round(angle, 2)
+    if rounded >= FULL_CIRCLE_DEG or rounded < EPSILON_M:
         return 0.0
-    return round(angle, 2)
+    return rounded
 
 
 def interpolate_along_profile(
@@ -135,22 +197,31 @@ def interpolate_along_profile(
     pts = profile.points
     cum = profile.cumulative_m
 
+    last_valid_heading: float | None = None
+    for a, b in pairwise(pts):
+        candidate = compute_bearing_deg(a, b)
+        if candidate is not None:
+            last_valid_heading = candidate
+            break
+
     for idx in range(len(pts) - 1):
         seg_start = cum[idx]
         seg_end = cum[idx + 1]
         seg_len = seg_end - seg_start
+        a = pts[idx]
+        b = pts[idx + 1]
+        seg_heading = compute_bearing_deg(a, b)
+        if seg_heading is not None:
+            last_valid_heading = seg_heading
         if clamped <= seg_end or idx == len(pts) - 2:
-            a = pts[idx]
-            b = pts[idx + 1]
-            heading = compute_bearing_deg(a, b)
             if seg_len <= EPSILON_M:
-                return b, heading
+                return b, last_valid_heading
             ratio = max(0.0, min(1.0, (clamped - seg_start) / seg_len))
             lon = a[0] + (b[0] - a[0]) * ratio
             lat = a[1] + (b[1] - a[1]) * ratio
-            return (round(lon, 6), round(lat, 6)), heading
+            return (round(lon, 6), round(lat, 6)), last_valid_heading
 
-    return pts[-1], compute_bearing_deg(pts[-2], pts[-1])
+    return pts[-1], last_valid_heading
 
 
 def offset_coordinates_m(
@@ -212,7 +283,11 @@ def map_visits_to_profile(
         if idx == 0:
             mapped.append((visit, 0.0))
             continue
-        if idx == len(visits) - 1 and visit.coordinates == pts[-1]:
+        if (
+            idx == len(visits) - 1
+            and haversine_distance_m(visit.coordinates, pts[-1])
+            <= STOP_REACH_THRESHOLD_M
+        ):
             mapped.append((visit, profile.total_length_m))
             min_dist_along = profile.total_length_m
             continue
@@ -246,47 +321,91 @@ def _make_rng(run_id: str, run_trip_id: str) -> Random:
     return Random(seed_int)  # noqa: S311
 
 
-def _resolve_active_detour(
+def _resolve_active_detours(  # noqa: C901, PLR0912
     assignment: SimulationAssignment,
     detour_events: list[DetourScenarioEvent],
 ) -> tuple[LineStringGeometry, list[ActiveDetourSpan]]:
     if not detour_events:
         return assignment.plan.geometry, []
 
-    event = detour_events[0]
-    detour = assignment.detours.get(event.scenario_id)
-    if detour is None:
-        detour = build_detour_path(
-            network=assignment.network,
-            exit_node_id=event.exit_node_id,
-            rejoin_node_id=event.rejoin_node_id,
+    plan_edges = tuple(e for e in assignment.network.edges if e.on_plan)
+    edges_by_id = {e.edge_id: e for e in assignment.network.edges}
+
+    resolved_detours: list[tuple[int, int, str, DetourPath]] = []
+    plan_edge_idx = {edge.edge_id: idx for idx, edge in enumerate(plan_edges)}
+
+    for event in detour_events:
+        detour = assignment.detours.get(event.scenario_id)
+        if detour is None:
+            detour = build_detour_path(
+                network=assignment.network,
+                exit_node_id=event.exit_node_id,
+                rejoin_node_id=event.rejoin_node_id,
+            )
+        if not detour.bypassed_edge_ids:
+            code = "invalid_detour_nodes"
+            raise DomainValidationError(code)
+        try:
+            start_idx = plan_edge_idx[detour.bypassed_edge_ids[0]]
+            end_idx = plan_edge_idx[detour.bypassed_edge_ids[-1]]
+        except KeyError as exc:
+            code = "invalid_detour_nodes"
+            raise DomainValidationError(code) from exc
+        if end_idx < start_idx:
+            code = "invalid_detour_nodes"
+            raise DomainValidationError(code)
+        resolved_detours.append((start_idx, end_idx, event.scenario_id, detour))
+
+    resolved_detours.sort(key=lambda item: (item[0], item[1]))
+    for prev_item, next_item in pairwise(resolved_detours):
+        if next_item[0] <= prev_item[1]:
+            code = "overlapping_detours"
+            raise DomainValidationError(code)
+
+    combined_edges: list[RoadSegment] = []
+    spans: list[ActiveDetourSpan] = []
+    cursor = 0
+    running_dist_m = 0.0
+
+    for start_idx, end_idx, scenario_id, detour in resolved_detours:
+        for plan_edge in plan_edges[cursor:start_idx]:
+            combined_edges.append(plan_edge)
+            running_dist_m += build_polyline_profile(plan_edge.geometry).total_length_m
+
+        detour_start_dist = running_dist_m
+        for det_edge_id in detour.detour_edge_ids:
+            det_edge = edges_by_id.get(det_edge_id)
+            if det_edge is not None:
+                combined_edges.append(det_edge)
+                running_dist_m += build_polyline_profile(
+                    det_edge.geometry
+                ).total_length_m
+        if running_dist_m <= detour_start_dist:
+            running_dist_m = (
+                detour_start_dist
+                + build_polyline_profile(detour.detour_geometry).total_length_m
+            )
+        detour_end_dist = running_dist_m
+
+        spans.append(
+            ActiveDetourSpan(
+                scenario_id=scenario_id,
+                detour=detour,
+                start_dist_m=detour_start_dist,
+                end_dist_m=detour_end_dist,
+                exit_coordinates=detour.detour_geometry.coordinates[0],
+            )
         )
+        cursor = end_idx + 1
 
-    full_profile = build_polyline_profile(detour.full_geometry)
-    detour_start = detour.detour_geometry.coordinates[0]
-    detour_end = detour.detour_geometry.coordinates[-1]
+    combined_edges.extend(plan_edges[cursor:])
 
-    start_along = 0.0
-    end_along = full_profile.total_length_m
-    pts = full_profile.points
-    cum = full_profile.cumulative_m
-    for idx, pt in enumerate(pts):
-        if pt == detour_start:
-            start_along = cum[idx]
-            break
-    for idx in range(len(pts) - 1, -1, -1):
-        if pts[idx] == detour_end and cum[idx] >= start_along:
-            end_along = cum[idx]
-            break
+    if len(resolved_detours) == 1:
+        full_geom = resolved_detours[0][3].full_geometry
+    else:
+        full_geom = merge_edge_geometries(tuple(combined_edges))
 
-    span = ActiveDetourSpan(
-        scenario_id=event.scenario_id,
-        detour=detour,
-        start_dist_m=start_along,
-        end_dist_m=end_along,
-        exit_coordinates=detour_start,
-    )
-    return detour.full_geometry, [span]
+    return full_geom, spans
 
 
 def _compute_trapezoid_speed(
@@ -392,7 +511,7 @@ def _build_visit_target_times(
     return target_times, applied_shifts
 
 
-def _group_bus_scenarios(
+def _group_bus_scenarios(  # noqa: C901, PLR0912
     plan_visits: tuple[PlannedStopVisit, ...],
     bus_scenarios: list[ScenarioEvent],
 ) -> BusScenarioGroup:
@@ -404,22 +523,105 @@ def _group_bus_scenarios(
             if event.visit_id not in known_visit_ids:
                 code = "visit_not_found"
                 raise DomainValidationError(code)
+            if (
+                event.visit_id in group.early_by_visit
+                or event.visit_id in group.late_by_visit
+            ):
+                code = "conflicting_visit_schedule_events"
+                raise DomainValidationError(code)
             if isinstance(event, EarlyScenarioEvent):
+                if event.advance_s <= 0 or not isfinite(event.advance_s):
+                    code = "invalid_scenario_event"
+                    raise DomainValidationError(code)
                 group.early_by_visit[event.visit_id] = event
             else:
+                if event.delay_s <= 0 or not isfinite(event.delay_s):
+                    code = "invalid_scenario_event"
+                    raise DomainValidationError(code)
                 group.late_by_visit[event.visit_id] = event
         elif isinstance(event, TrafficScenarioEvent):
+            if (
+                event.offset_s < 0
+                or event.duration_s <= 0
+                or not (0.0 < event.speed_factor < 1.0)
+            ):
+                code = "invalid_scenario_event"
+                raise DomainValidationError(code)
             group.traffic.append(event)
         elif isinstance(event, DetourScenarioEvent):
+            if (event.exit_node_id is None) != (event.rejoin_node_id is None):
+                code = "invalid_detour_nodes"
+                raise DomainValidationError(code)
             group.detours.append(event)
         elif isinstance(event, GpsLossScenarioEvent):
+            if event.offset_s < 0 or event.duration_s <= 0:
+                code = "invalid_scenario_event"
+                raise DomainValidationError(code)
             group.gps_loss.append(event)
         elif isinstance(event, GpsNoiseScenarioEvent):
+            if event.offset_s < 0 or event.duration_s <= 0 or event.max_offset_m <= 0:
+                code = "invalid_scenario_event"
+                raise DomainValidationError(code)
             group.gps_noise.append(event)
         else:
+            if event.offset_s < 0 or event.offset_m <= 0:
+                code = "invalid_scenario_event"
+                raise DomainValidationError(code)
             group.gps_outliers.append(event)
 
     return group
+
+
+def _select_outlier_targets(
+    raw_states: list[RawStateItem],
+    outliers: list[GpsOutlierScenarioEvent],
+    losses: list[GpsLossScenarioEvent],
+) -> dict[str, int]:
+    non_loss_indices = [
+        idx
+        for idx, state in enumerate(raw_states)
+        if not any(
+            loss.offset_s <= state[0] < loss.offset_s + loss.duration_s
+            for loss in losses
+        )
+    ]
+    candidate_pool = non_loss_indices or list(range(len(raw_states)))
+
+    targets: dict[str, int] = {}
+    used_indices: set[int] = set()
+    for out_ev in outliers:
+        in_loss = any(
+            loss.offset_s <= out_ev.offset_s < loss.offset_s + loss.duration_s
+            for loss in losses
+        )
+        if in_loss and not non_loss_indices:
+            continue
+        available = [i for i in candidate_pool if i not in used_indices]
+        pool = available or candidate_pool
+        best_idx = min(
+            pool,
+            key=lambda i: abs(raw_states[i][0] - out_ev.offset_s),
+        )
+        targets[out_ev.scenario_id] = best_idx
+        used_indices.add(best_idx)
+    return targets
+
+
+def _estimate_detour_bounds(
+    span: ActiveDetourSpan,
+    raw_states: list[RawStateItem],
+    actual_start: datetime,
+    actual_end: datetime,
+) -> tuple[datetime, datetime]:
+    before_time = actual_start
+    after_time = actual_end
+    for _, pt_at, _, _, _, dist_m in raw_states:
+        if dist_m <= span.start_dist_m:
+            before_time = pt_at
+        if dist_m >= span.end_dist_m:
+            after_time = pt_at
+            break
+    return before_time, max(before_time, after_time)
 
 
 def simulate_single_trip(  # noqa: PLR0915, C901, PLR0912
@@ -428,15 +630,22 @@ def simulate_single_trip(  # noqa: PLR0915, C901, PLR0912
     bus_scenarios: list[ScenarioEvent],
     stop_after_s: float | None = None,
 ) -> SimulatedTripExecution:
+    validate_motion_config(motion)
+    validate_assignment_consistency(assignment)
+
     execution = assignment.execution
     plan = assignment.plan
     if len(plan.visits) < MIN_TRIP_VISITS:
         code = "invalid_trip_plan"
         raise DomainValidationError(code)
+    for prev_v, next_v in pairwise(plan.visits):
+        if next_v.planned_at < prev_v.planned_at or next_v.position <= prev_v.position:
+            code = "invalid_trip_plan"
+            raise DomainValidationError(code)
 
     scenarios = _group_bus_scenarios(plan.visits, bus_scenarios)
 
-    active_geometry, detour_spans = _resolve_active_detour(
+    active_geometry, detour_spans = _resolve_active_detours(
         assignment, scenarios.detours
     )
     active_profile = build_polyline_profile(active_geometry)
@@ -570,34 +779,53 @@ def simulate_single_trip(  # noqa: PLR0915, C901, PLR0912
                 elapsed_in_leg_s = 0.0
         else:
             effective_step = step_s * traffic_factor
-            elapsed_in_leg_s += effective_step
-            if elapsed_in_leg_s >= current_leg.target_duration_s - EPSILON_M:
-                elapsed_in_leg_s = current_leg.target_duration_s
-                arr_at = actual_start + timedelta(seconds=offset_s)
-                visit_actual_times.setdefault(current_leg.to_visit.visit_id, arr_at)
-                if current_leg.dwell_after_s > 0 and leg_idx < len(legs) - 1:
-                    in_dwell = True
-                    dwell_remaining_s = current_leg.dwell_after_s
-                elif leg_idx < len(legs) - 1:
-                    leg_idx += 1
-                    elapsed_in_leg_s = 0.0
+            rem_time_s = effective_step
+            while rem_time_s > EPSILON_M:
+                cur_leg = legs[leg_idx]
+                needed_in_leg_s = max(0.0, cur_leg.target_duration_s - elapsed_in_leg_s)
+                if rem_time_s < needed_in_leg_s - EPSILON_M:
+                    elapsed_in_leg_s += rem_time_s
+                    rem_time_s = 0.0
+                else:
+                    rem_time_s -= needed_in_leg_s
+                    elapsed_in_leg_s = cur_leg.target_duration_s
+                    arr_offset_s = max(
+                        0.0,
+                        offset_s - (rem_time_s / max(EPSILON_S, traffic_factor)),
+                    )
+                    arr_at = actual_start + timedelta(seconds=round(arr_offset_s, 6))
+                    visit_actual_times.setdefault(cur_leg.to_visit.visit_id, arr_at)
+                    if leg_idx == len(legs) - 1:
+                        rem_time_s = 0.0
+                        break
+                    if cur_leg.dwell_after_s > 0:
+                        real_rem_s = rem_time_s / max(EPSILON_S, traffic_factor)
+                        if real_rem_s < cur_leg.dwell_after_s - EPSILON_M:
+                            in_dwell = True
+                            dwell_remaining_s = cur_leg.dwell_after_s - real_rem_s
+                            rem_time_s = 0.0
+                        else:
+                            real_rem_s -= cur_leg.dwell_after_s
+                            rem_time_s = real_rem_s * traffic_factor
+                            leg_idx += 1
+                            elapsed_in_leg_s = 0.0
+                    else:
+                        leg_idx += 1
+                        elapsed_in_leg_s = 0.0
 
     is_interrupted = (
         stop_after_s is not None and plan.visits[-1].visit_id not in visit_actual_times
     )
 
-    outlier_target_idx: dict[str, int] = {}
-    for out_ev in scenarios.gps_outliers:
-        best_idx = min(
-            range(len(raw_states)),
-            key=lambda i: abs(raw_states[i][0] - out_ev.offset_s),
-        )
-        outlier_target_idx[out_ev.scenario_id] = best_idx
+    outlier_target_idx = _select_outlier_targets(
+        raw_states=raw_states,
+        outliers=scenarios.gps_outliers,
+        losses=scenarios.gps_loss,
+    )
 
     gps_points = _generate_gps_observations(
         execution=execution,
         raw_states=raw_states,
-        visit_actual_times=visit_actual_times,
         motion=motion,
         scenarios=scenarios,
         outlier_target_idx=outlier_target_idx,
@@ -678,7 +906,6 @@ def _generate_gps_observations(  # noqa: PLR0913
     *,
     execution: AssignedTrip,
     raw_states: list[RawStateItem],
-    visit_actual_times: dict[str, datetime],
     motion: MotionConfig,
     scenarios: BusScenarioGroup,
     outlier_target_idx: dict[str, int],
@@ -697,13 +924,9 @@ def _generate_gps_observations(  # noqa: PLR0913
             continue
 
         obs_coord = true_coord
-        is_exact_stop_point = any(
-            abs((v_time - pt_at).total_seconds()) < EPSILON_S
-            for v_time in visit_actual_times.values()
-        )
-        if motion.gps_jitter_m > 0 and not is_exact_stop_point:
+        if motion.gps_jitter_m > 0:
             angle = rng.uniform(0.0, 2.0 * pi)
-            radius = rng.uniform(0.0, min(motion.gps_jitter_m, 15.0))
+            radius = rng.uniform(0.0, motion.gps_jitter_m)
             obs_coord = offset_coordinates_m(
                 obs_coord,
                 east_m=radius * cos(angle),
@@ -789,7 +1012,7 @@ def _make_reference_event(  # noqa: PLR0913
     )
 
 
-def _build_reference_events(  # noqa: PLR0913, C901
+def _build_reference_events(  # noqa: PLR0913, C901, PLR0912
     *,
     execution: AssignedTrip,
     plan_visits: tuple[PlannedStopVisit, ...],
@@ -858,7 +1081,15 @@ def _build_reference_events(  # noqa: PLR0913, C901
 
     for span in detour_spans:
         bounds = detour_time_bounds.get(span.scenario_id)
-        st, en = (bounds[0], bounds[1]) if bounds else (actual_start, actual_end)
+        if bounds:
+            st, en = bounds[0], bounds[1]
+        else:
+            st, en = _estimate_detour_bounds(
+                span=span,
+                raw_states=raw_states,
+                actual_start=actual_start,
+                actual_end=actual_end,
+            )
         events.append(
             _make_reference_event(
                 execution=execution,
@@ -872,6 +1103,8 @@ def _build_reference_events(  # noqa: PLR0913, C901
         )
 
     for out_ev in scenarios.gps_outliers:
+        if out_ev.offset_s > total_elapsed_s:
+            continue
         target_idx = outlier_target_idx.get(out_ev.scenario_id)
         if target_idx is not None:
             _, pt_at, true_coord, _, _, _ = raw_states[target_idx]
@@ -888,15 +1121,18 @@ def _build_reference_events(  # noqa: PLR0913, C901
             )
 
     if not is_interrupted:
-        detour_sc_id = detour_spans[0].scenario_id if detour_spans else None
         for visit in plan_visits:
             if visit.visit_id not in visit_actual_times:
                 missed_time = min(max(visit.planned_at, actual_start), actual_end)
+                responsible_sc_id = _find_responsible_detour_id(
+                    visit=visit,
+                    detour_spans=detour_spans,
+                )
                 events.append(
                     _make_reference_event(
                         execution=execution,
                         event_id=next_event_id(),
-                        scenario_id=detour_sc_id,
+                        scenario_id=responsible_sc_id,
                         kind="missed_stop",
                         started_at=missed_time,
                         ended_at=missed_time,
@@ -909,13 +1145,37 @@ def _build_reference_events(  # noqa: PLR0913, C901
     return tuple(events)
 
 
+def _find_responsible_detour_id(
+    visit: PlannedStopVisit,
+    detour_spans: list[ActiveDetourSpan],
+) -> str | None:
+    if not detour_spans:
+        return None
+    best_span = min(
+        detour_spans,
+        key=lambda sp: haversine_distance_m(
+            visit.coordinates,
+            sp.exit_coordinates,
+        ),
+    )
+    return best_span.scenario_id
+
+
 def simulate_run(  # noqa: C901, PLR0912, PLR0915
     start: SimulationStart,
     stop_after_s: float | None = None,
 ) -> SimulationRunResult:
+    if not start.run_id.strip():
+        code = "invalid_run_id"
+        raise DomainValidationError(code)
+    if stop_after_s is not None and (stop_after_s < 0 or not isfinite(stop_after_s)):
+        code = "invalid_stop_offset"
+        raise DomainValidationError(code)
     if not start.assignments:
         code = "empty_assignments"
         raise DomainValidationError(code)
+
+    validate_motion_config(start.motion)
 
     seen_bus_ids: set[str] = set()
     seen_run_trip_ids: set[str] = set()
@@ -923,6 +1183,8 @@ def simulate_run(  # noqa: C901, PLR0912, PLR0915
         if item.execution.run_id != start.run_id:
             code = "run_id_mismatch"
             raise DomainValidationError(code)
+        validate_assignment_consistency(item)
+
         bus_id = item.execution.bus_id
         if bus_id in seen_bus_ids:
             code = "duplicate_bus_assignment"

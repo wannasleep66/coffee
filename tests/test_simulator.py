@@ -52,6 +52,8 @@ from app.modules.trip_plans.domain import (
     LineStringGeometry,
     PlannedStopVisit,
     ResolvedTripPlan,
+    RoadNodePoint,
+    RoadSegment,
     StopPoint,
 )
 from app.modules.trip_plans.graph import (
@@ -918,3 +920,389 @@ def test_multi_bus_staggered_fleet_and_100_buses_simulation() -> None:
             )
         )
     assert exc_run_mismatch.value.code == "run_id_mismatch"
+
+
+def test_critic_multiple_non_overlapping_detours_and_overlapping_rejection() -> None:
+    base = _build_loop_assignment(run_id="r-multi-det")
+    extra_node = RoadNodePoint(node_id=101999, coordinates=(65.530000, 57.153500))
+    extra_edge_1 = RoadSegment(
+        edge_id="e7-detour-second-1",
+        direction_id="d7-loop",
+        way_id=50901,
+        from_node_id=101003,
+        to_node_id=101999,
+        highway="tertiary",
+        geometry=LineStringGeometry(
+            coordinates=((65.534410, 57.155320), (65.530000, 57.153500))
+        ),
+        on_plan=False,
+    )
+    extra_edge_2 = RoadSegment(
+        edge_id="e7-detour-second-2",
+        direction_id="d7-loop",
+        way_id=50902,
+        from_node_id=101999,
+        to_node_id=101001,
+        highway="tertiary",
+        geometry=LineStringGeometry(
+            coordinates=((65.530000, 57.153500), (65.534328, 57.145612))
+        ),
+        on_plan=False,
+    )
+    single_leg_detour = RoadSegment(
+        edge_id="e7-detour-first-short",
+        direction_id="d7-loop",
+        way_id=50903,
+        from_node_id=101001,
+        to_node_id=101002,
+        highway="residential",
+        geometry=LineStringGeometry(
+            coordinates=(
+                (65.534328, 57.145612),
+                (65.542500, 57.148000),
+                (65.541840, 57.152410),
+            )
+        ),
+        on_plan=False,
+    )
+    ext_network = DirectionRoadNetwork(
+        direction_id="d7-loop",
+        plan_version="v1",
+        nodes=(*base.network.nodes, extra_node),
+        edges=(
+            *base.network.edges,
+            single_leg_detour,
+            extra_edge_1,
+            extra_edge_2,
+        ),
+    )
+    ext_assignment = SimulationAssignment(
+        execution=base.execution,
+        plan=base.plan,
+        network=ext_network,
+        detours={},
+    )
+
+    res = simulate_run(
+        SimulationStart(
+            run_id="r-multi-det",
+            assignments=(ext_assignment,),
+            motion=_default_motion(gps_interval_s=10.0),
+            scenario=(
+                DetourScenarioEvent(
+                    scenario_id="det-1",
+                    bus_id="b1",
+                    exit_node_id=101001,
+                    rejoin_node_id=101002,
+                ),
+                DetourScenarioEvent(
+                    scenario_id="det-2",
+                    bus_id="b1",
+                    exit_node_id=101003,
+                    rejoin_node_id=101001,
+                ),
+            ),
+        )
+    )
+    trip = res.trips[0]
+    detour_refs = [ev for ev in trip.ground_truth.events if ev.kind == "detour"]
+    assert len(detour_refs) == 2
+    assert {ev.scenario_id for ev in detour_refs} == {"det-1", "det-2"}
+    assert detour_refs[0].started_at <= detour_refs[1].started_at
+
+    missed_refs = [ev for ev in trip.ground_truth.events if ev.kind == "missed_stop"]
+    assert len(missed_refs) == 1
+    assert missed_refs[0].visit_id == "v7-university"
+    assert missed_refs[0].scenario_id == "det-2"
+
+    with pytest.raises(DomainValidationError) as exc_overlap:
+        simulate_run(
+            SimulationStart(
+                run_id="r-multi-det",
+                assignments=(ext_assignment,),
+                motion=_default_motion(),
+                scenario=(
+                    DetourScenarioEvent(
+                        scenario_id="det-a",
+                        bus_id="b1",
+                        exit_node_id=101002,
+                        rejoin_node_id=101004,
+                    ),
+                    DetourScenarioEvent(
+                        scenario_id="det-b",
+                        bus_id="b1",
+                        exit_node_id=101003,
+                        rejoin_node_id=101001,
+                    ),
+                ),
+            )
+        )
+    assert exc_overlap.value.code == "overlapping_detours"
+
+
+def test_critic_outlier_during_gps_loss_and_multiple_outliers() -> None:
+    a1 = _build_loop_assignment(run_id="r-out-loss")
+    res = simulate_run(
+        SimulationStart(
+            run_id="r-out-loss",
+            assignments=(a1,),
+            motion=_default_motion(gps_interval_s=10.0, gps_jitter_m=0.0),
+            scenario=(
+                GpsLossScenarioEvent(
+                    scenario_id="loss-1",
+                    bus_id="b1",
+                    offset_s=50.0,
+                    duration_s=60.0,
+                ),
+                GpsOutlierScenarioEvent(
+                    scenario_id="out-inside-loss",
+                    bus_id="b1",
+                    offset_s=70.0,
+                    offset_m=150.0,
+                ),
+                GpsOutlierScenarioEvent(
+                    scenario_id="out-same-time-1",
+                    bus_id="b1",
+                    offset_s=200.0,
+                    offset_m=140.0,
+                ),
+                GpsOutlierScenarioEvent(
+                    scenario_id="out-same-time-2",
+                    bus_id="b1",
+                    offset_s=200.0,
+                    offset_m=140.0,
+                ),
+            ),
+        )
+    )
+    trip = res.trips[0]
+    gt_by_time = {pos.at: pos.coordinates for pos in trip.ground_truth.path}
+    displaced_points = [
+        pt
+        for pt in trip.gps_points
+        if haversine_distance_m(pt.coordinates, gt_by_time[pt.observed_at]) > 100.0
+    ]
+    assert len(displaced_points) == 3
+
+
+def test_critic_strict_domain_and_service_invariants() -> None:
+    base = _build_loop_assignment(run_id="r-critic")
+
+    with pytest.raises(DomainValidationError) as exc_conflict_shift:
+        simulate_run(
+            SimulationStart(
+                run_id="r-critic",
+                assignments=(base,),
+                motion=_default_motion(),
+                scenario=(
+                    EarlyScenarioEvent(
+                        scenario_id="e1",
+                        bus_id="b1",
+                        visit_id="v7-stroitel",
+                        advance_s=30.0,
+                    ),
+                    LateScenarioEvent(
+                        scenario_id="l1",
+                        bus_id="b1",
+                        visit_id="v7-stroitel",
+                        delay_s=45.0,
+                    ),
+                ),
+            )
+        )
+    assert exc_conflict_shift.value.code == "conflicting_visit_schedule_events"
+
+    with pytest.raises(DomainValidationError) as exc_bad_motion:
+        simulate_run(
+            SimulationStart(
+                run_id="r-critic",
+                assignments=(base,),
+                motion=MotionConfig(
+                    gps_interval_s=-5.0,
+                    max_speed_mps=12.0,
+                    acceleration_mps2=1.0,
+                    braking_mps2=1.0,
+                    dwell_s=10.0,
+                    speed_variation_mps=0.0,
+                    gps_jitter_m=0.0,
+                ),
+                scenario=(),
+            )
+        )
+    assert exc_bad_motion.value.code == "invalid_motion_config"
+
+    with pytest.raises(DomainValidationError) as exc_bad_stop:
+        simulate_run(
+            SimulationStart(
+                run_id="r-critic",
+                assignments=(base,),
+                motion=_default_motion(),
+                scenario=(),
+            ),
+            stop_after_s=-10.0,
+        )
+    assert exc_bad_stop.value.code == "invalid_stop_offset"
+
+    mismatched_exec = SimulationAssignment(
+        execution=AssignedTrip(
+            run_id="r-critic",
+            run_trip_id="rt1",
+            bus_id="b1",
+            trip_id="wrong-trip-id",
+            route_id="r7",
+            direction_id="d7-loop",
+            plan_version="v1",
+            state="scheduled",
+        ),
+        plan=base.plan,
+        network=base.network,
+        detours={},
+    )
+    with pytest.raises(DomainValidationError) as exc_plan_mismatch:
+        simulate_run(
+            SimulationStart(
+                run_id="r-critic",
+                assignments=(mismatched_exec,),
+                motion=_default_motion(),
+                scenario=(),
+            )
+        )
+    assert exc_plan_mismatch.value.code == "assignment_plan_mismatch"
+
+    mismatched_net = SimulationAssignment(
+        execution=base.execution,
+        plan=base.plan,
+        network=DirectionRoadNetwork(
+            direction_id="d30-outbound",
+            plan_version="v1",
+            nodes=base.network.nodes,
+            edges=base.network.edges,
+        ),
+        detours={},
+    )
+    with pytest.raises(DomainValidationError) as exc_net_mismatch:
+        simulate_run(
+            SimulationStart(
+                run_id="r-critic",
+                assignments=(mismatched_net,),
+                motion=_default_motion(),
+                scenario=(),
+            )
+        )
+    assert exc_net_mismatch.value.code == "network_plan_mismatch"
+
+    with pytest.raises(DomainValidationError) as exc_zero_geom:
+        build_polyline_profile(
+            LineStringGeometry(coordinates=((65.53, 57.15), (65.53, 57.15)))
+        )
+    assert exc_zero_geom.value.code == "invalid_geometry"
+
+    bearing_near_north = compute_bearing_deg(
+        (65.530000, 57.150000),
+        (65.5299999, 57.160000),
+    )
+    assert bearing_near_north is not None
+    assert 0.0 <= bearing_near_north < 360.0
+
+    service = SimulatorService()
+    start = SimulationStart(
+        run_id="r-critic",
+        assignments=(base,),
+        motion=_default_motion(gps_interval_s=30.0),
+        scenario=(),
+    )
+    service.start_run(start)
+    with pytest.raises(DomainValidationError) as exc_steps:
+        service.advance_run("r-critic", steps=0)
+    assert exc_steps.value.code == "invalid_steps"
+
+    stopped1 = service.stop_run(SimulationStop(run_id="r-critic"))
+    stopped2 = service.stop_run(SimulationStop(run_id="r-critic"))
+    assert stopped1.state == "stopped"
+    assert stopped2.state == "stopped"
+    assert len(stopped1.clocks) == len(stopped2.clocks)
+
+
+def test_critic_gps_imprecision_at_stops_curbside_offset_and_large_interval() -> None:
+    base = _build_loop_assignment(run_id="r-stops-gps")
+
+    curbside_visits = list(base.plan.visits)
+    v_stroitel = curbside_visits[1]
+    curbside_visits[1] = PlannedStopVisit(
+        position=v_stroitel.position,
+        visit_id=v_stroitel.visit_id,
+        stop_id=v_stroitel.stop_id,
+        stop_name=v_stroitel.stop_name,
+        coordinates=(
+            v_stroitel.coordinates[0] + 0.00015,
+            v_stroitel.coordinates[1] + 0.00010,
+        ),
+        event=v_stroitel.event,
+        planned_at=v_stroitel.planned_at,
+        source=v_stroitel.source,
+    )
+    curbside_plan = ResolvedTripPlan(
+        trip_id=base.plan.trip_id,
+        route_id=base.plan.route_id,
+        direction_id=base.plan.direction_id,
+        plan_version=base.plan.plan_version,
+        timezone=base.plan.timezone,
+        departure_at=base.plan.departure_at,
+        geometry=base.plan.geometry,
+        stops=base.plan.stops,
+        visits=tuple(curbside_visits),
+    )
+    curbside_assignment = SimulationAssignment(
+        execution=base.execution,
+        plan=curbside_plan,
+        network=base.network,
+        detours={},
+    )
+
+    jitter_m = 6.0
+    res_jitter = simulate_run(
+        SimulationStart(
+            run_id="r-stops-gps",
+            assignments=(curbside_assignment,),
+            motion=_default_motion(
+                gps_interval_s=5.0,
+                dwell_s=15.0,
+                gps_jitter_m=jitter_m,
+            ),
+            scenario=(),
+        )
+    )
+    trip_jitter = res_jitter.trips[0]
+    assert all(v.actual_at is not None for v in trip_jitter.ground_truth.visits)
+
+    stop_coords = {v.visit_id: v.coordinates for v in curbside_plan.visits}
+    pts_by_time = {pt.observed_at: pt for pt in trip_jitter.gps_points}
+    for v_actual in trip_jitter.ground_truth.visits:
+        assert v_actual.actual_at is not None
+        pt_at_stop = pts_by_time[v_actual.actual_at]
+        dist_m = haversine_distance_m(
+            pt_at_stop.coordinates,
+            stop_coords[v_actual.visit_id],
+        )
+        assert 0.0 < dist_m <= jitter_m + 1.0
+        assert dist_m <= 25.0
+
+    res_large_step = simulate_run(
+        SimulationStart(
+            run_id="r-stops-gps",
+            assignments=(curbside_assignment,),
+            motion=_default_motion(
+                gps_interval_s=600.0,
+                dwell_s=10.0,
+                gps_jitter_m=3.0,
+            ),
+            scenario=(),
+        )
+    )
+    trip_large = res_large_step.trips[0]
+    large_visit_times = [v.actual_at for v in trip_large.ground_truth.visits]
+    assert all(t is not None for t in large_visit_times)
+    non_null_times = [t for t in large_visit_times if t is not None]
+    assert non_null_times == sorted(non_null_times)
+    assert len(set(non_null_times)) == len(non_null_times)
+    assert (non_null_times[-1] - non_null_times[0]).total_seconds() <= 1800.0

@@ -2,7 +2,11 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
-from app.core.errors import EntityConflictError, EntityNotFoundError
+from app.core.errors import (
+    DomainValidationError,
+    EntityConflictError,
+    EntityNotFoundError,
+)
 from app.modules.simulator.domain import (
     ActualPosition,
     ActualVisit,
@@ -182,6 +186,9 @@ class SimulatorService:
         run_id: str,
         steps: int = 1,
     ) -> SimulationRunResult:
+        if steps < 1:
+            code = "invalid_steps"
+            raise DomainValidationError(code)
         active = self._runs.get(run_id)
         if active is None:
             code = "run_not_found"
@@ -191,7 +198,7 @@ class SimulatorService:
             raise EntityConflictError(code)
 
         active.current_clock_index = min(
-            active.current_clock_index + max(1, steps),
+            active.current_clock_index + steps,
             len(active.full_result.clocks) - 1,
         )
         if active.current_clock_index >= len(active.full_result.clocks) - 1:
@@ -206,6 +213,8 @@ class SimulatorService:
         if active.state == "completed":
             code = "run_state_conflict"
             raise EntityConflictError(code)
+        if active.state == "stopped":
+            return active.current_snapshot()
         active.state = "stopped"
         return active.current_snapshot()
 
