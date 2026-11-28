@@ -1,0 +1,28 @@
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import DatabaseSettings
+from app.db.seeds.trip_plans import seed_trip_plans
+from app.db.session import make_engine, make_session_factory, open_session
+
+
+@dataclass(frozen=True)
+class Seed:
+    description: str
+    apply: Callable[[AsyncSession], Awaitable[bool]]
+
+
+SEEDS = {
+    "trip-plans": Seed("Демонстрационный каталог маршрутов № 7 и № 30", seed_trip_plans)
+}
+
+
+async def apply_seed(seed: Seed) -> bool:
+    engine = make_engine(DatabaseSettings())
+    try:
+        async with open_session(make_session_factory(engine)) as session:
+            return await seed.apply(session)
+    finally:
+        await engine.dispose()

@@ -50,6 +50,14 @@ migration message:
 migrate:
     uv run alembic upgrade head
 
+# Показать зарегистрированные сиды
+seeds:
+    uv run python -m app.db.seeds --list
+
+# Применить сид к PostgreSQL из .env
+seed name:
+    uv run python -m app.db.seeds "$1"
+
 # Посмотреть текущую ревизию PostgreSQL
 migration-current:
     uv run alembic current

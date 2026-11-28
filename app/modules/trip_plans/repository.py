@@ -1,16 +1,12 @@
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, cast
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-from sqlalchemy import delete, func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.modules.trip_plans.domain import (
-    CatalogSeed,
     Coordinate,
     DirectionPlan,
     DirectionRoadNetwork,
@@ -33,7 +29,6 @@ from app.modules.trip_plans.domain import (
 from app.modules.trip_plans.models import (
     Direction,
     RoadEdge,
-    RoadNode,
     Route,
     ScheduleEntry,
     Stop,
@@ -46,13 +41,6 @@ def _parse_linestring(payload: dict[str, Any]) -> LineStringGeometry:
     raw_coords = payload.get("coordinates", [])
     coords = tuple((float(pt[0]), float(pt[1])) for pt in raw_coords)
     return LineStringGeometry(coordinates=coords)
-
-
-def _dump_linestring(geometry: LineStringGeometry) -> dict[str, Any]:
-    return {
-        "type": geometry.type,
-        "coordinates": [[lon, lat] for lon, lat in geometry.coordinates],
-    }
 
 
 def _to_stop_point(stop: Stop) -> StopPoint:
@@ -227,10 +215,6 @@ class TripPlanRepository:
             visits=planned_visits,
         )
 
-    async def is_catalog_empty(self) -> bool:
-        count = await self.session.scalar(select(func.count(Route.id)))
-        return (count or 0) == 0
-
     async def find_direction_road_network(
         self, direction_id: str
     ) -> DirectionRoadNetwork | None:
@@ -277,108 +261,3 @@ class TripPlanRepository:
             nodes=tuple(nodes_by_id.values()),
             edges=tuple(edges),
         )
-
-    async def replace_catalog(self, catalog: CatalogSeed) -> None:
-        await self.session.execute(delete(ScheduleEntry))
-        await self.session.execute(delete(Trip))
-        await self.session.execute(delete(Visit))
-        await self.session.execute(delete(RoadEdge))
-        await self.session.execute(delete(RoadNode))
-        await self.session.execute(delete(Direction))
-        await self.session.execute(delete(Stop))
-        await self.session.execute(delete(Route))
-
-        routes: Sequence[Route] = [
-            Route(route_id=r.route_id, name=r.name) for r in catalog.routes
-        ]
-        stops: Sequence[Stop] = [
-            Stop(
-                stop_id=s.stop_id,
-                name=s.name,
-                longitude=s.coordinates[0],
-                latitude=s.coordinates[1],
-            )
-            for s in catalog.stops
-        ]
-        road_nodes: Sequence[RoadNode] = [
-            RoadNode(
-                node_id=n.node_id,
-                longitude=n.coordinates[0],
-                latitude=n.coordinates[1],
-            )
-            for n in catalog.road_nodes
-        ]
-        self.session.add_all(routes)
-        self.session.add_all(stops)
-        self.session.add_all(road_nodes)
-        await self.session.flush()
-
-        directions: list[Direction] = []
-        visits: list[Visit] = []
-        for d in catalog.directions:
-            directions.append(
-                Direction(
-                    direction_id=d.direction_id,
-                    route_id=d.route_id,
-                    plan_version=d.plan_version,
-                    from_stop_name=d.from_stop_name,
-                    to_stop_name=d.to_stop_name,
-                    timezone=d.timezone,
-                    geometry=_dump_linestring(d.geometry),
-                )
-            )
-            for position, v in enumerate(d.visits, start=1):
-                visits.append(
-                    Visit(
-                        direction_id=d.direction_id,
-                        visit_id=v.visit_id,
-                        stop_id=v.stop_id,
-                        position=position,
-                    )
-                )
-
-        self.session.add_all(directions)
-        await self.session.flush()
-        self.session.add_all(visits)
-
-        road_edges: Sequence[RoadEdge] = [
-            RoadEdge(
-                edge_id=e.edge_id,
-                direction_id=e.direction_id,
-                way_id=e.way_id,
-                from_node_id=e.from_node_id,
-                to_node_id=e.to_node_id,
-                highway=e.highway,
-                geometry=_dump_linestring(e.geometry),
-                on_plan=e.on_plan,
-            )
-            for e in catalog.road_edges
-        ]
-        self.session.add_all(road_edges)
-        await self.session.flush()
-
-        trips: list[Trip] = []
-        entries: list[ScheduleEntry] = []
-        for t in catalog.trips:
-            trips.append(
-                Trip(
-                    trip_id=t.trip_id,
-                    direction_id=t.direction_id,
-                    departure_at=t.departure_at,
-                )
-            )
-            entries.extend(
-                ScheduleEntry(
-                    trip_id=t.trip_id,
-                    visit_id=item.visit_id,
-                    event=item.event,
-                    planned_at=item.planned_at,
-                    source=item.source,
-                )
-                for item in t.schedule
-            )
-
-        self.session.add_all(trips)
-        await self.session.flush()
-        self.session.add_all(entries)
-        await self.session.flush()

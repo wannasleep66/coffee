@@ -146,39 +146,3 @@ class DetourPath:
     full_geometry: LineStringGeometry
     detour_length_m: float
     full_length_m: float
-
-
-@dataclass(frozen=True)
-class RouteSeed:
-    route_id: str
-    name: str
-
-
-@dataclass(frozen=True)
-class DirectionSeed:
-    direction_id: str
-    route_id: str
-    plan_version: str
-    from_stop_name: str
-    to_stop_name: str
-    timezone: str
-    geometry: LineStringGeometry
-    visits: tuple[DirectionVisit, ...]
-
-
-@dataclass(frozen=True)
-class TripSeed:
-    trip_id: str
-    direction_id: str
-    departure_at: datetime
-    schedule: tuple[ScheduleItem, ...]
-
-
-@dataclass(frozen=True)
-class CatalogSeed:
-    routes: tuple[RouteSeed, ...]
-    stops: tuple[StopPoint, ...]
-    directions: tuple[DirectionSeed, ...]
-    trips: tuple[TripSeed, ...]
-    road_nodes: tuple[RoadNodePoint, ...]
-    road_edges: tuple[RoadSegment, ...]

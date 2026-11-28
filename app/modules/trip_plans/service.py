@@ -9,7 +9,6 @@ from app.modules.trip_plans.domain import (
 )
 from app.modules.trip_plans.graph import build_detour_path
 from app.modules.trip_plans.repository import TripPlanRepository
-from app.modules.trip_plans.seed import build_urban_catalog
 
 
 class TripPlanService:
@@ -61,9 +60,3 @@ class TripPlanService:
             exit_node_id=exit_node_id,
             rejoin_node_id=rejoin_node_id,
         )
-
-    async def ensure_default_catalog(self) -> bool:
-        if not await self.repository.is_catalog_empty():
-            return False
-        await self.repository.replace_catalog(build_urban_catalog())
-        return True

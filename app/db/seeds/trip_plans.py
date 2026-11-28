@@ -1,21 +1,67 @@
+from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import exists, or_, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.modules.trip_plans.domain import (
-    CatalogSeed,
-    DirectionSeed,
     DirectionVisit,
     LineStringGeometry,
     RoadNodePoint,
     RoadSegment,
-    RouteSeed,
     ScheduleItem,
     StopPoint,
-    TripSeed,
+)
+from app.modules.trip_plans.models import (
+    Direction,
+    RoadEdge,
+    RoadNode,
+    Route,
+    ScheduleEntry,
+    Stop,
+    Trip,
+    Visit,
 )
 
 URBAN_TIMEZONE = "Asia/Yekaterinburg"
 _TZ = ZoneInfo(URBAN_TIMEZONE)
+
+
+@dataclass(frozen=True)
+class RouteSeed:
+    route_id: str
+    name: str
+
+
+@dataclass(frozen=True)
+class DirectionSeed:
+    direction_id: str
+    route_id: str
+    plan_version: str
+    from_stop_name: str
+    to_stop_name: str
+    timezone: str
+    geometry: LineStringGeometry
+    visits: tuple[DirectionVisit, ...]
+
+
+@dataclass(frozen=True)
+class TripSeed:
+    trip_id: str
+    direction_id: str
+    departure_at: datetime
+    schedule: tuple[ScheduleItem, ...]
+
+
+@dataclass(frozen=True)
+class CatalogSeed:
+    routes: tuple[RouteSeed, ...]
+    stops: tuple[StopPoint, ...]
+    directions: tuple[DirectionSeed, ...]
+    trips: tuple[TripSeed, ...]
+    road_nodes: tuple[RoadNodePoint, ...]
+    road_edges: tuple[RoadSegment, ...]
 
 
 def _dt(
@@ -580,3 +626,122 @@ def build_urban_catalog() -> CatalogSeed:
         road_nodes=road_nodes,
         road_edges=road_edges,
     )
+
+
+def _dump_linestring(geometry: LineStringGeometry) -> dict[str, object]:
+    return {
+        "type": geometry.type,
+        "coordinates": [[lon, lat] for lon, lat in geometry.coordinates],
+    }
+
+
+async def seed_trip_plans(session: AsyncSession) -> bool:
+    # Every other catalog table references one of these three roots.
+    await session.execute(
+        text("LOCK TABLE routes, stops, road_nodes IN SHARE ROW EXCLUSIVE MODE")
+    )
+    occupied = await session.scalar(
+        select(
+            or_(
+                exists().select_from(Route),
+                exists().select_from(Stop),
+                exists().select_from(RoadNode),
+            )
+        )
+    )
+    if occupied:
+        return False
+    catalog = build_urban_catalog()
+    routes = [Route(route_id=r.route_id, name=r.name) for r in catalog.routes]
+    stops = [
+        Stop(
+            stop_id=s.stop_id,
+            name=s.name,
+            longitude=s.coordinates[0],
+            latitude=s.coordinates[1],
+        )
+        for s in catalog.stops
+    ]
+    road_nodes = [
+        RoadNode(
+            node_id=n.node_id,
+            longitude=n.coordinates[0],
+            latitude=n.coordinates[1],
+        )
+        for n in catalog.road_nodes
+    ]
+    session.add_all(routes)
+    session.add_all(stops)
+    session.add_all(road_nodes)
+    await session.flush()
+
+    directions: list[Direction] = []
+    visits: list[Visit] = []
+    for d in catalog.directions:
+        directions.append(
+            Direction(
+                direction_id=d.direction_id,
+                route_id=d.route_id,
+                plan_version=d.plan_version,
+                from_stop_name=d.from_stop_name,
+                to_stop_name=d.to_stop_name,
+                timezone=d.timezone,
+                geometry=_dump_linestring(d.geometry),
+            )
+        )
+        for position, v in enumerate(d.visits, start=1):
+            visits.append(
+                Visit(
+                    direction_id=d.direction_id,
+                    visit_id=v.visit_id,
+                    stop_id=v.stop_id,
+                    position=position,
+                )
+            )
+
+    session.add_all(directions)
+    await session.flush()
+    session.add_all(visits)
+
+    road_edges = [
+        RoadEdge(
+            edge_id=e.edge_id,
+            direction_id=e.direction_id,
+            way_id=e.way_id,
+            from_node_id=e.from_node_id,
+            to_node_id=e.to_node_id,
+            highway=e.highway,
+            geometry=_dump_linestring(e.geometry),
+            on_plan=e.on_plan,
+        )
+        for e in catalog.road_edges
+    ]
+    session.add_all(road_edges)
+    await session.flush()
+
+    trips: list[Trip] = []
+    entries: list[ScheduleEntry] = []
+    for t in catalog.trips:
+        trips.append(
+            Trip(
+                trip_id=t.trip_id,
+                direction_id=t.direction_id,
+                departure_at=t.departure_at,
+            )
+        )
+        entries.extend(
+            ScheduleEntry(
+                trip_id=t.trip_id,
+                visit_id=item.visit_id,
+                event=item.event,
+                planned_at=item.planned_at,
+                source=item.source,
+            )
+            for item in t.schedule
+        )
+
+    session.add_all(trips)
+    await session.flush()
+    session.add_all(entries)
+    await session.flush()
+    return True

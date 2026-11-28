@@ -6,10 +6,11 @@ from secrets import token_hex
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 from app.core.config import DatabaseSettings
 from app.core.server import setup_server
+from app.db.seeds import SEEDS, apply_seed
 from app.db.session import make_engine, make_session_factory, open_session
 from app.modules.trip_plans.models import (
     Direction,
@@ -21,9 +22,6 @@ from app.modules.trip_plans.models import (
     Trip,
     Visit,
 )
-from app.modules.trip_plans.repository import TripPlanRepository
-from app.modules.trip_plans.seed import build_urban_catalog
-from app.modules.trip_plans.service import TripPlanService
 
 TEST_SECRET = token_hex(32)
 AUTH_SECRET = token_hex(32)
@@ -42,17 +40,6 @@ async def _clear_catalog() -> None:
             await session.execute(delete(Direction))
             await session.execute(delete(Stop))
             await session.execute(delete(Route))
-    finally:
-        await engine.dispose()
-
-
-async def _seed_catalog() -> None:
-    engine = make_engine(DatabaseSettings())
-    try:
-        factory = make_session_factory(engine)
-        async with open_session(factory) as session:
-            repo = TripPlanRepository(session=session)
-            await repo.replace_catalog(build_urban_catalog())
     finally:
         await engine.dispose()
 
@@ -78,7 +65,8 @@ def seeded_catalog_client(
     monkeypatch.setenv("CENTRIFUGO_TOKEN_SECRET", TEST_SECRET)
     monkeypatch.setenv("AUTH_SECRET", AUTH_SECRET)
     monkeypatch.setenv("CENTRIFUGO_API_KEY", "test")
-    asyncio.run(_seed_catalog())
+    asyncio.run(_clear_catalog())
+    assert asyncio.run(apply_seed(SEEDS["trip-plans"]))
     app = setup_server().config.app
     assert isinstance(app, FastAPI)
     with TestClient(app) as client:
@@ -320,28 +308,39 @@ def test_resolved_trip_plan_for_control_modules(
     assert first_visit["visit_id"] != last_visit["visit_id"]
 
 
-def test_ensure_default_catalog_is_idempotent(
+def test_concurrent_trip_plan_seeds_apply_once(
     empty_catalog_client: TestClient,
 ) -> None:
-    async def _run_ensure() -> tuple[bool, bool]:
-        engine = make_engine(DatabaseSettings())
-        try:
-            factory = make_session_factory(engine)
-            async with open_session(factory) as session:
-                service = TripPlanService(TripPlanRepository(session))
-                first = await service.ensure_default_catalog()
-            async with open_session(factory) as session:
-                service = TripPlanService(TripPlanRepository(session))
-                second = await service.ensure_default_catalog()
-            return first, second
-        finally:
-            await engine.dispose()
+    async def seed_twice() -> tuple[bool, bool]:
+        seed = SEEDS["trip-plans"]
+        first, second = await asyncio.gather(apply_seed(seed), apply_seed(seed))
+        return first, second
 
-    seeded_first, seeded_second = asyncio.run(_run_ensure())
-    assert seeded_first is True
-    assert seeded_second is False
+    assert sorted(asyncio.run(seed_twice())) == [False, True]
 
     routes_resp = empty_catalog_client.get("/api/routes")
     assert routes_resp.status_code == 200
     assert len(routes_resp.json()) == 2
     asyncio.run(_clear_catalog())
+
+
+def test_seed_preserves_partial_catalog(empty_catalog_client: TestClient) -> None:
+    async def seed_with_existing_stop() -> None:
+        engine = make_engine(DatabaseSettings())
+        factory = make_session_factory(engine)
+        try:
+            async with open_session(factory) as session:
+                session.add(
+                    Stop(stop_id="existing", name="Existing", longitude=0, latitude=0)
+                )
+            assert not await apply_seed(SEEDS["trip-plans"])
+            async with open_session(factory) as session:
+                assert await session.scalar(select(Stop.stop_id)) == "existing"
+        finally:
+            await engine.dispose()
+
+    try:
+        asyncio.run(seed_with_existing_stop())
+        assert empty_catalog_client.get("/api/routes").json() == []
+    finally:
+        asyncio.run(_clear_catalog())
