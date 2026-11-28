@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, UniqueConstraint, text
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -12,6 +12,9 @@ from app.modules.runs.simulation import RunState
 
 class ImportedRunRow(CreatedAtMixin, Base):
     __tablename__ = "imported_runs"
+    __table_args__ = (
+        Index("imported_runs_created_at_run_id_idx", "created_at", "run_id"),
+    )
 
     run_id: Mapped[str] = mapped_column(unique=True)
     run_trip_id: Mapped[str] = mapped_column(unique=True)
@@ -21,8 +24,12 @@ class ImportedRunRow(CreatedAtMixin, Base):
 
 class SimulationRunRow(CreatedAtMixin, Base):
     __tablename__ = "simulation_runs"
+    __table_args__ = (
+        Index("simulation_runs_created_at_run_id_idx", "created_at", "run_id"),
+    )
 
     run_id: Mapped[str] = mapped_column(unique=True)
+    source_run_id: Mapped[str | None]
     idempotency_key_hash: Mapped[str | None] = mapped_column(unique=True)
     settings: Mapped[dict[str, object]] = mapped_column(JSONB)
     state: Mapped[RunState]

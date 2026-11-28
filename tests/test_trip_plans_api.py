@@ -1725,3 +1725,413 @@ def test_import_locates_returning_deviation_on_a_shared_route_segment(
     (episode,) = report.json()["episodes"]
     assert episode["from_visit_id"] == "v7-university"
     assert episode["to_visit_id"] == "v7-finish"
+
+
+def _check_archive_listing(
+    client: TestClient,
+    sim_id: str,
+    imp_id: str,
+    rep_id: str,
+    created_at: str,
+) -> None:
+    all_runs_resp = client.get("/api/runs", params={"limit": 2})
+    assert all_runs_resp.status_code == 200
+    page1 = all_runs_resp.json()
+    assert len(page1["items"]) == 2
+    assert page1["next_cursor"] is not None
+
+    page2_resp = client.get(
+        "/api/runs", params={"limit": 2, "cursor": page1["next_cursor"]}
+    )
+    assert page2_resp.status_code == 200
+    page2 = page2_resp.json()
+    combined_ids = [item["run_id"] for item in page1["items"] + page2["items"]]
+    assert {sim_id, imp_id, rep_id} <= set(combined_ids)
+
+    imp_list = client.get("/api/runs", params={"source": "import"}).json()
+    assert all(item["source"] == "import" for item in imp_list["items"])
+    assert any(item["run_id"] == imp_id for item in imp_list["items"])
+
+    sim_list = client.get(
+        "/api/runs",
+        params={
+            "source": "simulation",
+            "scenario_kind": "gps_loss",
+            "bus_count": 2,
+            "route_id": "r7",
+            "bus_id": "b2",
+            "state": "completed",
+        },
+    ).json()
+    sim_list_ids = {item["run_id"] for item in sim_list["items"]}
+    assert {sim_id, rep_id} <= sim_list_ids
+    assert imp_id not in sim_list_ids
+
+    created_at_dt = datetime.fromisoformat(created_at)
+    window_list = client.get(
+        "/api/runs",
+        params={
+            "created_from": (created_at_dt - timedelta(seconds=5)).isoformat(),
+            "created_to": (created_at_dt + timedelta(seconds=60)).isoformat(),
+        },
+    ).json()
+    assert sim_id in {item["run_id"] for item in window_list["items"]}
+
+    bad_interval = client.get(
+        "/api/runs",
+        params={
+            "created_from": created_at_dt.isoformat(),
+            "created_to": created_at_dt.isoformat(),
+        },
+    )
+    assert bad_interval.status_code == 422
+
+    bad_cursor = client.get("/api/runs", params={"cursor": "invalid-cursor"})
+    assert bad_cursor.status_code == 422
+    assert bad_cursor.json() == {"code": "invalid_cursor"}
+
+    mismatched_cursor = client.get(
+        "/api/runs",
+        params={"source": "import", "cursor": page1["next_cursor"]},
+    )
+    assert mismatched_cursor.status_code == 422
+    assert mismatched_cursor.json() == {"code": "invalid_cursor"}
+
+
+def test_repeat_run_and_archive_listing_with_filters_and_pagination(
+    simulation_client: SimulationClient,
+    import_client: ImportClient,
+    simulation_settings: dict[str, object],
+    scheduled_track: str,
+) -> None:
+    client = simulation_client.http
+
+    sim_created = simulation_client.start(simulation_settings)
+    assert sim_created.status_code == 201
+    sim_id = sim_created.json()["run_id"]
+    sim_loc = sim_created.headers["Location"]
+    _wait_for_run(client, sim_loc, "completed")
+    sim_detail = client.get(sim_loc).json()
+
+    imp_created = import_client.post_track(scheduled_track)
+    assert imp_created.status_code == 201
+    imp_id = imp_created.json()["run_id"]
+
+    asyncio.run(_clear_catalog())
+
+    repeat_key = token_hex(16)
+    repeated = simulation_client.start({"source_run_id": sim_id}, repeat_key)
+    assert repeated.status_code == 201, repeated.text
+    rep_id = repeated.json()["run_id"]
+    assert rep_id != sim_id
+    rep_loc = repeated.headers["Location"]
+    _wait_for_run(client, rep_loc, "completed")
+    rep_detail = client.get(rep_loc).json()
+    assert rep_detail["settings"] == sim_detail["settings"]
+
+    repeat_again = simulation_client.start({"source_run_id": sim_id}, repeat_key)
+    assert repeat_again.status_code == 201
+    assert repeat_again.json()["run_id"] == rep_id
+    assert repeat_again.headers["Location"] == rep_loc
+
+    conflict = simulation_client.start({"source_run_id": rep_id}, repeat_key)
+    assert conflict.status_code == 409
+    assert conflict.json() == {"code": "idempotency_conflict"}
+
+    not_repeatable = simulation_client.start({"source_run_id": imp_id})
+    assert not_repeatable.status_code == 409
+    assert not_repeatable.json() == {"code": "run_not_repeatable"}
+
+    missing_repeat = simulation_client.start({"source_run_id": "unknown-run-id"})
+    assert missing_repeat.status_code == 404
+    assert missing_repeat.json() == {"code": "run_not_found"}
+
+    _check_archive_listing(
+        client, sim_id, imp_id, rep_id, str(sim_detail["created_at"])
+    )
+
+
+def _check_history_endpoints(
+    client: TestClient,
+    sim_loc: str,
+    sim_detail: dict[str, Any],
+    rt_b1: str,
+    imp_id: str,
+) -> None:
+    rec_from = datetime.fromisoformat(sim_detail["recorded_from"])
+    rec_to = datetime.fromisoformat(sim_detail["recorded_to"])
+    hist_resp = client.get(
+        f"{sim_loc}/history",
+        params={
+            "from": rec_from.isoformat(),
+            "to": (rec_to + timedelta(seconds=1)).isoformat(),
+        },
+    )
+    assert hist_resp.status_code == 200
+    hist = hist_resp.json()
+    assert "from" in hist
+    assert "to" in hist
+    assert len(hist["trips"]) == 2
+    hist_b1 = next(t for t in hist["trips"] if t["bus_id"] == "b1")
+    hist_b2 = next(t for t in hist["trips"] if t["bus_id"] == "b2")
+    assert len(hist_b1["points"]) > 0
+    assert len(hist_b1["episodes"]) >= 1
+    assert any(ev["kind"] == "deviation" for ev in hist_b1["events"])
+    assert len(hist_b2["gaps"]) >= 1
+    assert "from" in hist_b2["gaps"][0]
+    assert "to" in hist_b2["gaps"][0]
+    assert any(ev["kind"] == "gps_gap" for ev in hist_b2["events"])
+
+    hist_single = client.get(
+        f"{sim_loc}/history",
+        params={
+            "from": rec_from.isoformat(),
+            "to": (rec_to + timedelta(seconds=1)).isoformat(),
+            "run_trip_id": rt_b1,
+        },
+    )
+    assert hist_single.status_code == 200
+    assert len(hist_single.json()["trips"]) == 1
+    assert hist_single.json()["trips"][0]["run_trip_id"] == rt_b1
+
+    imp_detail = client.get(f"/api/runs/{imp_id}").json()
+    imp_hist = client.get(
+        f"/api/runs/{imp_id}/history",
+        params={
+            "from": imp_detail["recorded_from"],
+            "to": (
+                datetime.fromisoformat(imp_detail["recorded_to"]) + timedelta(seconds=1)
+            ).isoformat(),
+        },
+    )
+    assert imp_hist.status_code == 200
+    assert len(imp_hist.json()["trips"][0]["episodes"]) == 2
+
+    assert (
+        client.get(
+            f"{sim_loc}/history",
+            params={"from": rec_to.isoformat(), "to": rec_from.isoformat()},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.get(
+            "/api/runs/missing/history",
+            params={"from": rec_from.isoformat(), "to": rec_to.isoformat()},
+        ).status_code
+        == 404
+    )
+    assert client.get(
+        f"{sim_loc}/history",
+        params={
+            "from": rec_from.isoformat(),
+            "to": rec_to.isoformat(),
+            "run_trip_id": "wrong-trip",
+        },
+    ).json() == {"code": "run_trip_not_found"}
+
+
+def _check_comparison_and_analytics(  # noqa: PLR0913
+    client: TestClient,
+    *,
+    sim_id: str,
+    sim_loc: str,
+    rt_b1: str,
+    rt_b2: str,
+    imp_id: str,
+    imp_rt: str,
+) -> None:
+    comp_b1_resp = client.get(f"{sim_loc}/trips/{rt_b1}/comparison")
+    assert comp_b1_resp.status_code == 200
+    comp_b1 = comp_b1_resp.json()
+    assert comp_b1["available"] is True
+    assert comp_b1["observed"]["verdict"] == "fail"
+    assert comp_b1["reference"]["verdict"] == "fail"
+    assert any(ev["kind"] == "detour" for ev in comp_b1["reference_events"])
+    assert any(ev["kind"] == "missed_stop" for ev in comp_b1["reference_events"])
+    assert any(ev["kind"] == "deviation" for ev in comp_b1["detected_events"])
+    assert any(m["status"] == "matched" for m in comp_b1["matches"])
+
+    comp_b2_resp = client.get(f"{sim_loc}/trips/{rt_b2}/comparison")
+    assert comp_b2_resp.status_code == 200
+    comp_b2 = comp_b2_resp.json()
+    assert comp_b2["available"] is True
+    assert any(m["status"] == "unscored" for m in comp_b2["matches"])
+    assert any(m["status"] == "matched" for m in comp_b2["matches"])
+
+    comp_imp_resp = client.get(f"/api/runs/{imp_id}/trips/{imp_rt}/comparison")
+    assert comp_imp_resp.status_code == 200
+    comp_imp = comp_imp_resp.json()
+    assert comp_imp["available"] is False
+    assert comp_imp["observed"]["verdict"] == "fail"
+    assert comp_imp["reference"] is None
+    assert comp_imp["reference_events"] == []
+    assert comp_imp["detected_events"] == []
+    assert comp_imp["matches"] == []
+    assert comp_imp["missing_observation_visit_ids"] == []
+
+    analytics_sim = client.get("/api/analytics", params={"run_id": sim_id}).json()
+    assert analytics_sim["totals"]["completed"] == 2
+    assert analytics_sim["totals"]["failed"] >= 1
+    assert analytics_sim["totals"]["deviations"] >= 1
+    assert analytics_sim["totals"]["matched"] >= 2
+    assert len(analytics_sim["trips"]) == 2
+
+    analytics_p1 = client.get(
+        "/api/analytics", params={"run_id": sim_id, "limit": 1}
+    ).json()
+    assert len(analytics_p1["trips"]) == 1
+    assert analytics_p1["next_cursor"] is not None
+    analytics_p2 = client.get(
+        "/api/analytics",
+        params={
+            "run_id": sim_id,
+            "limit": 1,
+            "cursor": analytics_p1["next_cursor"],
+        },
+    ).json()
+    assert len(analytics_p2["trips"]) == 1
+    assert analytics_p2["next_cursor"] is None
+    assert (
+        analytics_p1["trips"][0]["run_trip_id"]
+        != analytics_p2["trips"][0]["run_trip_id"]
+    )
+    assert analytics_p1["totals"] == analytics_sim["totals"]
+
+
+def _check_dataset_exports(
+    client: TestClient, sim_loc: str, rt_b1: str, imp_id: str
+) -> None:
+    gps_json = client.get(
+        f"{sim_loc}/datasets/gps",
+        params={"run_trip_id": rt_b1},
+        headers={"Accept": "application/json"},
+    )
+    assert gps_json.status_code == 200
+    assert gps_json.headers["Vary"] == "Accept"
+    assert "attachment" in gps_json.headers["Content-Disposition"]
+    assert len(gps_json.json()) > 0
+    assert gps_json.json()[0]["run_trip_id"] == rt_b1
+
+    gps_csv = client.get(
+        f"{sim_loc}/datasets/gps",
+        params={"run_trip_id": rt_b1},
+        headers={"Accept": "text/csv"},
+    )
+    assert gps_csv.status_code == 200
+    assert gps_csv.headers["content-type"].startswith("text/csv")
+    assert gps_csv.headers["Content-Disposition"] == 'attachment; filename="gps.csv"'
+    csv_lines = gps_csv.text.splitlines()
+    expected_gps_header = (
+        "run_id,run_trip_id,trip_id,route_id,direction_id,plan_version,bus_id,"
+        "seq,observed_at,longitude,latitude,speed_mps,heading_deg"
+    )
+    assert csv_lines[0] == expected_gps_header
+    assert len(csv_lines) == len(gps_json.json()) + 1
+
+    ref_csv = client.get(
+        f"{sim_loc}/datasets/reference-events",
+        headers={"Accept": "text/csv"},
+    )
+    assert ref_csv.status_code == 200
+    ref_lines = ref_csv.text.splitlines()
+    expected_ref_header = (
+        "run_id,run_trip_id,trip_id,route_id,direction_id,plan_version,bus_id,"
+        "event_id,scenario_id,kind,started_at,ended_at,longitude,latitude,visit_id"
+    )
+    assert ref_lines[0] == expected_ref_header
+    assert len(ref_lines) > 1
+
+    imp_ref_json = client.get(f"/api/runs/{imp_id}/datasets/reference-events")
+    assert imp_ref_json.status_code == 200
+    assert imp_ref_json.json() == []
+    imp_ref_csv = client.get(
+        f"/api/runs/{imp_id}/datasets/reference-events",
+        headers={"Accept": "text/csv"},
+    )
+    assert imp_ref_csv.status_code == 200
+    assert len(imp_ref_csv.text.splitlines()) == 1
+
+    det_csv = client.get(
+        f"{sim_loc}/datasets/detected-events",
+        headers={"Accept": "text/csv"},
+    )
+    assert det_csv.status_code == 200
+    det_lines = det_csv.text.splitlines()
+    expected_det_header = (
+        "run_id,run_trip_id,trip_id,route_id,direction_id,plan_version,bus_id,"
+        "event_id,kind,started_at,ended_at,longitude,latitude,visit_id"
+    )
+    assert det_lines[0] == expected_det_header
+    assert len(det_lines) > 1
+
+    bad_accept = client.get(
+        f"{sim_loc}/datasets/gps", headers={"Accept": "application/xml"}
+    )
+    assert bad_accept.status_code == 406
+    assert bad_accept.json() == {"code": "unsupported_format"}
+
+
+def test_history_comparison_analytics_and_dataset_exports(
+    simulation_client: SimulationClient,
+    import_client: ImportClient,
+    simulation_settings: dict[str, object],
+    diverted_track: str,
+) -> None:
+    client = simulation_client.http
+    simulation_settings["rules"] = {
+        **IMPORT_RULES,
+        "fail_on_deviation": True,
+        "fail_on_schedule_violation": True,
+    }
+    simulation_settings["scenario"] = [
+        {
+            "scenario_id": "detour-b1",
+            "bus_id": "b1",
+            "kind": "detour",
+            "exit_node_id": 101002,
+            "rejoin_node_id": 101004,
+        },
+        {
+            "scenario_id": "loss-b2",
+            "bus_id": "b2",
+            "kind": "gps_loss",
+            "offset_s": 120,
+            "duration_s": 240,
+        },
+        {
+            "scenario_id": "traffic-b2",
+            "bus_id": "b2",
+            "kind": "traffic",
+            "offset_s": 10,
+            "duration_s": 30,
+            "speed_factor": 0.5,
+        },
+    ]
+
+    sim_created = simulation_client.start(simulation_settings)
+    assert sim_created.status_code == 201
+    sim_id = sim_created.json()["run_id"]
+    sim_loc = sim_created.headers["Location"]
+    _wait_for_run(client, sim_loc, "completed")
+    sim_detail = client.get(sim_loc).json()
+    trips_by_bus = {t["bus_id"]: t["run_trip_id"] for t in sim_detail["assignments"]}
+    rt_b1 = trips_by_bus["b1"]
+    rt_b2 = trips_by_bus["b2"]
+
+    imp_created = import_client.post_track(diverted_track)
+    assert imp_created.status_code == 201
+    imp_id = imp_created.json()["run_id"]
+    imp_rt = imp_created.json()["assignments"][0]["run_trip_id"]
+
+    _check_history_endpoints(client, sim_loc, sim_detail, rt_b1, imp_id)
+    _check_comparison_and_analytics(
+        client,
+        sim_id=sim_id,
+        sim_loc=sim_loc,
+        rt_b1=rt_b1,
+        rt_b2=rt_b2,
+        imp_id=imp_id,
+        imp_rt=imp_rt,
+    )
+    _check_dataset_exports(client, sim_loc, rt_b1, imp_id)

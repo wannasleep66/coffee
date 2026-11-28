@@ -14,6 +14,19 @@ type UrbanHighwayType = Literal[
     "service",
 ]
 
+KNOWN_URBAN_HIGHWAYS: frozenset[str] = frozenset(
+    {
+        "primary",
+        "secondary",
+        "tertiary",
+        "residential",
+        "busway",
+        "service",
+    }
+)
+KNOWN_SCHEDULE_EVENTS: frozenset[str] = frozenset({"departure", "arrival"})
+KNOWN_SCHEDULE_SOURCES: frozenset[str] = frozenset({"published", "estimated"})
+
 
 @dataclass(frozen=True)
 class LineStringGeometry:

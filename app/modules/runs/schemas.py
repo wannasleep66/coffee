@@ -21,12 +21,17 @@ from pydantic import (
 from app.core.errors import DomainValidationError
 from app.modules.runs.domain import (
     EndReason,
+    EventKind,
     FailureRule,
+    MatchStatus,
     Observation,
     Outcome,
     Quality,
+    ReferenceEventKind,
     Rules,
+    ScenarioKind,
     ScheduleStatus,
+    Source,
     TrackImport,
     TripState,
     VisitStatus,
@@ -364,3 +369,198 @@ class ReportSchema(AssignedTripSchema):
     episodes: list[EpisodeSchema]
     decision: DecisionSchema | None
     reference_verdict: Outcome | None
+
+
+class RepeatSettingsSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_run_id: Annotated[Id, Field(min_length=1)]
+
+
+class RunSummarySchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str
+    source: Source
+    state: RunState
+    created_at: AwareDatetime
+    route_ids: list[str]
+    bus_count: Annotated[int, Field(ge=0)]
+
+
+class RunPageSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[RunSummarySchema]
+    next_cursor: Annotated[str, Field(min_length=1)] | None
+
+
+class GapSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    from_at: AwareDatetime = Field(alias="from")
+    to_at: AwareDatetime = Field(alias="to")
+    from_visit_id: str | None
+    to_visit_id: str | None
+
+
+class ExportGpsPointSchema(RecordedAssignmentSchema):
+    model_config = ConfigDict(extra="forbid")
+
+    seq: Annotated[int, Field(ge=1)]
+    observed_at: AwareDatetime
+    coordinates: Coordinates
+    speed_mps: NonNegative
+    heading_deg: Annotated[float, Field(ge=0, lt=360)] | None
+
+
+class ReferenceEventSchema(RecordedAssignmentSchema):
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: str
+    scenario_id: str | None
+    kind: ReferenceEventKind
+    started_at: AwareDatetime
+    ended_at: AwareDatetime | None
+    coordinates: Coordinates
+    visit_id: str | None
+
+
+class DetectedEventItemSchema(RecordedAssignmentSchema):
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: str
+    kind: EventKind
+    started_at: AwareDatetime
+    ended_at: AwareDatetime | None
+    coordinates: Coordinates | None
+    visit_id: str | None
+
+
+class MatchSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: MatchStatus
+    reference_id: str | None
+    detected_id: str | None
+
+
+class ComparisonSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str
+    run_trip_id: str
+    available: bool
+    observed: DecisionSchema | None
+    reference: DecisionSchema | None
+    reference_events: list[ReferenceEventSchema]
+    detected_events: list[DetectedEventItemSchema]
+    matches: list[MatchSchema]
+    missing_observation_visit_ids: list[str]
+
+
+class TripHistoryPointSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str
+    run_trip_id: str
+    bus_id: str
+    seq: Annotated[int, Field(ge=1)]
+    observed_at: AwareDatetime
+    coordinates: Coordinates
+    speed_mps: NonNegative
+    heading_deg: Annotated[float, Field(ge=0, lt=360)] | None
+
+
+class TripHistorySchema(RecordedAssignmentSchema):
+    model_config = ConfigDict(extra="forbid")
+
+    points: list[TripHistoryPointSchema]
+    distances: list[DistanceSampleSchema]
+    gaps: list[GapSchema]
+    episodes: list[EpisodeSchema]
+    events: list[DetectedEventItemSchema]
+
+
+class HistorySchema(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    from_at: AwareDatetime = Field(alias="from")
+    to_at: AwareDatetime = Field(alias="to")
+    trips: list[TripHistorySchema]
+
+
+class TotalsSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    completed: Annotated[int, Field(ge=0)]
+    passed: Annotated[int, Field(ge=0)]
+    failed: Annotated[int, Field(ge=0)]
+    deviations: Annotated[int, Field(ge=0)]
+    matched: Annotated[int, Field(ge=0)]
+    missed: Annotated[int, Field(ge=0)]
+    false_positive: Annotated[int, Field(ge=0)]
+
+
+class AnalyticsTripSchema(RecordedAssignmentSchema):
+    model_config = ConfigDict(extra="forbid")
+
+    verdict: Outcome | None
+    deviations: Annotated[int, Field(ge=0)]
+    confirmed_fraction: Fraction
+
+
+class AnalyticsSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    totals: TotalsSchema
+    trips: list[AnalyticsTripSchema]
+    next_cursor: Annotated[str, Field(min_length=1)] | None
+
+
+__all__ = [
+    "AnalyticsSchema",
+    "AnalyticsTripSchema",
+    "AssignedTripSchema",
+    "AssignmentSchema",
+    "ChartSchema",
+    "ComparisonSchema",
+    "Coordinates",
+    "DecisionSchema",
+    "DetectedEventItemSchema",
+    "DistanceSampleSchema",
+    "EpisodeSchema",
+    "ExportGpsPointSchema",
+    "FormValidationErrorSchema",
+    "Fraction",
+    "GapSchema",
+    "HistorySchema",
+    "Id",
+    "ImportForm",
+    "MatchSchema",
+    "MotionSchema",
+    "NonNegative",
+    "ObservationSchema",
+    "Positive",
+    "ReasonSchema",
+    "RecordedAssignmentSchema",
+    "ReferenceEventSchema",
+    "RepeatSettingsSchema",
+    "ReportSchema",
+    "RulesSchema",
+    "RunCreatedSchema",
+    "RunDetailSchema",
+    "RunPageSchema",
+    "RunRequestSchema",
+    "RunSummarySchema",
+    "ScenarioKind",
+    "Source",
+    "StopPassageSchema",
+    "StopResultSchema",
+    "StopRunSchema",
+    "TotalsSchema",
+    "TripHistoryPointSchema",
+    "TripHistorySchema",
+    "VisitResultSchema",
+    "parse_import",
+]

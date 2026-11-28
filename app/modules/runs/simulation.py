@@ -5,6 +5,7 @@ from typing import Literal
 from app.modules.runs.domain import (
     Decision,
     Observation,
+    ReferenceEventKind,
     RouteResult,
     Rules,
     StopResult,
@@ -18,16 +19,6 @@ from app.modules.trip_plans.domain import (
 )
 
 type RunState = Literal["running", "completed", "stopped", "failed"]
-type ReferenceEventKind = Literal[
-    "traffic",
-    "early",
-    "late",
-    "detour",
-    "gps_loss",
-    "gps_noise",
-    "gps_outlier",
-    "missed_stop",
-]
 
 
 @dataclass(frozen=True)
@@ -173,6 +164,7 @@ class SimulationRun:
     recorded_from: datetime | None
     recorded_to: datetime | None
     revision: int = 0
+    source_run_id: str | None = None
 
     @property
     def simulation_at(self) -> datetime:

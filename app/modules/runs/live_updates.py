@@ -19,12 +19,12 @@ from app.modules.realtime.events import (
     VisitUpdated,
     VisitUpdatedPayload,
 )
+from app.modules.runs.live import simulation_episodes
 from app.modules.runs.live_outbox import LiveOutboxPublisher
 from app.modules.runs.live_schemas import GpsPointSchema
 from app.modules.runs.models import SimulationPublicationRow
 from app.modules.runs.repository import RunRepository
 from app.modules.runs.schemas import EpisodeSchema, VisitResultSchema
-from app.modules.runs.service import simulation_episodes
 from app.modules.runs.simulation import GpsPoint, SimulationRun, SimulationTrip
 from app.modules.runs.simulation_repository import SimulationRepository
 

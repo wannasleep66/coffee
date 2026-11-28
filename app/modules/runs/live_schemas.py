@@ -2,7 +2,8 @@ from typing import Annotated, Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from app.modules.runs.live import Connection, EventKind
+from app.modules.runs.domain import EventKind
+from app.modules.runs.live import Connection
 from app.modules.runs.schemas import (
     AssignedTripSchema,
     Coordinates,

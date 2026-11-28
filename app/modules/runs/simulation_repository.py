@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 from pydantic import TypeAdapter
 from sqlalchemy import select, true, update
 from sqlalchemy.dialects.postgresql import insert
@@ -51,6 +53,7 @@ def _to_run(row: SimulationRunRow) -> SimulationRun:
         row.recorded_from,
         row.recorded_to,
         row.revision,
+        row.source_run_id,
     )
 
 
@@ -90,15 +93,29 @@ class SimulationRepository:
         row = (await self.session.scalars(stmt)).unique().one_or_none()
         return _to_run(row) if row is not None else None
 
+    async def list_all(self) -> list[SimulationRun]:
+        stmt = (
+            select(SimulationRunRow)
+            .options(joinedload(SimulationRunRow.trips))
+            .order_by(
+                SimulationRunRow.created_at.desc(), SimulationRunRow.run_id.desc()
+            )
+        )
+        rows = (await self.session.scalars(stmt)).unique().all()
+        return [_to_run(row) for row in rows]
+
     async def create_run(
         self,
         run_id: str,
         key_hash: str | None,
         settings: SimulationSettings,
         assignments: tuple[SimulationAssignment, ...],
+        *,
+        source_run_id: str | None = None,
     ) -> SimulationRun:
         row = SimulationRunRow(
             run_id=run_id,
+            source_run_id=source_run_id,
             idempotency_key_hash=key_hash,
             state="running",
             settings=_settings.dump_python(settings, mode="json"),
@@ -227,6 +244,27 @@ class SimulationRepository:
         )
         return [(seq, _observation.validate_python(point)) for seq, point in points]
 
+    async def read_points_for_trips(
+        self, run_trip_ids: Sequence[str]
+    ) -> dict[str, list[tuple[int, Observation]]]:
+        grouped: dict[str, list[tuple[int, Observation]]] = {
+            trip_id: [] for trip_id in run_trip_ids
+        }
+        if not run_trip_ids:
+            return grouped
+        rows = await self.session.execute(
+            select(
+                SimulationGpsPointRow.run_trip_id,
+                SimulationGpsPointRow.seq,
+                SimulationGpsPointRow.observation,
+            )
+            .where(SimulationGpsPointRow.run_trip_id.in_(run_trip_ids))
+            .order_by(SimulationGpsPointRow.run_trip_id, SimulationGpsPointRow.seq)
+        )
+        for trip_id, seq, point in rows:
+            grouped[trip_id].append((seq, _observation.validate_python(point)))
+        return grouped
+
     async def read_reference(self, run_trip_id: str) -> tuple[ReferenceSample, ...]:
         samples = await self.session.scalars(
             select(SimulationReferenceSampleRow.sample)
@@ -234,3 +272,26 @@ class SimulationRepository:
             .order_by(SimulationReferenceSampleRow.sampled_at)
         )
         return tuple(_reference.validate_python(sample) for sample in samples)
+
+    async def read_references_for_trips(
+        self, run_trip_ids: Sequence[str]
+    ) -> dict[str, tuple[ReferenceSample, ...]]:
+        grouped: dict[str, list[ReferenceSample]] = {
+            trip_id: [] for trip_id in run_trip_ids
+        }
+        if not run_trip_ids:
+            return {}
+        rows = await self.session.execute(
+            select(
+                SimulationReferenceSampleRow.run_trip_id,
+                SimulationReferenceSampleRow.sample,
+            )
+            .where(SimulationReferenceSampleRow.run_trip_id.in_(run_trip_ids))
+            .order_by(
+                SimulationReferenceSampleRow.run_trip_id,
+                SimulationReferenceSampleRow.sampled_at,
+            )
+        )
+        for trip_id, sample in rows:
+            grouped[trip_id].append(_reference.validate_python(sample))
+        return {trip_id: tuple(samples) for trip_id, samples in grouped.items()}

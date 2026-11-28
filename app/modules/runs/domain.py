@@ -13,6 +13,28 @@ type FailureRule = Literal[
 type EndReason = Literal["returned", "trip_ended"]
 type Quality = Literal["observed", "estimated", "unconfirmed"]
 type TripState = Literal["scheduled", "running", "completed", "interrupted", "failed"]
+type Source = Literal["simulation", "import"]
+type ScenarioKind = Literal[
+    "traffic",
+    "early",
+    "late",
+    "detour",
+    "gps_loss",
+    "gps_noise",
+    "gps_outlier",
+]
+type ReferenceEventKind = Literal[
+    "traffic",
+    "early",
+    "late",
+    "detour",
+    "gps_loss",
+    "gps_noise",
+    "gps_outlier",
+    "missed_stop",
+]
+type EventKind = Literal["deviation", "missed_stop", "early", "late", "gps_gap"]
+type MatchStatus = Literal["matched", "missed", "false_positive", "unscored"]
 
 
 @dataclass(frozen=True)
@@ -155,3 +177,119 @@ class RecordedTrip:
 class StopPassage:
     assignment: RecordedAssignment
     visit: VisitResult
+
+
+@dataclass(frozen=True)
+class Gap:
+    from_at: datetime
+    to_at: datetime
+    from_visit_id: str | None
+    to_visit_id: str | None
+
+
+@dataclass(frozen=True)
+class DetectedEvent:
+    assignment: RecordedAssignment
+    event_id: str
+    kind: EventKind
+    started_at: datetime
+    ended_at: datetime | None
+    coordinates: Coordinate | None
+    visit_id: str | None
+
+
+@dataclass(frozen=True)
+class RecordedReferenceEvent:
+    assignment: RecordedAssignment
+    event_id: str
+    scenario_id: str | None
+    kind: ReferenceEventKind
+    started_at: datetime
+    ended_at: datetime | None
+    coordinates: Coordinate
+    visit_id: str | None
+
+
+@dataclass(frozen=True)
+class Match:
+    status: MatchStatus
+    reference_id: str | None
+    detected_id: str | None
+
+
+@dataclass(frozen=True)
+class Comparison:
+    assignment: RecordedAssignment
+    available: bool
+    observed: Decision | None
+    reference: Decision | None
+    reference_events: tuple[RecordedReferenceEvent, ...]
+    detected_events: tuple[DetectedEvent, ...]
+    matches: tuple[Match, ...]
+    missing_observation_visit_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ExportGpsPoint:
+    assignment: RecordedAssignment
+    seq: int
+    observation: Observation
+
+
+@dataclass(frozen=True)
+class TripHistory:
+    assignment: RecordedAssignment
+    points: tuple[ExportGpsPoint, ...]
+    distances: tuple[DistanceSample, ...]
+    gaps: tuple[Gap, ...]
+    episodes: tuple[Episode, ...]
+    events: tuple[DetectedEvent, ...]
+
+
+@dataclass(frozen=True)
+class History:
+    from_at: datetime
+    to_at: datetime
+    trips: tuple[TripHistory, ...]
+
+
+@dataclass(frozen=True)
+class RunSummary:
+    run_id: str
+    source: Source
+    state: Literal["running", "completed", "stopped", "failed"]
+    created_at: datetime
+    route_ids: tuple[str, ...]
+    bus_count: int
+
+
+@dataclass(frozen=True)
+class RunPage:
+    items: tuple[RunSummary, ...]
+    next_cursor: str | None
+
+
+@dataclass(frozen=True)
+class Totals:
+    completed: int
+    passed: int
+    failed: int
+    deviations: int
+    matched: int
+    missed: int
+    false_positive: int
+
+
+@dataclass(frozen=True)
+class AnalyticsTrip:
+    assignment: RecordedAssignment
+    verdict: Outcome | None
+    deviations: int
+    confirmed_fraction: float
+
+
+@dataclass(frozen=True)
+class Analytics:
+    totals: Totals
+    trips: tuple[AnalyticsTrip, ...]
+    next_cursor: str | None

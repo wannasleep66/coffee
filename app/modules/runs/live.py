@@ -1,19 +1,26 @@
-from dataclasses import dataclass
+from bisect import bisect_right
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal
 from uuid import NAMESPACE_URL, uuid5
 
 from app.core.errors import EntityNotFoundError
+from app.modules.route_deviations.control import RouteGeometry
 from app.modules.runs.domain import (
+    DetectedEvent,
     DistanceSample,
     Episode,
+    EventKind,
+    Gap,
     RecordedAssignment,
+    RecordedReferenceEvent,
+    RecordedTrip,
     TripState,
     VisitResult,
 )
-from app.modules.runs.service import simulation_episodes
 from app.modules.runs.simulation import (
     GpsPoint,
+    ReferenceSample,
     RunState,
     SimulationRun,
     SimulationTrip,
@@ -22,20 +29,19 @@ from app.modules.runs.simulation_service import SnapshotReader
 from app.modules.trip_plans.domain import Coordinate
 
 type Connection = Literal["waiting", "online", "lost", "finished"]
-type EventKind = Literal["deviation", "missed_stop", "early", "late", "gps_gap"]
 
 _RECENT_EVENTS_LIMIT = 50
 
 
-@dataclass(frozen=True)
-class DetectedEvent:
-    assignment: RecordedAssignment
-    event_id: str
-    kind: EventKind
-    started_at: datetime
-    ended_at: datetime | None
-    coordinates: Coordinate | None
-    visit_id: str | None
+def simulation_episodes(trip: SimulationTrip) -> tuple[Episode, ...]:
+    episodes = trip.results.route.episodes if trip.results is not None else ()
+    if trip.state == "running" and episodes:
+        *closed, latest = episodes
+        if latest.end_reason == "trip_ended":
+            # M4 closes the trailing episode at the end of the recorded GPS prefix.
+            ongoing = replace(latest, ended_at=None, duration_s=None, end_reason=None)
+            return (*closed, ongoing)
+    return episodes
 
 
 @dataclass(frozen=True)
@@ -239,6 +245,114 @@ def _gps_gap_events(
         )
         for left, right, coordinates in intervals
     ]
+
+
+def compute_gaps(
+    assignment: RecordedAssignment,
+    samples: tuple[DistanceSample, ...],
+    bounds: tuple[datetime, datetime],
+    threshold_s: float,
+) -> tuple[Gap, ...]:
+    start, end = bounds
+    first = samples[0].at if samples else end
+    raw_gaps: list[tuple[datetime, datetime, Coordinate | None, Coordinate | None]] = [
+        (before.at, after.at, before.coordinates, after.coordinates)
+        for before, marker, after in zip(
+            samples, samples[1:], samples[2:], strict=False
+        )
+        if marker.quality == "unconfirmed"
+    ]
+    if (first - start).total_seconds() > threshold_s:
+        raw_gaps.insert(
+            0, (start, first, None, samples[0].coordinates if samples else None)
+        )
+    if samples and (end - samples[-1].at).total_seconds() > threshold_s:
+        raw_gaps.append((samples[-1].at, end, samples[-1].coordinates, None))
+    if not raw_gaps:
+        return ()
+
+    plan = assignment.plan
+    geometry = RouteGeometry(plan.geometry.coordinates)
+    visit_progress: list[float] = []
+    progress = 0.0
+    for visit in plan.visits:
+        progress = geometry.project(
+            visit.coordinates, from_progress=progress
+        ).progress_m
+        visit_progress.append(progress)
+
+    def _visit_pair(coord: Coordinate | None) -> tuple[str | None, str | None]:
+        if coord is None or not visit_progress:
+            return None, None
+        proj = geometry.project(coord)
+        pos = bisect_right(visit_progress, proj.progress_m) - 1
+        pos = max(0, min(pos, len(visit_progress) - 2))
+        from_v = plan.visits[pos].visit_id
+        to_v = plan.visits[min(pos + 1, len(visit_progress) - 1)].visit_id
+        return from_v, to_v
+
+    gaps: list[Gap] = []
+    for left, right, left_coord, right_coord in raw_gaps:
+        from_visit_id, to_visit_id = _visit_pair(left_coord or right_coord)
+        if left_coord is None:
+            from_visit_id = None
+        if right_coord is None:
+            to_visit_id = None
+        gaps.append(Gap(left, right, from_visit_id, to_visit_id))
+    return tuple(gaps)
+
+
+def trip_detected_events(
+    trip: RecordedTrip,
+    bounds: tuple[datetime, datetime] | None,
+    *,
+    include_unconfirmed_visits: bool = True,
+) -> tuple[DetectedEvent, ...]:
+    assignment = trip.assignment
+    completed = trip.state == "completed"
+    running = trip.state == "running"
+    visits = trip.stops.visits if include_unconfirmed_visits else ()
+    filtered_visits = tuple(
+        visit for visit in visits if completed or visit.status == "confirmed"
+    )
+    events = _detected_events(assignment, trip.route.episodes, filtered_visits)
+    if bounds is not None:
+        events.extend(
+            _gps_gap_events(
+                assignment,
+                trip.route.distances,
+                bounds,
+                trip.rules.max_gps_gap_s,
+                running=running,
+            )
+        )
+    events.sort(key=lambda event: (event.started_at, event.event_id))
+    return tuple(events)
+
+
+def trip_reference_events(
+    assignment: RecordedAssignment,
+    samples: tuple[ReferenceSample, ...],
+) -> tuple[RecordedReferenceEvent, ...]:
+    events_by_id: dict[str, RecordedReferenceEvent] = {}
+    for sample in samples:
+        for event in sample.events:
+            events_by_id[event.event_id] = RecordedReferenceEvent(
+                assignment=assignment,
+                event_id=event.event_id,
+                scenario_id=event.scenario_id,
+                kind=event.kind,
+                started_at=event.started_at,
+                ended_at=event.ended_at,
+                coordinates=event.coordinates,
+                visit_id=event.visit_id,
+            )
+    return tuple(
+        sorted(
+            events_by_id.values(),
+            key=lambda event: (event.started_at, event.event_id),
+        )
+    )
 
 
 def _simulation_live(run: SimulationRun, points: dict[str, GpsPoint]) -> LiveRun:

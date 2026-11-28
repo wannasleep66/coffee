@@ -43,6 +43,14 @@ class RunRepository:
         )
         return _to_domain(row) if row is not None else None
 
+    async def list_all(self) -> list[ImportedRun]:
+        rows = await self.session.scalars(
+            select(ImportedRunRow).order_by(
+                ImportedRunRow.created_at.desc(), ImportedRunRow.run_id.desc()
+            )
+        )
+        return [_to_domain(row) for row in rows]
+
     async def save_import(
         self,
         *,

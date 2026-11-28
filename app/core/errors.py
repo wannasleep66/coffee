@@ -34,6 +34,10 @@ class ForbiddenError(AppError):
     status_code = status.HTTP_403_FORBIDDEN
 
 
+class NotAcceptableError(AppError):
+    status_code = status.HTTP_406_NOT_ACCEPTABLE
+
+
 def use_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def app_error_handler(_: Request, exc: AppError) -> JSONResponse:

@@ -58,8 +58,14 @@ class ModuleProvider(Provider):
         repository: RunRepository,
         plans: TripPlanService,
         simulations: SimulationRepository,
+        read_snapshot: SnapshotReader,
     ) -> RunService:
-        return RunService(repository=repository, plans=plans, simulations=simulations)
+        return RunService(
+            repository=repository,
+            plans=plans,
+            simulations=simulations,
+            read_snapshot=read_snapshot,
+        )
 
     @provide
     def simulation_repository(self, session: AsyncSession) -> SimulationRepository:

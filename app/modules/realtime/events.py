@@ -5,7 +5,13 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter
 
 from app.modules.runs.domain import TripState
 from app.modules.runs.live_schemas import GpsPointSchema
-from app.modules.runs.schemas import EpisodeSchema, Id, VisitResultSchema
+from app.modules.runs.schemas import (
+    EpisodeSchema,
+    Id,
+    RepeatSettingsSchema,
+    RunRequestSchema,
+    VisitResultSchema,
+)
 from app.modules.runs.simulation import RunState
 
 type Revision = Annotated[int, Field(ge=1)]
@@ -93,3 +99,10 @@ def add_event_schemas(app: FastAPI) -> None:
     for name, definition in schema.pop("$defs").items():
         components.setdefault(name, definition)
     components["RealtimeEvent"] = schema
+    for extra_model in (RunRequestSchema, RepeatSettingsSchema):
+        extra_schema = extra_model.model_json_schema(
+            ref_template="#/components/schemas/{model}"
+        )
+        for name, definition in extra_schema.pop("$defs", {}).items():
+            components.setdefault(name, definition)
+        components.setdefault(extra_model.__name__, extra_schema)

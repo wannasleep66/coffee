@@ -8,6 +8,7 @@ from app.core.errors import (
     AppError,
     DomainValidationError,
     EntityConflictError,
+    EntityNotFoundError,
 )
 from app.modules.runs.repository import RunRepository
 from app.modules.runs.simulation import (
@@ -42,7 +43,26 @@ async def _replay(
     settings: SimulationSettings,
 ) -> SimulationRun | None:
     previous = await repository.find_by_key(key_hash)
-    if previous is not None and previous.settings == settings:
+    if (
+        previous is not None
+        and previous.source_run_id is None
+        and previous.settings == settings
+    ):
+        return previous
+    if previous is not None or await imports.find_by_key(key_hash) is not None:
+        code = "idempotency_conflict"
+        raise EntityConflictError(code)
+    return None
+
+
+async def _replay_repeat(
+    repository: SimulationRepository,
+    imports: RunRepository,
+    key_hash: str,
+    source_run_id: str,
+) -> SimulationRun | None:
+    previous = await repository.find_by_key(key_hash)
+    if previous is not None and previous.source_run_id == source_run_id:
         return previous
     if previous is not None or await imports.find_by_key(key_hash) is not None:
         code = "idempotency_conflict"
@@ -143,6 +163,57 @@ class SimulationService:
             raise validation_error
         return await self.repository.create_run(
             uuid4().hex, key_hash, settings, assignments
+        )
+
+    async def repeat(self, source_run_id: str, key: str | None) -> SimulationRun:
+        key_hash = sha256(key.encode()).hexdigest() if key is not None else None
+        source_run: SimulationRun | None = None
+        validation_error: AppError | None = None
+        async with self.read_snapshot() as snapshot:
+            if key_hash is not None:
+                previous = await _replay_repeat(
+                    snapshot.repository,
+                    snapshot.imports,
+                    key_hash,
+                    source_run_id,
+                )
+                if previous is not None:
+                    return previous
+            source_run = await snapshot.repository.find_run(source_run_id)
+            if source_run is None:
+                if await snapshot.imports.find_run(source_run_id) is not None:
+                    validation_error = EntityConflictError("run_not_repeatable")
+                else:
+                    validation_error = EntityNotFoundError("run_not_found")
+
+        if key_hash is not None:
+            await self.imports.lock_idempotency_key(key_hash)
+            previous = await _replay_repeat(
+                self.repository, self.imports, key_hash, source_run_id
+            )
+            if previous is not None:
+                return previous
+        if validation_error is not None or source_run is None:
+            if validation_error is not None:
+                raise validation_error
+            code = "run_not_found"
+            raise EntityNotFoundError(code)
+        assignments = tuple(
+            SimulationAssignment(
+                uuid4().hex,
+                trip.assignment.bus_id,
+                trip.assignment.plan,
+                trip.assignment.network,
+                trip.assignment.detours,
+            )
+            for trip in source_run.trips
+        )
+        return await self.repository.create_run(
+            uuid4().hex,
+            key_hash,
+            source_run.settings,
+            assignments,
+            source_run_id=source_run_id,
         )
 
 

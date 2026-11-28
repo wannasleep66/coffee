@@ -1,12 +1,17 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel
+from pydantic import AwareDatetime, BaseModel, Field
 
 from app.modules.trip_plans.domain import (
     ScheduleEventType,
     ScheduleTimeSource,
     UrbanHighwayType,
 )
+
+type CoordinatesField = tuple[
+    Annotated[float, Field(ge=-180, le=180)],
+    Annotated[float, Field(ge=-90, le=90)],
+]
 
 
 class DirectionSummarySchema(BaseModel):
@@ -23,13 +28,13 @@ class RouteSummarySchema(BaseModel):
 
 class LineStringGeometrySchema(BaseModel):
     type: Literal["LineString"] = "LineString"
-    coordinates: list[tuple[float, float]]
+    coordinates: list[CoordinatesField] = Field(min_length=2)
 
 
 class StopSchema(BaseModel):
     stop_id: str
     name: str
-    coordinates: tuple[float, float]
+    coordinates: CoordinatesField
 
 
 class VisitSchema(BaseModel):
@@ -69,7 +74,7 @@ class TripPlanSchema(BaseModel):
 
 class RoadNodeSchema(BaseModel):
     node_id: int
-    coordinates: tuple[float, float]
+    coordinates: CoordinatesField
 
 
 class RoadSegmentSchema(BaseModel):
@@ -109,7 +114,7 @@ class PlannedStopVisitSchema(BaseModel):
     visit_id: str
     stop_id: str
     stop_name: str
-    coordinates: tuple[float, float]
+    coordinates: CoordinatesField
     event: ScheduleEventType
     planned_at: AwareDatetime
     source: ScheduleTimeSource

@@ -29,7 +29,10 @@ async def list_routes(
 
 @router.get(
     "/directions/{direction_id}",
-    responses={404: {"model": ErrorSchema}},
+    responses={
+        404: {"model": ErrorSchema},
+        422: {"model": ErrorSchema},
+    },
 )
 @inject
 async def get_direction(
@@ -42,7 +45,10 @@ async def get_direction(
 
 @router.get(
     "/directions/{direction_id}/road-network",
-    responses={404: {"model": ErrorSchema}},
+    responses={
+        404: {"model": ErrorSchema},
+        422: {"model": ErrorSchema},
+    },
 )
 @inject
 async def get_direction_road_network(
@@ -77,7 +83,10 @@ async def get_direction_detour(
 
 @router.get(
     "/trips/{trip_id}/plan",
-    responses={404: {"model": ErrorSchema}},
+    responses={
+        404: {"model": ErrorSchema},
+        422: {"model": ErrorSchema},
+    },
 )
 @inject
 async def get_trip_plan(
@@ -90,7 +99,10 @@ async def get_trip_plan(
 
 @router.get(
     "/trips/{trip_id}/resolved-plan",
-    responses={404: {"model": ErrorSchema}},
+    responses={
+        404: {"model": ErrorSchema},
+        422: {"model": ErrorSchema},
+    },
 )
 @inject
 async def get_resolved_trip_plan(

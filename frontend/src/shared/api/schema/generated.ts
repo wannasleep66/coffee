@@ -45,10 +45,11 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    /** List Runs */
+    get: operations["listRuns"];
     put?: never;
     /** Start Run */
-    post: operations["start_run_api_runs_post"];
+    post: operations["startRun"];
     delete?: never;
     options?: never;
     head?: never;
@@ -141,6 +142,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/runs/{run_id}/history": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get History */
+    get: operations["getHistory"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/runs/{run_id}/trips/{run_trip_id}/comparison": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Compare Trip Endpoint */
+    get: operations["compareTrip"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/runs/{run_id}/trips/{run_trip_id}/series": {
     parameters: {
       query?: never;
@@ -150,6 +185,74 @@ export interface paths {
     };
     /** Get Series */
     get: operations["get_series_api_runs__run_id__trips__run_trip_id__series_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/runs/{run_id}/datasets/gps": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Export Gps */
+    get: operations["exportGps"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/runs/{run_id}/datasets/reference-events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Export Reference Events */
+    get: operations["exportReferenceEvents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/runs/{run_id}/datasets/detected-events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Export Detected Events */
+    get: operations["exportDetectedEvents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/analytics": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Analytics */
+    get: operations["getAnalytics"];
     put?: never;
     post?: never;
     delete?: never;
@@ -264,6 +367,36 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** AnalyticsSchema */
+    AnalyticsSchema: {
+      totals: components["schemas"]["TotalsSchema"];
+      /** Trips */
+      trips: components["schemas"]["AnalyticsTripSchema"][];
+      /** Next Cursor */
+      next_cursor: string | null;
+    };
+    /** AnalyticsTripSchema */
+    AnalyticsTripSchema: {
+      /** Run Id */
+      run_id: string;
+      /** Run Trip Id */
+      run_trip_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /** Trip Id */
+      trip_id: string;
+      /** Route Id */
+      route_id: string;
+      /** Direction Id */
+      direction_id: string;
+      /** Plan Version */
+      plan_version: string;
+      verdict: components["schemas"]["Outcome"] | null;
+      /** Deviations */
+      deviations: number;
+      /** Confirmed Fraction */
+      confirmed_fraction: number;
+    };
     /** AssignedTripSchema */
     AssignedTripSchema: {
       /** Run Id */
@@ -306,8 +439,28 @@ export interface components {
       /** Visits */
       visits: components["schemas"]["VisitResultSchema"][];
     };
+    /** ComparisonSchema */
+    ComparisonSchema: {
+      /** Run Id */
+      run_id: string;
+      /** Run Trip Id */
+      run_trip_id: string;
+      /** Available */
+      available: boolean;
+      observed: components["schemas"]["DecisionSchema"] | null;
+      reference: components["schemas"]["DecisionSchema"] | null;
+      /** Reference Events */
+      reference_events: components["schemas"]["ReferenceEventSchema"][];
+      /** Detected Events */
+      detected_events: components["schemas"]["DetectedEventItemSchema"][];
+      /** Matches */
+      matches: components["schemas"]["MatchSchema"][];
+      /** Missing Observation Visit Ids */
+      missing_observation_visit_ids: string[];
+    };
     /** @enum {string} */
     Connection: "waiting" | "online" | "lost" | "finished";
+    CoordinatesField: [number, number];
     /** DashboardSchema */
     DashboardSchema: {
       /** Run Id */
@@ -334,6 +487,37 @@ export interface components {
       verdict: components["schemas"]["Outcome"];
       /** Reasons */
       reasons: components["schemas"]["ReasonSchema"][];
+    };
+    /** DetectedEventItemSchema */
+    DetectedEventItemSchema: {
+      /** Run Id */
+      run_id: string;
+      /** Run Trip Id */
+      run_trip_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /** Trip Id */
+      trip_id: string;
+      /** Route Id */
+      route_id: string;
+      /** Direction Id */
+      direction_id: string;
+      /** Plan Version */
+      plan_version: string;
+      /** Event Id */
+      event_id: string;
+      kind: components["schemas"]["EventKind"];
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string;
+      /** Ended At */
+      ended_at: string | null;
+      /** Coordinates */
+      coordinates: [number, number] | null;
+      /** Visit Id */
+      visit_id: string | null;
     };
     /** DetectedEventSchema */
     DetectedEventSchema: {
@@ -518,6 +702,36 @@ export interface components {
       /** Rejoin Node Id */
       rejoin_node_id: number;
     };
+    /** ExportGpsPointSchema */
+    ExportGpsPointSchema: {
+      /** Run Id */
+      run_id: string;
+      /** Run Trip Id */
+      run_trip_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /** Trip Id */
+      trip_id: string;
+      /** Route Id */
+      route_id: string;
+      /** Direction Id */
+      direction_id: string;
+      /** Plan Version */
+      plan_version: string;
+      /** Seq */
+      seq: number;
+      /**
+       * Observed At
+       * Format: date-time
+       */
+      observed_at: string;
+      /** Coordinates */
+      coordinates: [number, number];
+      /** Speed Mps */
+      speed_mps: number;
+      /** Heading Deg */
+      heading_deg: number | null;
+    };
     /** @enum {string} */
     FailureRule:
       | "min_confirmed_fraction"
@@ -536,6 +750,23 @@ export interface components {
       msg: string;
       /** Type */
       type: string;
+    };
+    /** GapSchema */
+    GapSchema: {
+      /**
+       * From
+       * Format: date-time
+       */
+      from: string;
+      /**
+       * To
+       * Format: date-time
+       */
+      to: string;
+      /** From Visit Id */
+      from_visit_id: string | null;
+      /** To Visit Id */
+      to_visit_id: string | null;
     };
     /** GpsLossSchema */
     GpsLossSchema: {
@@ -622,6 +853,21 @@ export interface components {
        */
       status: "ok" | "error";
     };
+    /** HistorySchema */
+    HistorySchema: {
+      /**
+       * From
+       * Format: date-time
+       */
+      from: string;
+      /**
+       * To
+       * Format: date-time
+       */
+      to: string;
+      /** Trips */
+      trips: components["schemas"]["TripHistorySchema"][];
+    };
     /** LateSchema */
     LateSchema: {
       /** Scenario Id */
@@ -647,7 +893,7 @@ export interface components {
        */
       type: "LineString";
       /** Coordinates */
-      coordinates: [number, number][];
+      coordinates: components["schemas"]["CoordinatesField"][];
     };
     /** LiveBusSchema */
     LiveBusSchema: {
@@ -679,6 +925,16 @@ export interface components {
       /** Revision */
       revision: number;
     };
+    /** MatchSchema */
+    MatchSchema: {
+      status: components["schemas"]["MatchStatus"];
+      /** Reference Id */
+      reference_id: string | null;
+      /** Detected Id */
+      detected_id: string | null;
+    };
+    /** @enum {string} */
+    MatchStatus: "matched" | "missed" | "false_positive" | "unscored";
     /** MotionSchema */
     MotionSchema: {
       /** Gps Interval S */
@@ -716,8 +972,7 @@ export interface components {
       stop_id: string;
       /** Stop Name */
       stop_name: string;
-      /** Coordinates */
-      coordinates: [number, number];
+      coordinates: components["schemas"]["CoordinatesField"];
       event: components["schemas"]["ScheduleEventType"];
       /**
        * Planned At
@@ -739,6 +994,49 @@ export interface components {
       visit_ids: string[];
       /** Event Ids */
       event_ids: string[];
+    };
+    /** @enum {string} */
+    ReferenceEventKind:
+      | "traffic"
+      | "early"
+      | "late"
+      | "detour"
+      | "gps_loss"
+      | "gps_noise"
+      | "gps_outlier"
+      | "missed_stop";
+    /** ReferenceEventSchema */
+    ReferenceEventSchema: {
+      /** Run Id */
+      run_id: string;
+      /** Run Trip Id */
+      run_trip_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /** Trip Id */
+      trip_id: string;
+      /** Route Id */
+      route_id: string;
+      /** Direction Id */
+      direction_id: string;
+      /** Plan Version */
+      plan_version: string;
+      /** Event Id */
+      event_id: string;
+      /** Scenario Id */
+      scenario_id: string | null;
+      kind: components["schemas"]["ReferenceEventKind"];
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string;
+      /** Ended At */
+      ended_at: string | null;
+      /** Coordinates */
+      coordinates: [number, number];
+      /** Visit Id */
+      visit_id: string | null;
     };
     /** ReportSchema */
     ReportSchema: {
@@ -809,8 +1107,7 @@ export interface components {
     RoadNodeSchema: {
       /** Node Id */
       node_id: number;
-      /** Coordinates */
-      coordinates: [number, number];
+      coordinates: components["schemas"]["CoordinatesField"];
     };
     /** RoadSegmentSchema */
     RoadSegmentSchema: {
@@ -895,6 +1192,13 @@ export interface components {
       /** Recorded To */
       recorded_to: string | null;
     };
+    /** RunPageSchema */
+    RunPageSchema: {
+      /** Items */
+      items: components["schemas"]["RunSummarySchema"][];
+      /** Next Cursor */
+      next_cursor: string | null;
+    };
     /** RunRequestSchema */
     RunRequestSchema: {
       /** Assignments */
@@ -915,6 +1219,31 @@ export interface components {
     };
     /** @enum {string} */
     RunState: "running" | "completed" | "stopped" | "failed";
+    /** RunSummarySchema */
+    RunSummarySchema: {
+      /** Run Id */
+      run_id: string;
+      source: components["schemas"]["Source"];
+      state: components["schemas"]["RunState"];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Route Ids */
+      route_ids: string[];
+      /** Bus Count */
+      bus_count: number;
+    };
+    /** @enum {string} */
+    ScenarioKind:
+      | "traffic"
+      | "early"
+      | "late"
+      | "detour"
+      | "gps_loss"
+      | "gps_noise"
+      | "gps_outlier";
     /** ScheduleEntrySchema */
     ScheduleEntrySchema: {
       /** Visit Id */
@@ -933,6 +1262,8 @@ export interface components {
     ScheduleStatus: "early" | "on_time" | "late";
     /** @enum {string} */
     ScheduleTimeSource: "published" | "estimated";
+    /** @enum {string} */
+    Source: "simulation" | "import";
     /** StopPassageSchema */
     StopPassageSchema: {
       /** Run Id */
@@ -976,13 +1307,29 @@ export interface components {
       stop_id: string;
       /** Name */
       name: string;
-      /** Coordinates */
-      coordinates: [number, number];
+      coordinates: components["schemas"]["CoordinatesField"];
     };
     /** SubscriptionResponseSchema */
     SubscriptionResponseSchema: {
       /** Token */
       token: string;
+    };
+    /** TotalsSchema */
+    TotalsSchema: {
+      /** Completed */
+      completed: number;
+      /** Passed */
+      passed: number;
+      /** Failed */
+      failed: number;
+      /** Deviations */
+      deviations: number;
+      /** Matched */
+      matched: number;
+      /** Missed */
+      missed: number;
+      /** False Positive */
+      false_positive: number;
     };
     /** TrafficSchema */
     TrafficSchema: {
@@ -1001,6 +1348,55 @@ export interface components {
       kind: "traffic";
       /** Speed Factor */
       speed_factor: number;
+    };
+    /** TripHistoryPointSchema */
+    TripHistoryPointSchema: {
+      /** Run Id */
+      run_id: string;
+      /** Run Trip Id */
+      run_trip_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /** Seq */
+      seq: number;
+      /**
+       * Observed At
+       * Format: date-time
+       */
+      observed_at: string;
+      /** Coordinates */
+      coordinates: [number, number];
+      /** Speed Mps */
+      speed_mps: number;
+      /** Heading Deg */
+      heading_deg: number | null;
+    };
+    /** TripHistorySchema */
+    TripHistorySchema: {
+      /** Run Id */
+      run_id: string;
+      /** Run Trip Id */
+      run_trip_id: string;
+      /** Bus Id */
+      bus_id: string;
+      /** Trip Id */
+      trip_id: string;
+      /** Route Id */
+      route_id: string;
+      /** Direction Id */
+      direction_id: string;
+      /** Plan Version */
+      plan_version: string;
+      /** Points */
+      points: components["schemas"]["TripHistoryPointSchema"][];
+      /** Distances */
+      distances: components["schemas"]["DistanceSampleSchema"][];
+      /** Gaps */
+      gaps: components["schemas"]["GapSchema"][];
+      /** Episodes */
+      episodes: components["schemas"]["EpisodeSchema"][];
+      /** Events */
+      events: components["schemas"]["DetectedEventItemSchema"][];
     };
     /** TripPlanSchema */
     TripPlanSchema: {
@@ -1187,6 +1583,11 @@ export interface components {
       | components["schemas"]["EpisodeUpdated"]
       | components["schemas"]["VisitUpdated"]
       | components["schemas"]["TripUpdated"];
+    /** RepeatSettingsSchema */
+    RepeatSettingsSchema: {
+      /** Source Run Id */
+      source_run_id: string;
+    };
   };
   responses: never;
   parameters: never;
@@ -1236,7 +1637,49 @@ export interface operations {
       };
     };
   };
-  start_run_api_runs_post: {
+  listRuns: {
+    parameters: {
+      query?: {
+        limit?: number;
+        cursor?: string | null;
+        created_from?: string | null;
+        created_to?: string | null;
+        route_id?: string | null;
+        bus_id?: string | null;
+        bus_count?: number | null;
+        state?: components["schemas"]["RunState"] | null;
+        source?: components["schemas"]["Source"] | null;
+        scenario_kind?: components["schemas"]["ScenarioKind"] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunPageSchema"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | components["schemas"]["ErrorSchema"]
+            | components["schemas"]["FormValidationErrorSchema"];
+        };
+      };
+    };
+  };
+  startRun: {
     parameters: {
       query?: never;
       header?: {
@@ -1247,7 +1690,9 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["RunRequestSchema"];
+        "application/json":
+          | components["schemas"]["RunRequestSchema"]
+          | components["schemas"]["RepeatSettingsSchema"];
         "multipart/form-data": {
           /** Bus Id */
           bus_id: string;
@@ -1583,6 +2028,95 @@ export interface operations {
       };
     };
   };
+  getHistory: {
+    parameters: {
+      query: {
+        from: string;
+        to: string;
+        run_trip_id?: string | null;
+      };
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HistorySchema"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | components["schemas"]["ErrorSchema"]
+            | components["schemas"]["FormValidationErrorSchema"];
+        };
+      };
+    };
+  };
+  compareTrip: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+        run_trip_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ComparisonSchema"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | components["schemas"]["ErrorSchema"]
+            | components["schemas"]["FormValidationErrorSchema"];
+        };
+      };
+    };
+  };
   get_series_api_runs__run_id__trips__run_trip_id__series_get: {
     parameters: {
       query?: never;
@@ -1620,6 +2154,211 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  exportGps: {
+    parameters: {
+      query?: {
+        run_trip_id?: string | null;
+      };
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          Vary?: "Accept";
+          "Content-Disposition"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ExportGpsPointSchema"][];
+          "text/csv": string;
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | components["schemas"]["ErrorSchema"]
+            | components["schemas"]["FormValidationErrorSchema"];
+        };
+      };
+    };
+  };
+  exportReferenceEvents: {
+    parameters: {
+      query?: {
+        run_trip_id?: string | null;
+      };
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          Vary?: "Accept";
+          "Content-Disposition"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReferenceEventSchema"][];
+          "text/csv": string;
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | components["schemas"]["ErrorSchema"]
+            | components["schemas"]["FormValidationErrorSchema"];
+        };
+      };
+    };
+  };
+  exportDetectedEvents: {
+    parameters: {
+      query?: {
+        run_trip_id?: string | null;
+      };
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          Vary?: "Accept";
+          "Content-Disposition"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DetectedEventItemSchema"][];
+          "text/csv": string;
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | components["schemas"]["ErrorSchema"]
+            | components["schemas"]["FormValidationErrorSchema"];
+        };
+      };
+    };
+  };
+  getAnalytics: {
+    parameters: {
+      query?: {
+        run_id?: string | null;
+        route_id?: string | null;
+        bus_id?: string | null;
+        limit?: number;
+        cursor?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AnalyticsSchema"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | components["schemas"]["ErrorSchema"]
+            | components["schemas"]["FormValidationErrorSchema"];
         };
       };
     };
@@ -1673,13 +2412,13 @@ export interface operations {
           "application/json": components["schemas"]["ErrorSchema"];
         };
       };
-      /** @description Validation Error */
+      /** @description Unprocessable Content */
       422: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorSchema"];
         };
       };
     };
@@ -1713,13 +2452,13 @@ export interface operations {
           "application/json": components["schemas"]["ErrorSchema"];
         };
       };
-      /** @description Validation Error */
+      /** @description Unprocessable Content */
       422: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorSchema"];
         };
       };
     };
@@ -1796,13 +2535,13 @@ export interface operations {
           "application/json": components["schemas"]["ErrorSchema"];
         };
       };
-      /** @description Validation Error */
+      /** @description Unprocessable Content */
       422: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorSchema"];
         };
       };
     };
@@ -1836,13 +2575,13 @@ export interface operations {
           "application/json": components["schemas"]["ErrorSchema"];
         };
       };
-      /** @description Validation Error */
+      /** @description Unprocessable Content */
       422: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorSchema"];
         };
       };
     };
