@@ -586,7 +586,7 @@
           }
         },
         "description": "Новые настройки или source_run_id для повтора симуляции с сохранённым планом. Всегда создаётся новый ресурс. Ссылка на импорт даёт 409 run_not_repeatable. multipart/form-data создаёт прогон из файла. Импорт синхронный: 201 означает готовность отчёта. Для симуляции 201 означает сохранение прогона и принятие запуска.",
-        "x-status": "planned"
+        "x-status": "implemented"
       },
       "get": {
         "operationId": "listRuns",
@@ -701,7 +701,7 @@
           }
         },
         "description": "Интервал создания [created_from, created_to). Фильтры объединяются по И. Сортировка по убыванию created_at, run_id. Пустая выборка возвращает items: [] и next_cursor: null.",
-        "x-status": "planned"
+        "x-status": "implemented"
       }
     },
     "/api/runs/{run_id}": {
@@ -952,7 +952,7 @@
           }
         },
         "description": "Наблюдения и измерения в [from, to), пересекающие интервал события и эпизоды. Времена RFC 3339, from < to. Для запроса во время записи верхняя граница данных фиксируется на начало чтения.",
-        "x-status": "planned"
+        "x-status": "implemented"
       }
     },
     "/api/runs/{run_id}/stops/{stop_id}/visits": {
@@ -1290,7 +1290,7 @@
           }
         },
         "description": "Accept: application/json (по умолчанию) или text/csv. Пустая выборка — [] либо шапка CSV. Вложенная выборка по run_trip_id должна принадлежать прогону.",
-        "x-status": "planned"
+        "x-status": "implemented"
       }
     },
     "/api/runs/{run_id}/datasets/reference-events": {
@@ -1365,7 +1365,7 @@
           }
         },
         "description": "Accept: application/json (по умолчанию) или text/csv. Пустая выборка — [] либо шапка CSV. Вложенная выборка по run_trip_id должна принадлежать прогону.",
-        "x-status": "planned"
+        "x-status": "implemented"
       }
     },
     "/api/runs/{run_id}/datasets/detected-events": {
@@ -1440,7 +1440,7 @@
           }
         },
         "description": "Accept: application/json (по умолчанию) или text/csv. Пустая выборка — [] либо шапка CSV. Вложенная выборка по run_trip_id должна принадлежать прогону.",
-        "x-status": "planned"
+        "x-status": "implemented"
       }
     }
   },

@@ -4,6 +4,8 @@ import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { FeedConnection, LiveTraffic, RunPicker, useLiveRun } from "./live";
 import { readMapLink, routes, type MapLink } from "@/shared/model/routes";
 
+import { RunExport } from "@/features/run-export";
+import { rqClient } from "@/shared/api/instance";
 import { useRealtime } from "@/shared/model/realtime";
 
 type Session = { id: number; token: string };
@@ -20,6 +22,16 @@ function RunFeed({
 }) {
   const location = useLocation();
   const { run, error, connected, refresh, subscription } = useLiveRun(runId);
+  // Recorded datasets remain available when the live feed or map history is offline.
+  const detail = rqClient.useQuery(
+    "get",
+    "/api/runs/{run_id}",
+    {
+      params: { path: { run_id: runId } },
+    },
+    { enabled: !!error && !run },
+  );
+  const assignments = run?.buses ?? detail.data?.assignments;
   useRealtime(
     session
       ? {
@@ -41,6 +53,17 @@ function RunFeed({
             Повторить
           </Button>
         </Alert>
+      )}
+      {assignments && (
+        <RunExport
+          key={link.tripId ?? ""}
+          runId={runId}
+          assignments={assignments}
+          initialTripId={
+            assignments.find((trip) => trip.run_trip_id === link.tripId)
+              ?.run_trip_id
+          }
+        />
       )}
       {!run && !error && <Text role="status">Загружаем эфир…</Text>}
       {run && (

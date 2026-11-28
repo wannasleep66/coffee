@@ -1,45 +1,46 @@
-import { Alert, Anchor, Button, Stack, Text, Title } from "@mantine/core";
-import { Link, useSearchParams } from "react-router-dom";
-import { rqClient } from "@/shared/api/instance";
-import { routes } from "@/shared/model/routes";
+import { Alert, Button, Stack, Text, Title } from "@mantine/core";
+import { ArchiveEntry } from "./archive-entry";
+import { ArchiveSearch } from "./archive-search";
+import { useRunArchive } from "./use-run-archive";
 
 export function Component() {
-  const [params, setParams] = useSearchParams();
-  const cursor = params.get("cursor") || undefined;
-  const runs = rqClient.useQuery("get", "/api/runs", {
-    params: { query: { cursor } },
-  });
-  const next = runs.data?.next_cursor;
+  const archive = useRunArchive();
   return (
     <Stack>
       <Title order={2}>Архив прогонов</Title>
-      {runs.isPending && <Text role="status">Загружаем прогоны…</Text>}
-      {runs.isError && (
-        <Alert color="red" role="alert">
+      <ArchiveSearch
+        key={JSON.stringify(archive.filters)}
+        filters={archive.filters}
+        search={archive.search}
+      />
+      {archive.invalid && (
+        <Alert color="red">
+          Проверьте параметры поиска и повторите запрос.
+        </Alert>
+      )}
+      {archive.pending && <Text role="status">Загружаем прогоны…</Text>}
+      {archive.error && (
+        <Alert color="red">
           Не удалось загрузить архив.{" "}
-          <Button variant="subtle" onClick={() => void runs.refetch()}>
+          <Button variant="subtle" onClick={() => void archive.reload()}>
             Повторить
           </Button>
         </Alert>
       )}
-      {runs.data?.items.map((run) => (
-        <Anchor
-          key={run.run_id}
-          component={Link}
-          to={routes.recordingFor(run.run_id)}
-        >
-          Прогон {run.run_id} ·{" "}
-          {new Date(run.created_at).toLocaleString("ru-RU")} · Открыть запись
-        </Anchor>
+      {archive.items?.map((run) => (
+        <ArchiveEntry key={run.run_id} run={run} />
       ))}
-      {runs.data?.items.length === 0 && <Text>Прогонов пока нет.</Text>}
-      {next && (
-        <Button variant="light" onClick={() => setParams({ cursor: next })}>
-          Следующая страница
-        </Button>
+      {archive.items?.length === 0 && (
+        <Text>По заданным условиям прогонов нет.</Text>
       )}
-      {cursor && (
-        <Button variant="subtle" onClick={() => setParams({})}>
+      {archive.hasNext && (
+        <Button onClick={archive.next}>Следующая страница</Button>
+      )}
+      {archive.cursor && (
+        <Button
+          variant="subtle"
+          onClick={() => archive.search(archive.filters)}
+        >
           К началу списка
         </Button>
       )}

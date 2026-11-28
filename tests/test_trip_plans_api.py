@@ -1,4 +1,5 @@
 import asyncio
+import csv
 import json
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from collections.abc import Iterator
@@ -6,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from io import StringIO
 from os import getenv
 from secrets import token_hex
 from threading import Event
@@ -168,6 +170,16 @@ def test_simulation_records_two_buses_and_completes_without_gps_for_one(
             assert data["observed_from"] < data["observed_to"]
             assert data["decision"]["verdict"] == "pass"
 
+    history = client.get(
+        f"{location}/history",
+        params={"from": completed["recorded_from"], "to": completed["recorded_to"]},
+    )
+    assert history.status_code == 200, history.text
+    trips_by_bus = {trip["bus_id"]: trip for trip in history.json()["trips"]}
+    assert trips_by_bus["b1"]["points"][0]["seq"] == 1
+    assert trips_by_bus["b2"]["points"] == []
+    assert trips_by_bus["b2"]["gaps"]
+
     replay = simulation_client.start(simulation_settings, key)
     assert replay.status_code == 201
     assert replay.headers["Location"] == location
@@ -178,6 +190,69 @@ def test_simulation_records_two_buses_and_completes_without_gps_for_one(
     stop = client.patch(location, json={"state": "stopped"})
     assert stop.status_code == 409
     assert stop.json() == {"code": "run_state_conflict"}
+
+
+def test_run_keeps_motion_and_gps_scenarios_for_each_bus(
+    simulation_client: SimulationClient, simulation_settings: dict[str, object]
+) -> None:
+    simulation_settings["scenario"] = [
+        {
+            "scenario_id": "jam",
+            "bus_id": "b1",
+            "kind": "traffic",
+            "offset_s": 5,
+            "duration_s": 8,
+            "speed_factor": 0.25,
+        },
+        {
+            "scenario_id": "ahead",
+            "bus_id": "b1",
+            "kind": "early",
+            "visit_id": "v7-finish",
+            "advance_s": 12,
+        },
+        {
+            "scenario_id": "gap",
+            "bus_id": "b1",
+            "kind": "gps_loss",
+            "offset_s": 8,
+            "duration_s": 11,
+        },
+        {
+            "scenario_id": "behind",
+            "bus_id": "b2",
+            "kind": "late",
+            "visit_id": "v7-stroitel",
+            "delay_s": 45,
+        },
+        {
+            "scenario_id": "bypass",
+            "bus_id": "b2",
+            "kind": "detour",
+            "exit_node_id": 101002,
+            "rejoin_node_id": 101004,
+        },
+        {
+            "scenario_id": "noise",
+            "bus_id": "b2",
+            "kind": "gps_noise",
+            "offset_s": 20,
+            "duration_s": 5,
+            "max_offset_m": 16,
+        },
+        {
+            "scenario_id": "jump",
+            "bus_id": "b2",
+            "kind": "gps_outlier",
+            "offset_s": 2,
+            "offset_m": 150,
+        },
+    ]
+    created = simulation_client.start(simulation_settings)
+    assert created.status_code == 201, created.text
+    saved = simulation_client.http.get(created.headers["Location"])
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["settings"] == simulation_settings
 
 
 def test_simulation_stop_is_repeatable_and_keeps_recorded_plan(
@@ -2151,3 +2226,188 @@ def test_history_comparison_analytics_and_dataset_exports(
         imp_rt=imp_rt,
     )
     _check_dataset_exports(client, sim_loc, rt_b1, imp_id)
+
+
+def test_repeat_uses_archive_after_catalog_change(
+    simulation_client: SimulationClient, simulation_settings: dict[str, object]
+) -> None:
+    client = simulation_client.http
+    created = simulation_client.start(simulation_settings)
+    assert created.status_code == 201
+    original = created.headers["Location"]
+    stopped = client.patch(original, json={"state": "stopped"}).json()
+    asyncio.run(_clear_catalog())
+    key = token_hex(16)
+    command = {"source_run_id": created.json()["run_id"]}
+    repeat = simulation_client.start(command, key)
+    assert repeat.status_code == 201, repeat.text
+    location = repeat.headers["Location"]
+    assert location != original
+    assert simulation_client.start(command, key).headers["Location"] == location
+    assert simulation_client.start(simulation_settings, key).status_code == 409
+    assert client.get(original).json() == stopped
+    data = client.get(location).json()
+    assert data["settings"] == simulation_settings
+    for old, new in zip(stopped["assignments"], data["assignments"], strict=True):
+        assert old["run_trip_id"] != new["run_trip_id"]
+        old_plan = client.get(f"{original}/trips/{old['run_trip_id']}/plan")
+        new_plan = client.get(f"{location}/trips/{new['run_trip_id']}/plan")
+        assert new_plan.status_code == old_plan.status_code == 200
+        assert new_plan.json() == old_plan.json()
+
+
+def test_archive_combines_filters_and_preserves_page_order(
+    simulation_client: SimulationClient, simulation_settings: dict[str, object]
+) -> None:
+    client = simulation_client.http
+    oldest = simulation_client.start(simulation_settings)
+    newest = simulation_client.start(simulation_settings)
+    first, second = [
+        client.patch(r.headers["Location"], json={"state": "stopped"}).json()
+        for r in (oldest, newest)
+    ]
+    params = {
+        "created_from": first["created_at"],
+        "route_id": first["route_ids"][0],
+        "bus_id": "b2",
+        "bus_count": "2",
+        "state": "stopped",
+        "source": "simulation",
+        "scenario_kind": "gps_loss",
+        "limit": "1",
+    }
+    page = client.get("/api/runs", params=params)
+    assert page.status_code == 200, page.text
+    assert [item["run_id"] for item in page.json()["items"]] == [second["run_id"]]
+    cursor = page.json()["next_cursor"]
+    last = client.get("/api/runs", params={**params, "cursor": cursor}).json()
+    assert [item["run_id"] for item in last["items"]] == [first["run_id"]]
+    assert last["next_cursor"] is None
+    before_first = {**params, "created_to": first["created_at"]}
+    before_first["created_from"] = (
+        datetime.fromisoformat(first["created_at"]) - timedelta(microseconds=1)
+    ).isoformat()
+    assert client.get("/api/runs", params=before_first).json() == {
+        "items": [],
+        "next_cursor": None,
+    }
+    for key, value in (
+        ("route_id", "missing"),
+        ("bus_id", "missing"),
+        ("bus_count", "1"),
+        ("state", "completed"),
+        ("source", "import"),
+        ("scenario_kind", "traffic"),
+    ):
+        empty = client.get("/api/runs", params={**params, key: value})
+        assert empty.json() == {"items": [], "next_cursor": None}
+    assert (
+        client.get(
+            "/api/runs", params={**params, "bus_id": "other", "cursor": cursor}
+        ).status_code
+        == 422
+    )
+
+
+def test_import_archive_history_and_repeat_refusal(
+    import_client: ImportClient, scheduled_track: str
+) -> None:
+    client = import_client.http
+    imported = import_client.post_track(scheduled_track)
+    location = imported.headers["Location"]
+    detail = client.get(location).json()
+    params = {"source": "import", "created_from": detail["created_at"], "bus_id": "b1"}
+    found = client.get("/api/runs", params=params).json()["items"]
+    assert found[0]["run_id"] == detail["run_id"]
+    history = client.get(
+        f"{location}/history",
+        params={"from": detail["recorded_from"], "to": detail["recorded_to"]},
+    )
+    assert history.status_code == 200, history.text
+    points = history.json()["trips"][0]["points"]
+    assert points[0]["seq"] == 1
+    assert len(points) == len(json.loads(scheduled_track)) - 1
+    rejected = client.post("/api/runs", json={"source_run_id": detail["run_id"]})
+    assert rejected.status_code == 409
+    assert rejected.json() == {"code": "run_not_repeatable"}
+
+
+def test_export_simulation_datasets(
+    simulation_client: SimulationClient, simulation_settings: dict[str, object]
+) -> None:
+    client = simulation_client.http
+    # Keep some GPS data for both buses and generate reference and detected gaps.
+    simulation_settings["scenario"] = [
+        {
+            "scenario_id": "gap",
+            "kind": "gps_loss",
+            "bus_id": "b2",
+            "offset_s": 20,
+            "duration_s": 180,
+        }
+    ]
+    response = simulation_client.start(simulation_settings)
+    location = response.headers["Location"]
+    run = _wait_for_run(client, location, "completed").json()
+    for dataset in ("gps", "reference-events", "detected-events"):
+        url = f"{location}/datasets/{dataset}"
+        records = client.get(url).json()
+        assert records
+        assert all(row["run_id"] == run["run_id"] for row in records)
+        if dataset == "gps":
+            assert {row["bus_id"] for row in records} == {"b1", "b2"}
+        if dataset == "reference-events":
+            gaps = [row for row in records if row["scenario_id"] == "gap"]
+            assert len(gaps) == 1
+            assert gaps[0]["started_at"] < gaps[0]["ended_at"]
+        for trip in run["assignments"]:
+            params = {"run_trip_id": trip["run_trip_id"]}
+            expected = [
+                row for row in records if row["run_trip_id"] == trip["run_trip_id"]
+            ]
+            assert client.get(url, params=params).json() == expected
+            assert all(
+                row["bus_id"] == trip["bus_id"] and row["trip_id"] == trip["trip_id"]
+                for row in expected
+            )
+            file = client.get(url, params=params, headers={"Accept": "text/csv"})
+            assert (
+                file.headers["Content-Disposition"]
+                == f'attachment; filename="{dataset}.csv"'
+            )
+            assert file.headers["Vary"] == "Accept"
+            reader = csv.DictReader(StringIO(file.text))
+            assert reader.fieldnames
+            assert "longitude" in reader.fieldnames
+            assert [row["run_trip_id"] for row in reader] == [
+                row["run_trip_id"] for row in expected
+            ]
+
+
+def test_export_imported_track_and_reject_foreign_trip(
+    import_client: ImportClient, scheduled_track: str
+) -> None:
+    first = import_client.post_track(scheduled_track)
+    other = import_client.post_track(scheduled_track)
+    url = first.headers["Location"] + "/datasets"
+    client = import_client.http
+    points = client.get(url + "/gps").json()
+    assert len(points) == len(json.loads(scheduled_track))
+    assert [p["seq"] for p in points] == list(range(1, len(points) + 1))
+    for dataset in ("gps", "reference-events", "detected-events"):
+        foreign = client.get(
+            f"{url}/{dataset}",
+            params={"run_trip_id": other.json()["assignments"][0]["run_trip_id"]},
+        )
+        assert foreign.status_code == 404
+        assert foreign.json() == {"code": "run_trip_not_found"}
+    assert client.get(url + "/reference-events").json() == []
+    header = client.get(url + "/reference-events", headers={"Accept": "text/csv"}).text
+    assert header.splitlines() == [
+        "run_id,run_trip_id,trip_id,route_id,direction_id,plan_version,bus_id,event_id,scenario_id,kind,started_at,ended_at,longitude,latitude,visit_id"
+    ]
+    assert (
+        client.get(url + "/gps", headers={"Accept": "application/xml"}).status_code
+        == 406
+    )
+    assert client.get("/api/runs/unknown/datasets/gps").status_code == 404

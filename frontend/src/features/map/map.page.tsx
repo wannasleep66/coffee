@@ -21,6 +21,9 @@ export function Component() {
             План маршрута
           </NavLink>
           <NavLink to={routes.live}>Автобусы в эфире</NavLink>
+          <NavLink to={routes.runControl} end>
+            Управление прогонами
+          </NavLink>
           <NavLink to={routes.archive}>Архив прогонов</NavLink>
         </nav>
       </header>

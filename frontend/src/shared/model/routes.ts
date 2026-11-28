@@ -3,6 +3,7 @@ type MapEvent = { event_id: string; started_at: string };
 export const routes = {
   plan: "/",
   live: "/live",
+  runControl: "/runs",
   archive: "/archive",
   summary: "/runs/:runId/summary",
   summaryFor(runId: string) {

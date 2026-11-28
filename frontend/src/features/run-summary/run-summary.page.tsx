@@ -1,5 +1,6 @@
 import { Alert, Anchor, Button, Stack, Text, Title } from "@mantine/core";
 import { Link, useParams } from "react-router-dom";
+import { RunExport } from "@/features/run-export";
 import { rqClient } from "@/shared/api/instance";
 import { routes } from "@/shared/model/routes";
 
@@ -24,7 +25,7 @@ export function Component() {
         query.state.data?.summary.state === "running" ? 5000 : false,
     },
   );
-  const summary = live.data?.summary;
+  const snapshot = live.data;
   return (
     <Stack>
       <Title order={2}>Сводка прогона {runId}</Title>
@@ -40,15 +41,18 @@ export function Component() {
           </Button>
         </Alert>
       )}
-      {summary && (
+      {snapshot && (
         <>
           <Text>
-            На линии · {summary.buses_on_line} · Открытые сходы ·{" "}
-            {summary.open_deviations}
+            На линии · {snapshot.summary.buses_on_line} · Открытые сходы ·{" "}
+            {snapshot.summary.open_deviations}
           </Text>
+          <RunExport key={runId} runId={runId} assignments={snapshot.buses} />
           <Title order={3}>Последние события</Title>
-          {summary.recent_events.length === 0 && <Text>Пока нет событий.</Text>}
-          {summary.recent_events.map((event) => (
+          {snapshot.summary.recent_events.length === 0 && (
+            <Text>Пока нет событий.</Text>
+          )}
+          {snapshot.summary.recent_events.map((event) => (
             <Anchor
               component={Link}
               key={JSON.stringify([event.run_trip_id, event.event_id])}

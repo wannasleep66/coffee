@@ -14,6 +14,10 @@ const router = createBrowserRouter([
           { index: true, element: <RoutePlan /> },
           { path: routes.live, lazy: () => import("@/features/map/live.page") },
           {
+            path: routes.runControl,
+            lazy: () => import("@/features/run-control/run-control.page"),
+          },
+          {
             path: routes.archive,
             lazy: () => import("@/features/run-archive/run-archive.page"),
           },
