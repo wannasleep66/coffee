@@ -1,6 +1,7 @@
 import type { StyleSpecification } from "maplibre-gl";
 
 export type Basemap = "streets" | "scheme";
+export const cityView = { longitude: 65.54, latitude: 57.15, zoom: 13 };
 
 function scheme(dark: boolean): StyleSpecification {
   const background = dark ? "#202e3b" : "#eaf0f0";

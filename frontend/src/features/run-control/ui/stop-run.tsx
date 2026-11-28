@@ -42,10 +42,7 @@ export function StopRun({
         queryKey: ["get", "/api/runs/{run_id}", { params }],
       });
     } finally {
-      await Promise.all([
-        client.invalidateQueries({ queryKey: ["get", "/api/runs"] }),
-        client.invalidateQueries({ queryKey: ["running-runs"] }),
-      ]);
+      await client.invalidateQueries({ queryKey: ["get", "/api/runs"] });
       busy.current = false;
     }
   }
@@ -59,7 +56,7 @@ export function StopRun({
           setOpened(true);
         }}
       >
-        Завершить прогон
+        Завершить
       </Button>
       <Modal
         size={500}
@@ -90,7 +87,7 @@ export function StopRun({
               disabled={!online}
               onClick={() => void confirm()}
             >
-              Завершить прогон
+              Завершить
             </Button>
           </Group>
         </Stack>

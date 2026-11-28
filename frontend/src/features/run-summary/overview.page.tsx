@@ -20,7 +20,7 @@ export function Component() {
   );
   const active = runs.data?.items[0];
   return (
-    <SummaryPanel>
+    <SummaryPanel runId={active?.run_id}>
       <QueryStatus
         query={runs}
         source="Активный прогон"

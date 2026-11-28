@@ -1,5 +1,10 @@
 import { SectionPage } from "./section-page";
-import { createBrowserRouter, RouterProvider } from "react-router-dom";
+import {
+  createBrowserRouter,
+  Navigate,
+  replace,
+  RouterProvider,
+} from "react-router-dom";
 import { routes } from "@/shared/model/routes";
 import App from "./app";
 import { MapShell, PlanPanel } from "./map-shell";
@@ -8,11 +13,11 @@ const router = createBrowserRouter([
   {
     element: <App />,
     children: [
+      { index: true, element: <Navigate to={routes.plan} replace /> },
       {
-        path: routes.plan,
         element: <MapShell />,
         children: [
-          { index: true, element: <PlanPanel /> },
+          { path: routes.plan, element: <PlanPanel /> },
           {
             path: routes.overview,
             element: (
@@ -24,12 +29,13 @@ const router = createBrowserRouter([
           },
           {
             path: routes.live,
-            element: (
-              <SectionPage
-                name="Эфир"
-                load={() => import("@/features/map/live.page")}
-              />
-            ),
+            loader: ({ request }) => {
+              const { searchParams } = new URL(request.url);
+              const runId = searchParams.get("run_id")?.trim();
+              if (runId)
+                return replace(routes.observationFor(runId, searchParams));
+              return replace(routes.plan);
+            },
           },
           {
             path: routes.runControl,
@@ -50,6 +56,15 @@ const router = createBrowserRouter([
             ),
           },
           {
+            path: routes.recording,
+            element: (
+              <SectionPage
+                name="Запись прогона"
+                load={() => import("@/features/run-archive/recording.page")}
+              />
+            ),
+          },
+          {
             path: routes.analytics,
             element: (
               <SectionPage
@@ -62,7 +77,7 @@ const router = createBrowserRouter([
             path: routes.summary,
             element: (
               <SectionPage
-                name="Сводка прогона"
+                name="Сводка"
                 load={() => import("@/features/run-summary/run-summary.page")}
               />
             ),

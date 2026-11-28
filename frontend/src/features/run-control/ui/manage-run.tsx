@@ -1,7 +1,7 @@
+import { LiveMapButton } from "@/features/map";
 import { CollapsibleList } from "@/shared/ui/collapsible-list";
 import {
   Alert,
-  Anchor,
   Button,
   Group,
   Modal,
@@ -174,9 +174,7 @@ export function ManageRun({
             Черновик сохранится.
           </Text>
           <Group>
-            <Anchor component={Link} to={routes.liveFor(model.run.run_id)}>
-              Открыть эфир
-            </Anchor>
+            <LiveMapButton runId={model.run.run_id} />
             <StopRun key={model.run.run_id} runId={model.run.run_id} />
           </Group>
         </Stack>

@@ -22,10 +22,6 @@ export function ImportTrack({ close }: { close: () => void }) {
   const navigate = useNavigate();
   const [editor, setEditor] = useState<Assignment | null>(null);
   const trip = catalog.selectedTrip(model.assignment);
-  function back() {
-    if (editor) setEditor(null);
-    else if (!model.pending) close();
-  }
   async function openReport() {
     const result = await model.importTrack();
     if (result) void navigate(routes.reportFor(result.runId, result.runTripId));
@@ -33,7 +29,7 @@ export function ImportTrack({ close }: { close: () => void }) {
   return (
     <Modal
       opened
-      onClose={back}
+      onClose={close}
       size={502}
       radius={16}
       padding="lg"
@@ -44,10 +40,7 @@ export function ImportTrack({ close }: { close: () => void }) {
           {editor ? "План рейса" : "Импорт GPS-трека"}
         </Text>
       }
-      closeButtonProps={{
-        "aria-label": editor ? "Назад" : "Закрыть окно",
-        disabled: model.pending,
-      }}
+      closeButtonProps={{ disabled: model.pending }}
       closeOnEscape={!model.pending}
       closeOnClickOutside={!model.pending}
     >
@@ -60,7 +53,7 @@ export function ImportTrack({ close }: { close: () => void }) {
             catalog={catalog}
           />
           <Group justify="flex-end">
-            <Button variant="default" onClick={back}>
+            <Button variant="default" onClick={() => setEditor(null)}>
               Отмена
             </Button>
             <Button
@@ -128,7 +121,7 @@ export function ImportTrack({ close }: { close: () => void }) {
             </Alert>
           )}
           <Group justify="flex-end">
-            <Button variant="default" disabled={model.pending} onClick={back}>
+            <Button variant="default" disabled={model.pending} onClick={close}>
               Отмена
             </Button>
             <Button

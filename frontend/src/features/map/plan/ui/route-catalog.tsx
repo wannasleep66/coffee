@@ -3,12 +3,18 @@ import { SearchInput } from "@/shared/ui/search-input";
 import { UnstyledButton } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useQueries } from "@tanstack/react-query";
+import type { FeatureCollection, LineString } from "geojson";
+import { GeoJsonLayer } from "@/shared/ui/map";
+import { MapLayers } from "../../ui/map-layers";
+import { useMapColors } from "../../model/use-map-colors";
 import type { MethodResponse } from "openapi-fetch";
 import { rqClient, type fetchClient } from "@/shared/api/instance";
 import { QueryStatus } from "@/shared/ui/query-status";
 import classes from "./route-plan.module.css";
 
 type Routes = MethodResponse<typeof fetchClient, "get", "/api/routes">;
+
+const catalogLayer = "catalog-routes";
 
 function terminals(route: Routes[number]) {
   const [first, second] = route.directions;
@@ -39,8 +45,9 @@ export function RouteCatalog({
   routes: Routes;
   search: string;
   setSearch: (value: string) => void;
-  open: (id: string) => void;
+  open: (id: string, directionId?: string) => void;
 }) {
+  const colors = useMapColors();
   const [needle] = useDebouncedValue(
     search.trim().toLocaleLowerCase("ru"),
     150,
@@ -49,10 +56,7 @@ export function RouteCatalog({
     ("Маршрут " + route.name + " " + terminals(route))
       .toLocaleLowerCase("ru")
       .includes(needle);
-  // The catalogue contains termini. Read the direction only to search intermediate stops.
-  const directions = routes
-    .filter((route) => !directMatch(route))
-    .flatMap((route) => route.directions);
+  const directions = routes.flatMap((route) => route.directions);
   const reads = useQueries({
     queries: directions.map((d) =>
       rqClient.queryOptions(
@@ -75,8 +79,45 @@ export function RouteCatalog({
   const filtered = routes.filter(
     (route) => directMatch(route) || matches.has(route.route_id),
   );
+  const routeIds = new Set(filtered.map((route) => route.route_id));
+  const lines: FeatureCollection<LineString> = {
+    type: "FeatureCollection",
+    features: reads.flatMap(({ data }) =>
+      data && routeIds.has(data.route_id)
+        ? [
+            {
+              type: "Feature",
+              geometry: data.geometry,
+              properties: {
+                routeId: data.route_id,
+                directionId: data.direction_id,
+              },
+            },
+          ]
+        : [],
+    ),
+  };
   return (
     <>
+      <MapLayers
+        interactiveLayerIds={[catalogLayer]}
+        onClick={(event) => {
+          const props = event.features?.[0]?.properties;
+          if (
+            typeof props?.routeId === "string" &&
+            typeof props.directionId === "string"
+          )
+            open(props.routeId, props.directionId);
+        }}
+      >
+        <GeoJsonLayer
+          id={catalogLayer}
+          type="line"
+          data={lines}
+          layout={{ "line-cap": "round", "line-join": "round" }}
+          paint={{ "line-color": colors.timetable, "line-width": 5.2 }}
+        />
+      </MapLayers>
       <SearchInput
         aria-label="Поиск по номеру или остановке"
         placeholder="Поиск по номеру или остановке"
@@ -109,8 +150,8 @@ export function RouteCatalog({
                 " → " +
                 directions[i].to_stop_name
               }
-              loading="Ищем остановку в направлении…"
-              failure="Не удалось проверить остановки направления."
+              loading="Загружаем трассу и остановки…"
+              failure="Не удалось загрузить трассу и остановки направления."
             />
           ),
       )}

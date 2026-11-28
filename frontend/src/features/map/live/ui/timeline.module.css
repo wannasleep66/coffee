@@ -89,3 +89,13 @@
     height: 26px;
   }
 }
+
+@media (max-width: 700px) and (max-height: 480px) and (orientation: landscape) {
+  :global(body:has([data-centered-point])) .Clock {
+    left: auto;
+    right: 12px;
+    bottom: calc(80px + env(safe-area-inset-bottom));
+    width: calc(50% - 28px);
+    transform: none;
+  }
+}

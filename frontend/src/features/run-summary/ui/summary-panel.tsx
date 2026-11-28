@@ -1,27 +1,40 @@
-import { Disclosure } from "@/shared/ui/disclosure";
 import { Button } from "@mantine/core";
-import { Link, useNavigate, useOutletContext } from "react-router-dom";
-import { useState, type PropsWithChildren, type ReactNode } from "react";
-import { RunMapPreview, useRunSnapshot } from "@/features/map";
+import {
+  Navigate,
+  Link,
+  useNavigate,
+  useOutletContext,
+} from "react-router-dom";
+import {
+  useEffect,
+  useState,
+  type PropsWithChildren,
+  type ReactNode,
+} from "react";
+import { LiveMapButton, RunMapPreview, useRunSnapshot } from "@/features/map";
 import { RunExport } from "@/features/run-export";
 import { routes } from "@/shared/model/routes";
 import { QueryStatus } from "@/shared/ui/query-status";
 import { SummaryEvents } from "./summary-events";
 import classes from "./summary-panel.module.css";
 
-const states = {
-  running: "Эфир",
-  completed: "Завершён",
-  stopped: "Остановлен",
-  failed: "Ошибка",
-};
-
-export function SummaryPanel({ children }: PropsWithChildren) {
+export function SummaryPanel({
+  children,
+  runId,
+  title = "Сводка",
+}: PropsWithChildren<{ runId?: string; title?: string }>) {
   const { toggle } = useOutletContext<{ toggle: ReactNode }>();
+  useEffect(() => {
+    const previousTitle = document.title;
+    document.title = title;
+    return () => {
+      document.title = previousTitle;
+    };
+  }, [title]);
   return (
     <section className={classes.SummaryPanel}>
       <header>
-        <h1>Сводка</h1>
+        <h1 title={runId}>{title}</h1>
         {toggle}
       </header>
       {children}
@@ -41,6 +54,8 @@ export function Dashboard({
   const navigate = useNavigate();
   const snapshot = query.data;
   const summary = snapshot?.summary;
+  if (summary && summary.state !== "running")
+    return overview ? null : <Navigate replace to={routes.overview} />;
   return (
     <>
       <QueryStatus
@@ -55,6 +70,7 @@ export function Dashboard({
           data-expanded={mobileDetails || undefined}
         >
           <RunMapPreview
+            key={runId}
             focus={overview ? (plansReady ? "initial" : "none") : "run"}
             snapshot={snapshot}
             plans={plans}
@@ -62,49 +78,26 @@ export function Dashboard({
               void navigate(routes.liveFor(runId, bus.run_trip_id))
             }
           />
-          <Disclosure
-            controlProps={{
-              className: classes.Status,
-              title: "Действия с прогоном",
-            }}
-            label={
-              <span
-                className={classes.StatusLabel}
-                data-live={summary.state === "running" || undefined}
-              >
-                {states[summary.state]} ·{" "}
-                <time dateTime={summary.simulation_at}>
-                  {clock(summary.simulation_at)}
-                </time>
-              </span>
-            }
-          >
-            <div className={classes.Actions}>
-              <Button
-                component={Link}
-                to={routes.liveFor(runId)}
-                variant="default"
-                size="xs"
-              >
-                Карта прогона
-              </Button>
-              <RunExport key={runId} runId={runId} />
-              {snapshot.open_episodes.map(({ run_trip_id, episode }) => (
-                <Link
-                  key={run_trip_id + "/" + episode.event_id}
-                  to={routes.eventOnMap(runId, run_trip_id, episode)}
-                >
-                  Сход · автобус{" "}
-                  {
-                    snapshot.buses.find(
-                      (bus) => bus.run_trip_id === run_trip_id,
-                    )?.bus_id
-                  }{" "}
-                  · {clock(episode.started_at, run_trip_id)}
-                </Link>
-              ))}
-            </div>
-          </Disclosure>
+          <time dateTime={summary.simulation_at} title="Время симуляции">
+            {clock(summary.simulation_at)}
+          </time>
+          <div className={classes.Actions}>
+            <LiveMapButton runId={runId} />
+            <RunExport key={runId} runId={runId} />
+          </div>
+          {snapshot.open_episodes.map(({ run_trip_id, episode }) => (
+            <Link
+              key={run_trip_id + "/" + episode.event_id}
+              to={routes.eventOnMap(runId, run_trip_id, episode)}
+            >
+              Сход · автобус{" "}
+              {
+                snapshot.buses.find((bus) => bus.run_trip_id === run_trip_id)
+                  ?.bus_id
+              }{" "}
+              · {clock(episode.started_at, run_trip_id)}
+            </Link>
+          ))}
           <dl className={classes.Metrics}>
             <div>
               <dt>На линии</dt>

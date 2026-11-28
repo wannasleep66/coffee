@@ -152,26 +152,26 @@
   background: light-dark(#fceaf0, #402734);
 }
 .Event [data-tone="gap"],
-.BusPin[data-lost] span {
+.BusPin[data-tone="gap"] span {
   background: light-dark(#fff1dd, #483320);
   color: light-dark(#935911, #ffd392);
 }
 .StopPin {
   display: block;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: 0;
   border-radius: 50%;
   cursor: pointer;
   background: transparent;
 }
-.StopPin:hover,
-.StopPin:focus-visible,
-.StopPin[aria-pressed="true"] {
-  outline: 2px solid #1688e2;
-  background: rgb(13 114 208 / 12%);
+.StopPin:hover {
+  box-shadow: inset 0 0 0 2px var(--mantine-color-blue-filled);
 }
-.BusPin span,
+.StopPin:focus-visible {
+  outline: 2px dashed var(--mantine-color-text);
+  outline-offset: -2px;
+}
 .Boundary {
   color: var(--mantine-color-text);
   background: var(--mantine-color-body);
@@ -184,18 +184,62 @@
     sans-serif;
 }
 .BusPin {
+  position: relative;
+  pointer-events: none;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 0;
+  padding: 12px 0 0;
   border: 0;
   background: transparent;
 }
-.BusPin[aria-pressed="true"] span {
-  border-color: var(--mantine-color-blue-filled);
+/* The marker's top anchor is the GPS point. Keep the space beside it clickable for stops. */
+.BusPin::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, -50%);
+  width: 16px;
+  height: 16px;
+  clip-path: circle(50%);
+  pointer-events: auto;
 }
-.BusPin:focus-visible {
+.BusPin span::before {
+  content: "";
+  flex: none;
+  width: 21px;
+  height: 21px;
+  mask: url("./ui/assets/bus.svg") center / contain no-repeat;
+  background: currentColor;
+}
+.BusPin span {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  border: 1px solid currentColor;
+  box-shadow: 0 1px 3px #15263833;
+  min-height: 23px;
+  padding: 2px 7px 2px 4px;
+  border-radius: 7px;
+  font:
+    600 12px/15px Roboto,
+    Arial,
+    sans-serif;
+  color: light-dark(#15684e, #8ce2be);
+  background: light-dark(#e6f5ed, #173d35);
+}
+.BusPin[data-tone="deviation"] span {
+  color: light-dark(#aa3344, #ffabb7);
+  background: light-dark(#fcebf0, #482a37);
+}
+.BusPin[aria-pressed="true"] span {
+  outline: 2px solid var(--mantine-color-blue-filled);
+}
+.BusPin:focus-visible span {
   outline: 2px solid var(--mantine-color-blue-filled);
 }
 .Boundary {
@@ -281,4 +325,18 @@
 }
 .VisitList button:hover {
   text-decoration: underline;
+}
+
+.RouteLabel {
+  cursor: pointer;
+  display: block;
+  padding: 2px 8px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 6px;
+  background: var(--mantine-color-body);
+  color: light-dark(#40556a, #c2d1de);
+  font:
+    700 11px/16px Roboto,
+    Arial,
+    sans-serif;
 }

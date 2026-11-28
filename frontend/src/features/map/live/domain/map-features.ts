@@ -1,12 +1,42 @@
-import type { FeatureCollection, Point, MultiLineString } from "geojson";
-import type { Bus, LiveRun } from "./live-run";
+import type { RunSchemas } from "@/shared/api/schema";
+import type {
+  FeatureCollection,
+  LineString,
+  Point,
+  MultiLineString,
+} from "geojson";
+import type { Bus, LiveRun, Track } from "./live-run";
 import { trackGeometry } from "./track-geometry";
 
-export function colorKey(id: string) {
-  let hash = 0;
-  for (const character of id)
-    hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
-  return hash;
+export const primaryRouteLayer = "live-plans";
+export const secondaryRouteLayer = "live-other-routes";
+// The solid casing gives even dashed routes a continuous click target.
+export const routePickLayers = [
+  primaryRouteLayer + "-casing",
+  secondaryRouteLayer + "-casing",
+];
+
+export function routeFeatures(
+  plans: Pick<RunSchemas["PlanSnapshot"], "route_id" | "geometry">[],
+): FeatureCollection<LineString> {
+  return {
+    type: "FeatureCollection",
+    features: plans.map((plan) => ({
+      type: "Feature",
+      geometry: plan.geometry,
+      properties: { routeId: plan.route_id },
+    })),
+  };
+}
+
+export function busTone(bus: Bus, track?: Track) {
+  if (bus.connection === "lost") return "gap";
+  if (
+    track &&
+    Array.from(track.episodes.values()).some((episode) => !episode.ended_at)
+  )
+    return "deviation";
+  return "track";
 }
 
 function collection<T extends MultiLineString | Point>(): FeatureCollection<T> {
@@ -29,7 +59,6 @@ export function trackFeatures(tripTracks: LiveRun["tracks"], maxGapMs: number) {
         type: "Feature",
         properties: {
           runTripId: id,
-          colorKey: colorKey(id),
           eventId: section.eventId,
           from: section.from,
           to: section.to,
@@ -56,7 +85,7 @@ export function trackFeatures(tripTracks: LiveRun["tracks"], maxGapMs: number) {
   return { tracks, deviations, uncertain, marks, gaps };
 }
 
-export function busFeatures(buses: Bus[]) {
+export function busFeatures({ buses, tracks }: LiveRun) {
   const markers = collection<Point>();
   for (const bus of buses) {
     if (!bus.last_point) continue;
@@ -64,8 +93,7 @@ export function busFeatures(buses: Bus[]) {
       type: "Feature",
       properties: {
         id: bus.run_trip_id,
-        colorKey: colorKey(bus.run_trip_id),
-        lost: bus.connection === "lost",
+        tone: busTone(bus, tracks.get(bus.run_trip_id)),
       },
       geometry: { type: "Point", coordinates: bus.last_point.coordinates },
     });

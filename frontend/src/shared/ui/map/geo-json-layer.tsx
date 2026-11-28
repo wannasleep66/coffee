@@ -38,6 +38,7 @@ export function GeoJsonLayer({ data, promoteId, ...layer }: GeoJsonLayerProps) {
     <Source
       key={JSON.stringify([layer.id, promoteId])}
       promoteId={promoteId}
+      tolerance={layer.type === "line" ? 0 : undefined}
       type="geojson"
       data={data}
     >

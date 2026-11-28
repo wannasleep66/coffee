@@ -5,6 +5,7 @@ const validation = z.object({
     z.object({
       loc: z.array(z.union([z.number(), z.string()])),
       msg: z.string(),
+      type: z.string().optional(),
     }),
   ),
 });
@@ -29,9 +30,19 @@ const reasons: Record<string, string> = {
 export function commandError(error: unknown) {
   const issue = validation.safeParse(error);
   if (issue.success)
-    return issue.data.detail
-      .map(({ loc, msg }) => loc.slice(1).join(".") + " — " + msg)
-      .join("\n");
+    return [
+      ...new Set(
+        issue.data.detail.map(({ loc, msg, type }) => {
+          if (
+            type === "extra_forbidden" &&
+            loc.at(-3) === "assignments" &&
+            loc.at(-1) === "repeat_forever"
+          )
+            return "Эта версия сервера не поддерживает повтор кругов. Для разового рейса отключите повтор в окне «Маршруты и рейсы».";
+          return loc.slice(1).join(".") + " — " + msg;
+        }),
+      ),
+    ].join("\n");
   const domain = z.object({ code: z.string() }).safeParse(error);
   if (domain.success) return reasons[domain.data.code] ?? domain.data.code;
   if (error instanceof Error) return error.message;

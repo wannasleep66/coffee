@@ -3,13 +3,14 @@ import type { PaddingOptions } from "maplibre-gl";
 
 export type FocusInsets = Required<PaddingOptions>;
 
-// Panels only affect where a selected feature is framed.
-export const CameraInsets = createContext<FocusInsets>({
+export const noInsets: FocusInsets = {
   left: 0,
   right: 0,
   top: 0,
   bottom: 0,
-});
+};
+
+export const CameraInsets = createContext<FocusInsets>(noInsets);
 
 export const CameraMoved = createContext<RefObject<boolean>>({
   current: false,

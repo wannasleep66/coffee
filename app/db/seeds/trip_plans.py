@@ -1,5 +1,6 @@
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -78,6 +79,8 @@ class OsmDirection:
     stops: tuple[int, ...]
     plan: tuple[OsmEdge, ...]
     detour: tuple[OsmEdge, ...]
+    number: int | None = None
+    minutes: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -686,22 +689,57 @@ def build_tyumen_catalog() -> CatalogSeed:
         Path(__file__).with_name("tyumen_routes.json").read_bytes()
     )
     legacy = build_urban_catalog()
+    routes = list(legacy.routes)
+    trips = list(legacy.trips)
+    original = {plan.direction_id: plan for plan in legacy.directions}
     directions: list[DirectionSeed] = []
     road_edges: list[RoadSegment] = []
-    for old in legacy.directions:
-        route = source.directions[old.direction_id]
-        edges = _osm_edges(old.direction_id, route, source.nodes)
+    for direction_id, route in source.directions.items():
+        for path in (route.plan, route.detour):
+            if not path or any(a[2][-1] != b[2][0] for a, b in pairwise(path)):
+                msg = f"Disconnected OSM path in {direction_id}"
+                raise ValueError(msg)
+        edges = _osm_edges(direction_id, route, source.nodes)
         road_edges.extend(edges)
+        if route.number is None:
+            old = original[direction_id]
+            route_id = old.route_id
+            visit_ids = tuple(visit.visit_id for visit in old.visits)
+        else:
+            route_id = f"r{route.number}"
+            routes.append(RouteSeed(route_id, f"№ {route.number}"))
+            visit_ids = tuple(f"{direction_id}-v{i}" for i in range(len(route.stops)))
+            departure = _dt(2026, 11, 28, 8, 0)
+            trips.append(
+                TripSeed(
+                    f"{direction_id}-0800",
+                    direction_id,
+                    departure,
+                    tuple(
+                        ScheduleItem(
+                            visit_id,
+                            "departure" if i == 0 else "arrival",
+                            departure + timedelta(minutes=minutes),
+                            "estimated",
+                        )
+                        for i, (visit_id, minutes) in enumerate(
+                            zip(visit_ids, route.minutes, strict=True)
+                        )
+                    ),
+                )
+            )
         directions.append(
-            replace(
-                old,
+            DirectionSeed(
+                direction_id=direction_id,
+                route_id=route_id,
+                timezone=URBAN_TIMEZONE,
                 plan_version="osm-tyumen-v1",
                 from_stop_name=source.stops[route.stops[0]],
                 to_stop_name=source.stops[route.stops[-1]],
                 geometry=merge_edge_geometries(tuple(e for e in edges if e.on_plan)),
                 visits=tuple(
-                    replace(visit, stop_id=f"osm-{node_id}")
-                    for visit, node_id in zip(old.visits, route.stops, strict=True)
+                    DirectionVisit(visit_id, f"osm-{node_id}")
+                    for visit_id, node_id in zip(visit_ids, route.stops, strict=True)
                 ),
             )
         )
@@ -710,6 +748,8 @@ def build_tyumen_catalog() -> CatalogSeed:
     )
     return replace(
         legacy,
+        routes=tuple(routes),
+        trips=tuple(trips),
         directions=tuple(directions),
         stops=tuple(
             StopPoint(f"osm-{node_id}", name, source.nodes[node_id])
@@ -773,9 +813,7 @@ async def seed_trip_plans(session: AsyncSession) -> bool:
 async def _insert_catalog(session: AsyncSession, catalog: CatalogSeed) -> bool:
     routes = [Route(route_id=r.route_id, name=r.name) for r in catalog.routes]
     session.add_all(routes)
-    session.add_all(_stop_row(stop) for stop in catalog.stops)
-    session.add_all(_road_node_row(node) for node in catalog.road_nodes)
-    await session.flush()
+    await _insert_osm_references(session, catalog.stops, catalog.road_nodes)
 
     directions: list[Direction] = []
     visits: list[Visit] = []
@@ -941,9 +979,10 @@ async def _update_demo_directions(session: AsyncSession, catalog: CatalogSeed) -
         )
         .with_for_update()
     )
+    originals = list(rows)
     eligible = {
         row.direction_id: row
-        for row in rows
+        for row in originals
         if _matches_legacy(
             row,
             old_plans[row.direction_id],
@@ -951,8 +990,43 @@ async def _update_demo_directions(session: AsyncSession, catalog: CatalogSeed) -
             old_stops,
         )
     }
-    if not eligible:
+    recognized = bool(eligible) or any(
+        _matches_legacy(
+            row,
+            new_plans[row.direction_id],
+            tuple(e for e in catalog.road_edges if e.direction_id == row.direction_id),
+            {stop.stop_id: stop for stop in catalog.stops},
+        )
+        for row in originals
+    )
+    if not recognized:
         return False
+    existing_routes = set(await session.scalars(select(Route.route_id)))
+    additions = tuple(
+        r
+        for r in catalog.routes
+        if r.route_id not in existing_routes and r not in legacy.routes
+    )
+    if additions:
+        route_ids = {r.route_id for r in additions}
+        plans = tuple(d for d in catalog.directions if d.route_id in route_ids)
+        ids = {d.direction_id for d in plans}
+        new_edges = tuple(e for e in catalog.road_edges if e.direction_id in ids)
+        stop_ids = {v.stop_id for d in plans for v in d.visits}
+        nodes = {n for e in new_edges for n in (e.from_node_id, e.to_node_id)}
+        await _insert_catalog(
+            session,
+            CatalogSeed(
+                additions,
+                tuple(s for s in catalog.stops if s.stop_id in stop_ids),
+                plans,
+                tuple(t for t in catalog.trips if t.direction_id in ids),
+                tuple(n for n in catalog.road_nodes if n.node_id in nodes),
+                new_edges,
+            ),
+        )
+    if not eligible:
+        return bool(additions)
 
     edges = tuple(e for e in catalog.road_edges if e.direction_id in eligible)
     node_ids = {node for e in edges for node in (e.from_node_id, e.to_node_id)}

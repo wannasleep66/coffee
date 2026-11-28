@@ -1,13 +1,14 @@
 import { Marker } from "react-map-gl/maplibre";
 import { Tooltip } from "@mantine/core";
 import type { RunSchemas } from "@/shared/api/schema";
-import type { Bus } from "../../domain/live-run";
-import { useMapColors } from "../../../model/use-map-colors";
-import { colorKey } from "../../domain/map-features";
+import type { Bus, LiveRun } from "../../domain/live-run";
+
+import { busTone } from "../../domain/map-features";
 import classes from "../../live-traffic.module.css";
 
 export function MapMarkers({
   buses,
+  tracks,
   stops,
   selectedStop,
   selectedBus,
@@ -17,10 +18,11 @@ export function MapMarkers({
   timezone,
 }: {
   buses: Bus[];
+  tracks: LiveRun["tracks"];
   stops: RunSchemas["PlanSnapshot"]["stops"];
   selectedStop: string | null;
   selectedBus: string | null;
-  selectBus: (bus: Bus) => void;
+  selectBus?: (bus: Bus) => void;
   selectStop: (id: string) => void;
   episode?: RunSchemas["Episode"];
   timezone?: string;
@@ -52,11 +54,14 @@ export function MapMarkers({
           </Tooltip>
         </Marker>
       ))}
-      <BusMarkers
-        buses={buses}
-        selectedBus={selectedBus}
-        selectBus={selectBus}
-      />
+      {selectBus && (
+        <BusMarkers
+          buses={buses}
+          tracks={tracks}
+          selectedBus={selectedBus}
+          selectBus={selectBus}
+        />
+      )}
       {episode &&
         (
           [
@@ -94,16 +99,17 @@ export function MapMarkers({
   );
 }
 
-export function BusMarkers({
+function BusMarkers({
   buses,
+  tracks,
   selectedBus,
   selectBus,
 }: {
   buses: Bus[];
+  tracks: LiveRun["tracks"];
   selectedBus: string | null;
   selectBus: (bus: Bus) => void;
 }) {
-  const colors = useMapColors();
   return buses.map(
     (bus) =>
       bus.last_point && (
@@ -112,54 +118,21 @@ export function BusMarkers({
           longitude={bus.last_point.coordinates[0]}
           latitude={bus.last_point.coordinates[1]}
           anchor="top"
-          offset={[0, -14]}
+          style={{
+            pointerEvents: "none",
+            zIndex: bus.run_trip_id === selectedBus ? 2 : 1,
+          }}
         >
           <button
             className={classes.BusPin}
             aria-pressed={bus.run_trip_id === selectedBus}
-            data-lost={bus.connection === "lost" || undefined}
+            data-tone={busTone(bus, tracks.get(bus.run_trip_id))}
             aria-label={"Автобус " + bus.bus_id + " на карте"}
             onClick={(e) => {
               e.stopPropagation();
               selectBus(bus);
             }}
           >
-            <svg
-              aria-hidden="true"
-              width="28"
-              height="28"
-              viewBox="0 0 28 28"
-              style={{
-                color:
-                  bus.connection === "lost"
-                    ? colors.gap
-                    : buses.length > 1
-                      ? colors.buses[
-                          colorKey(bus.run_trip_id) % colors.buses.length
-                        ]
-                      : colors.track,
-              }}
-            >
-              <rect
-                x="1"
-                y="1"
-                width="26"
-                height="26"
-                rx="8"
-                fill="currentColor"
-                stroke="white"
-                strokeWidth="2"
-              />
-              <g
-                fill="none"
-                stroke="white"
-                strokeWidth="1.6"
-                strokeLinejoin="round"
-              >
-                <rect x="7.5" y="5" width="13" height="15" rx="3" />
-                <path d="M8 14h12M14 6v8M9 20v3m10-3v3M10 17h2m4 0h2" />
-              </g>
-            </svg>
             <span>
               {bus.bus_id}
               {bus.connection === "lost" && " · БЕЗ GPS"}

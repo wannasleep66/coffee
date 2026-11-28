@@ -27,7 +27,7 @@ export function DirectionLayers({
     id: "direction-path",
     data: plan.geometry,
     layout: { "line-join": "round", "line-cap": "round" } as const,
-    paint: { "line-color": colors.plan, "line-width": 5 },
+    paint: { "line-color": colors.timetable, "line-width": 5.2 },
   };
   return (
     <>
@@ -39,43 +39,26 @@ export function DirectionLayers({
         )}
       </Focusable>
       {showStops && (
-        <Focusable target={selection}>
-          {selection && (
-            <GeoJsonLayer
-              id="selected-stop-halo"
-              type="circle"
-              data={selection.geometry}
-              paint={{
-                "circle-radius": 16,
-                "circle-color": colors.plan,
-                "circle-opacity": 0.22,
-              }}
-            />
-          )}
+        <Focusable target={selection} pointSelection={selection}>
           <GeoJsonLayer
             id={stopLayerId}
             type="circle"
             promoteId="stopId"
             data={plan.markers}
             paint={{
-              "circle-radius": 5,
-              "circle-color": selection
-                ? [
-                    "case",
-                    ["==", ["id"], selection.id],
-                    colors.plan,
-                    colors.stop,
-                  ]
-                : colors.stop,
+              "circle-radius": selection
+                ? ["case", ["==", ["id"], selection.id], 8, 4.5]
+                : 4.5,
+              "circle-color": colors.stop,
               "circle-stroke-color": selection
                 ? [
                     "case",
                     ["==", ["id"], selection.id],
-                    colors.stop,
-                    colors.plan,
+                    colors.selected,
+                    colors.stopRing,
                   ]
-                : colors.plan,
-              "circle-stroke-width": 2.5,
+                : colors.stopRing,
+              "circle-stroke-width": 2,
             }}
           />
         </Focusable>

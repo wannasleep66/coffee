@@ -5,6 +5,19 @@ import type { Simulation, TrackImport } from "../domain/settings";
 type Request = Simulation | TrackImport | { source_run_id: string };
 
 function requestBody(request: Request) {
+  if ("assignments" in request) {
+    return {
+      body: request,
+      bodySerializer: () =>
+        JSON.stringify({
+          ...request,
+          assignments: request.assignments.map(
+            ({ repeat_forever, ...assignment }) =>
+              repeat_forever ? { ...assignment, repeat_forever } : assignment,
+          ),
+        }),
+    };
+  }
   if (!("file" in request)) return { body: request };
 
   const { file, rules, ...assignment } = request;

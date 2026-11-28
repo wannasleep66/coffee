@@ -23,13 +23,18 @@ const sections = [
   {
     label: "Карта",
     path: routes.plan,
-    paths: [routes.plan, routes.live],
+    paths: [routes.plan],
     icon: "m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3z M9 3v15 M15 6v15",
   },
   {
     label: "Прогоны",
     path: routes.archive,
-    paths: [routes.archive, routes.runControl, routes.tripReport],
+    paths: [
+      routes.archive,
+      routes.recording,
+      routes.runControl,
+      routes.tripReport,
+    ],
     icon: "M15 4H8a4 4 0 0 0 0 8h8a4 4 0 0 1 0 8H9 M21 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M7 20a2 2 0 1 1-4 0 2 2 0 0 1 4 0",
   },
   {
@@ -48,7 +53,11 @@ export function MapShell() {
   )!;
   const [collapsedPath, setCollapsedPath] = useState<string | null>(null);
   const planOpen = pathname === routes.plan;
-  const liveOpen = pathname === routes.live;
+  const observingRun =
+    Boolean(matchPath(routes.summary, pathname)) &&
+    new URLSearchParams(search).get("view") === "map";
+  const liveOpen =
+    observingRun || Boolean(matchPath(routes.recording, pathname));
   const reportOpen = Boolean(matchPath(routes.tripReport, pathname));
   const draftOpen = pathname === routes.runControl;
   const archiveOpen = pathname === routes.archive;
@@ -76,7 +85,7 @@ export function MapShell() {
   return (
     <MapWidget
       planning={pathname === routes.plan}
-      live={pathname === routes.live}
+      live={liveOpen}
       archiveDetail={archiveDetail}
     >
       <nav aria-label="Рабочие разделы" className={classes.Navigation}>
@@ -89,7 +98,11 @@ export function MapShell() {
         {sections.map((section) => (
           <Link
             key={section.path}
-            to={active === section ? pathname + search : section.path}
+            to={
+              active === section && !observingRun
+                ? pathname + search
+                : section.path
+            }
             aria-current={active === section ? "page" : undefined}
             onClick={() => setCollapsedPath(null)}
           >
@@ -102,7 +115,7 @@ export function MapShell() {
       </nav>
       <aside
         className={classes.Panel}
-        data-summary={summaryOpen || undefined}
+        data-summary={(summaryOpen && !observingRun) || undefined}
         data-archive={
           archiveOpen ? (archiveDetail ? "detail" : "list") : undefined
         }
@@ -143,7 +156,9 @@ export function MapShell() {
 }
 
 export function PlanPanel() {
-  return (
-    <RoutePlan panelToggle={useOutletContext<{ toggle: ReactNode }>().toggle} />
-  );
+  const { toggle, expand } = useOutletContext<{
+    toggle: ReactNode;
+    expand: () => void;
+  }>();
+  return <RoutePlan panelToggle={toggle} expand={expand} />;
 }

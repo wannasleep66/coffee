@@ -61,11 +61,7 @@ export function ArchiveSearch({
       styles={{ title: { fontWeight: 700, fontSize: 22 } }}
       size={476}
       radius="lg"
-      closeButtonProps={{
-        "aria-label": "Закрыть фильтры",
-        icon: "Назад",
-        w: 68,
-      }}
+      closeButtonProps={{ "aria-label": "Закрыть фильтры" }}
     >
       <form
         onSubmit={(event) => {

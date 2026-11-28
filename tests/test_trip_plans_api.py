@@ -1623,7 +1623,16 @@ def test_concurrent_trip_plan_seeds_apply_once(
 
     routes_resp = empty_catalog_client.get("/api/routes")
     assert routes_resp.status_code == 200
-    assert len(routes_resp.json()) == 2
+    assert {r["route_id"] for r in routes_resp.json()} == {
+        "r1",
+        "r7",
+        "r8",
+        "r30",
+        "r36",
+        "r55",
+        "r62",
+        "r85",
+    }
     asyncio.run(_clear_catalog())
 
 
@@ -1655,6 +1664,10 @@ def test_seed_preserves_partial_catalog(empty_catalog_client: TestClient) -> Non
         ("d7-loop", "t101", True),
         ("d30-outbound", "t301", False),
         ("d30-inbound", "t302", False),
+        *(
+            (f"d{n}-outbound", f"d{n}-outbound-0800", False)
+            for n in (1, 8, 36, 55, 62, 85)
+        ),
     ],
 )
 def test_osm_catalog_keeps_stops_on_the_road_in_visit_order(
@@ -1740,6 +1753,7 @@ def test_osm_seed_upgrades_only_original_demo_and_keeps_run_snapshot(
     ]
     inbound = next(d for d in directions if d["direction_id"] == "d30-inbound")
     assert inbound["from_stop_name"] == "Своя остановка"
+    assert client.get("/api/trips/d62-outbound-0800/resolved-plan").status_code == 200
 
 
 IMPORT_RULES: dict[str, int | float | bool] = {

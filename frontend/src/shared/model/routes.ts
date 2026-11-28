@@ -1,7 +1,22 @@
 type MapEvent = { event_id: string; started_at: string };
 
+function summaryFor(runId: string) {
+  return `/runs/${encodeURIComponent(runId)}/summary`;
+}
+
+function observationFor(runId: string, params = new URLSearchParams()) {
+  const search = new URLSearchParams(params);
+  search.delete("run_id");
+  if (search.has("at") || search.get("mode") === "replay") {
+    search.delete("view");
+    return `/archive/${encodeURIComponent(runId)}/recording?${search}`;
+  }
+  search.set("view", "map");
+  return summaryFor(runId) + "?" + search;
+}
+
 export const routes = {
-  plan: "/",
+  plan: "/plan",
   overview: "/summary",
   live: "/live",
   runControl: "/runs",
@@ -10,6 +25,7 @@ export const routes = {
   },
   trackImport: "/archive?mode=import",
   archive: "/archive",
+  recording: "/archive/:runId/recording",
   archiveFor(runId: string, listParams?: URLSearchParams) {
     const params = new URLSearchParams(listParams);
     params.set("run_id", runId);
@@ -17,27 +33,25 @@ export const routes = {
   },
   analytics: "/analytics",
   summary: "/runs/:runId/summary",
-  summaryFor(runId: string) {
-    return `/runs/${encodeURIComponent(runId)}/summary`;
-  },
+  summaryFor,
+  observationFor,
   tripReport: "/runs/:runId/trips/:runTripId/report",
   reportFor(runId: string, runTripId: string) {
     return `/runs/${encodeURIComponent(runId)}/trips/${encodeURIComponent(runTripId)}/report`;
   },
   liveFor(runId: string, runTripId?: string) {
-    const params = new URLSearchParams({ run_id: runId });
+    const params = new URLSearchParams();
     if (runTripId) params.set("run_trip_id", runTripId);
-    return "/live?" + params;
+    return observationFor(runId, params);
   },
   eventOnMap(runId: string, runTripId: string, event: MapEvent) {
-    return (
-      "/live?" +
+    return observationFor(
+      runId,
       new URLSearchParams({
-        run_id: runId,
         run_trip_id: runTripId,
         event_id: event.event_id,
         at: event.started_at,
-      })
+      }),
     );
   },
   comparisonFor(runId: string, tripId: string, busId: string) {
@@ -60,24 +74,22 @@ export const routes = {
     },
   ) {
     const params = new URLSearchParams({
-      run_id: event.run_id,
       run_trip_id: event.run_trip_id,
       mode: "replay",
       at: event.started_at,
     });
     if (!("scenario_id" in event)) params.set("event_id", event.event_id);
     else if (event.kind === "gps_loss") params.set("focus", "gap");
-    return "/live?" + params;
+    return observationFor(event.run_id, params);
   },
   recordingFor(runId: string, runTripId?: string) {
-    const params = new URLSearchParams({ run_id: runId, mode: "replay" });
+    const params = new URLSearchParams({ mode: "replay" });
     if (runTripId) params.set("run_trip_id", runTripId);
-    return "/live?" + params;
+    return observationFor(runId, params);
   },
 };
 
 export function readMapLink(params: URLSearchParams) {
-  const runId = params.get("run_id")?.trim() || null;
   const tripId = params.get("run_trip_id")?.trim() || null;
   const eventId = params.get("event_id")?.trim() || null;
   const time = params.get("at");
@@ -88,7 +100,6 @@ export function readMapLink(params: URLSearchParams) {
   if (time !== null && (!zonedTimestamp.test(time) || !Number.isFinite(at)))
     return null;
   if (mode !== null && mode !== "replay") return null;
-  if (!runId && (tripId || mode || time !== null)) return null;
   if (params.has("run_trip_id") && !tripId) return null;
   const completeEvent = eventId && tripId && at !== null;
   if (params.has("event_id") && !completeEvent) return null;
@@ -96,7 +107,6 @@ export function readMapLink(params: URLSearchParams) {
   if (focus !== null && (focus !== "gap" || !tripId || at === null || eventId))
     return null;
   return {
-    runId,
     tripId,
     eventId,
     at,

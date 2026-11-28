@@ -231,11 +231,8 @@ export function ScenarioFields({ model }: { model: Scenario }) {
         opened={choosing || !!editing}
         centered
         onClose={() => {
-          setChoosing(!!editing && !editing.existing);
+          setChoosing(false);
           setEditing(null);
-        }}
-        closeButtonProps={{
-          "aria-label": editing && !editing.existing ? "Назад" : "Закрыть окно",
         }}
         title={editing ? labels[editing.event.kind] : "Добавить событие"}
       >
@@ -307,8 +304,14 @@ export function ScenarioFields({ model }: { model: Scenario }) {
                   Удалить
                 </Button>
               )}
-              <Button variant="default" onClick={() => setEditing(null)}>
-                Отмена
+              <Button
+                variant="default"
+                onClick={() => {
+                  setChoosing(!editing.existing);
+                  setEditing(null);
+                }}
+              >
+                {editing.existing ? "Отмена" : "Назад"}
               </Button>
               <Button
                 disabled={!!problem}

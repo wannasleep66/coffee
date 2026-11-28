@@ -1,3 +1,4 @@
+import { LiveMapButton } from "@/features/map";
 import { Chevron } from "@/shared/ui/chevron";
 import { RunStateChip } from "./ui/run-state-chip";
 import { type ReactNode, useState } from "react";
@@ -80,14 +81,7 @@ function ArchiveList() {
         </Link>
         {run.state === "running" && (
           <Group gap={8} mt={4} className={classes.RunActions}>
-            <Button
-              variant="filled"
-              color="#aa3344"
-              component={Link}
-              to={routes.liveFor(run.run_id)}
-            >
-              Открыть эфир на карте
-            </Button>
+            <LiveMapButton runId={run.run_id} />
             <StopRun runId={run.run_id} variant="default" />
           </Group>
         )}

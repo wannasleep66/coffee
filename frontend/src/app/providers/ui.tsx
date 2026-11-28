@@ -1,5 +1,4 @@
 import "@mantine/core/styles.css";
-import { Chevron } from "@/shared/ui/chevron";
 import {
   createTheme,
   Modal,
@@ -33,7 +32,7 @@ const mapTheme: CSSVariablesResolver = () => ({
 const theme = createTheme({
   components: {
     ModalCloseButton: Modal.CloseButton.extend({
-      defaultProps: { icon: <Chevron />, "aria-label": "Закрыть окно" },
+      defaultProps: { "aria-label": "Закрыть окно" },
     }),
   },
 });

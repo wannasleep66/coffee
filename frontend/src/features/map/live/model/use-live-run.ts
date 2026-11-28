@@ -18,7 +18,7 @@ type Feed = {
 
 export function useLiveRun(runId: string) {
   const queries = useQueryClient();
-  const snapshot = useQuery<LiveRun>({
+  const snapshot = useQuery<LiveRun | null>({
     queryKey: ["live-recording", runId],
     queryFn: skipToken,
     structuralSharing: false,
@@ -31,7 +31,7 @@ export function useLiveRun(runId: string) {
   useEffect(() => {
     const controller = new AbortController();
     const key = ["live-recording", runId];
-    let current = queries.getQueryData<LiveRun>(key);
+    let current = queries.getQueryData<LiveRun | null>(key) ?? undefined;
     let pending: LiveEvent[] = [];
     let historySnapshot: Pick<LiveRun, "at" | "revision"> | undefined;
     let loading = false;
@@ -55,6 +55,10 @@ export function useLiveRun(runId: string) {
           baseline && historySnapshot?.at,
         );
         if (controller.signal.aborted) return;
+        if (snapshot === null) {
+          queries.setQueryData(key, null);
+          return;
+        }
         if (!current || snapshot.revision >= current.revision) {
           current = snapshot;
           historySnapshot = { at: snapshot.at, revision: snapshot.revision };

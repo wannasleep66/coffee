@@ -7,28 +7,43 @@ import {
 import type { LineString, MultiLineString, Point } from "geojson";
 import { useMap } from "react-map-gl/maplibre";
 
-import { CameraInsets, CameraMoved, focusOffset } from "./camera-insets";
+import {
+  CameraInsets,
+  CameraMoved,
+  focusOffset,
+  noInsets,
+} from "./camera-insets";
 
 type FocusTarget = { geometry: Point | LineString | MultiLineString };
 
 export function Focusable({
   target,
   initialOnly = false,
+  framePointWithInsets = false,
+  pointSelection,
   children,
-}: PropsWithChildren<{ target: FocusTarget | null; initialOnly?: boolean }>) {
+}: PropsWithChildren<{
+  target: FocusTarget | null;
+  initialOnly?: boolean;
+  framePointWithInsets?: boolean;
+  pointSelection?: { id: string | number } | null;
+}>) {
   const { current: map } = useMap();
   const insets = useContext(CameraInsets);
   const moved = useContext(CameraMoved);
   const currentInsets = useEffectEvent(() => insets);
   const geometry = target?.geometry;
+  const lineGeometry = geometry?.type === "Point" ? undefined : geometry;
+  const [lng, lat] = geometry?.type === "Point" ? geometry.coordinates : [];
   useEffect(() => {
-    if (!map || !geometry || (initialOnly && moved.current)) return;
+    if (!map || (initialOnly && moved.current)) return;
     const insets = currentInsets();
-    if (geometry.type === "Point") {
-      const [lng, lat] = geometry.coordinates;
-      map.flyTo({
+    if (lng !== undefined && lat !== undefined) {
+      map.easeTo({
+        duration: 200,
         center: [lng, lat],
-        offset: focusOffset(insets),
+        padding: noInsets,
+        offset: framePointWithInsets ? focusOffset(insets) : [0, 0],
         zoom: Math.max(map.getZoom(), 15),
       });
       return () => {
@@ -36,10 +51,11 @@ export function Focusable({
       };
     }
 
+    if (!lineGeometry) return;
     const lines =
-      geometry.type === "LineString"
-        ? [geometry.coordinates]
-        : geometry.coordinates;
+      lineGeometry.type === "LineString"
+        ? [lineGeometry.coordinates]
+        : lineGeometry.coordinates;
     const southwest: [number, number] = [Infinity, Infinity];
     const northeast: [number, number] = [-Infinity, -Infinity];
     for (const line of lines) {
@@ -70,6 +86,15 @@ export function Focusable({
     return () => {
       if (map.isEasing()) map.stop();
     };
-  }, [map, geometry, initialOnly, moved]);
+  }, [
+    map,
+    lng,
+    lat,
+    lineGeometry,
+    initialOnly,
+    pointSelection,
+    framePointWithInsets,
+    moved,
+  ]);
   return children;
 }

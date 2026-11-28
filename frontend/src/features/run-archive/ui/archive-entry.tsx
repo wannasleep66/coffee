@@ -8,6 +8,7 @@ import { StopRun } from "@/features/run-control";
 import { RunExport } from "@/features/run-export";
 import {
   eventNames,
+  LiveMapButton,
   RunMapPreview,
   useRunSnapshot,
   useDetectedEvents,
@@ -98,10 +99,15 @@ export function ArchiveEntry({ runId, back }: { runId: string; back: To }) {
         <>
           {snapshot.data && (
             <RunMapPreview
+              key={runId}
               snapshot={snapshot.data}
               plans={plans}
               selectBus={(bus) =>
-                void navigate(routes.liveFor(runId, bus.run_trip_id))
+                void navigate(
+                  run.state === "running"
+                    ? routes.liveFor(runId, bus.run_trip_id)
+                    : routes.recordingFor(runId, bus.run_trip_id),
+                )
               }
             />
           )}
@@ -117,16 +123,7 @@ export function ArchiveEntry({ runId, back }: { runId: string; back: To }) {
                 Открыть запись с начала
               </Button>
             )}
-            {run.state === "running" && (
-              <Button
-                component={Link}
-                color="#aa3344"
-                variant="filled"
-                to={routes.liveFor(runId)}
-              >
-                Открыть эфир на карте
-              </Button>
-            )}
+            {run.state === "running" && <LiveMapButton runId={runId} />}
             {run.source === "simulation" && (
               <Button
                 component={Link}

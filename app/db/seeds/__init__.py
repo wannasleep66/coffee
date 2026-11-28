@@ -15,7 +15,9 @@ class Seed:
 
 
 SEEDS = {
-    "trip-plans": Seed("Демонстрационный каталог маршрутов № 7 и № 30", seed_trip_plans)
+    "trip-plans": Seed(
+        "Демонстрационный каталог автобусных маршрутов Тюмени", seed_trip_plans
+    )
 }
 
 

@@ -37,12 +37,12 @@ export function useRoutePlan() {
     select(null);
   }
 
-  function selectRoute(id: string | null) {
+  function selectRoute(id: string | null, directionId?: string) {
     setRouteId(id);
     const directions = catalog.data?.find(
       (item) => item.route_id === id,
     )?.directions;
-    selectDirection(directions?.[0]?.direction_id ?? null);
+    selectDirection(directionId ?? directions?.[0]?.direction_id ?? null);
   }
 
   function selectVisit(stopId: string) {

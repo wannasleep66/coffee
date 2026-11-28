@@ -1,6 +1,8 @@
-import type { ExpressionSpecification } from "maplibre-gl";
+import { RunPlanLayers } from "./run-plan-layers";
+import type { RunSchemas } from "@/shared/api/schema";
+import { LivePath } from "./live-path";
 import { useMemo } from "react";
-import type { FeatureCollection, MultiLineString, Point } from "geojson";
+import type { FeatureCollection, Point } from "geojson";
 import { useMapColors } from "../../model/use-map-colors";
 import { GeoJsonLayer } from "@/shared/ui/map";
 import { trackFeatures, busFeatures } from "../domain/map-features";
@@ -14,8 +16,11 @@ export function LiveLayers({
   run,
   selectedId,
   eventId,
-  geometry,
-  otherRoutes,
+  plans,
+  routeNames,
+  selectRoute,
+  visiblePlans,
+  activeRoute,
   stops,
   stopId,
   archivedTrack,
@@ -24,8 +29,11 @@ export function LiveLayers({
   run: LiveRun;
   selectedId: string | null;
   eventId: string | null;
-  geometry: MultiLineString;
-  otherRoutes?: MultiLineString;
+  plans: RunSchemas["PlanSnapshot"][];
+  selectRoute: (id: string) => void;
+  routeNames: ReadonlyMap<string, string>;
+  visiblePlans?: RunSchemas["PlanSnapshot"][];
+  activeRoute?: string;
   stops: FeatureCollection<Point>;
   stopId: string | null;
   archivedTrack?: Track;
@@ -36,17 +44,6 @@ export function LiveLayers({
     () => trackFeatures(run.tracks, run.maxGapMs),
     [run.tracks, run.maxGapMs],
   );
-  const trackColor: string | ExpressionSpecification =
-    run.buses.length > 1
-      ? [
-          "to-color",
-          [
-            "at",
-            ["%", ["get", "colorKey"], colors.buses.length],
-            ["literal", colors.buses],
-          ],
-        ]
-      : colors.track;
   const archived = useMemo(() => {
     if (!archivedTrack || !selectedId) return null;
     const full = trackFeatures(
@@ -78,74 +75,32 @@ export function LiveLayers({
       },
     };
   }, [archivedTrack, eventId, selectedId, run.maxGapMs, selectedGap]);
-  const buses = useMemo(() => busFeatures(run.buses), [run.buses]);
+  const buses = useMemo(() => busFeatures(run), [run]);
   return (
     <>
-      {otherRoutes && (
-        <GeoJsonLayer
-          id="live-other-routes"
-          type="line"
-          data={otherRoutes}
-          paint={{
-            "line-width": 4,
-            "line-color": colors.plan,
-            "line-opacity": 0.24,
-          }}
-        />
-      )}
-      <GeoJsonLayer
-        id="live-plans"
-        type="line"
-        data={geometry}
-        paint={{
-          "line-width": 7,
-          "line-color": colors.plan,
-          "line-opacity": 0.75,
-        }}
+      <RunPlanLayers
+        selectRoute={selectRoute}
+        routeNames={routeNames}
+        plans={plans}
+        visiblePlans={visiblePlans}
+        activeRoute={activeRoute}
       />
-      <GeoJsonLayer
-        id="live-tracks"
-        type="line"
-        data={tracks}
-        layout={{ "line-join": "round", "line-cap": "round" }}
-        paint={{ "line-width": 3, "line-color": trackColor }}
-      />
-      <GeoJsonLayer
-        id="live-deviations"
-        type="line"
-        data={deviations}
-        layout={{ "line-cap": "round", "line-join": "round" }}
-        paint={{ "line-color": colors.deviation, "line-width": 5 }}
-      />
+      <LivePath id="live-tracks" data={tracks} tone="track" />
+      <LivePath id="live-deviations" data={deviations} tone="deviation" />
       {archived && (
-        <GeoJsonLayer
+        <LivePath
           id="selected-recorded-deviation"
-          type="line"
           data={archived.deviations}
-          paint={{ "line-color": colors.deviation, "line-width": 5 }}
+          tone="deviation"
         />
       )}
-      <GeoJsonLayer
-        id="live-uncertain-tracks"
-        type="line"
-        data={uncertain}
-        paint={{
-          "line-color": colors.gap,
-          "line-width": 4,
-          "line-dasharray": [2, 1.5],
-        }}
-      />
+      <LivePath id="live-uncertain-tracks" data={uncertain} tone="gap" />
       {archived && (
         <>
-          <GeoJsonLayer
+          <LivePath
             id="selected-recorded-gap"
-            type="line"
             data={archived.uncertain}
-            paint={{
-              "line-color": colors.gap,
-              "line-width": 4,
-              "line-dasharray": [2, 1.5],
-            }}
+            tone="gap"
           />
           <GeoJsonLayer
             id="selected-recorded-boundaries"
@@ -172,8 +127,8 @@ export function LiveLayers({
               ["==", ["get", "runTripId"], selectedId ?? ""],
               ["==", ["get", "eventId"], eventId ?? ""],
             ],
-            14,
-            8,
+            7,
+            3.6,
           ],
           "circle-color": [
             "case",
@@ -182,7 +137,7 @@ export function LiveLayers({
             colors.stop,
           ],
           "circle-stroke-color": colors.deviation,
-          "circle-stroke-width": 3,
+          "circle-stroke-width": 2,
         }}
       />
       <GeoJsonLayer
@@ -191,7 +146,7 @@ export function LiveLayers({
         data={gaps}
         paint={{
           "circle-radius": 4,
-          "circle-color": "#ffd43b",
+          "circle-color": colors.casing,
           "circle-stroke-color": colors.gap,
           "circle-stroke-width": 1,
         }}
@@ -202,14 +157,19 @@ export function LiveLayers({
         promoteId="id"
         data={stops}
         paint={{
-          "circle-color": [
+          "circle-color": colors.casing,
+          "circle-radius": [
             "case",
             ["==", ["get", "id"], stopId ?? ""],
-            colors.plan,
-            colors.stop,
+            9,
+            3.5,
           ],
-          "circle-radius": ["case", ["==", ["get", "id"], stopId ?? ""], 9, 6],
-          "circle-stroke-color": colors.plan,
+          "circle-stroke-color": [
+            "case",
+            ["==", ["get", "id"], stopId ?? ""],
+            colors.selected,
+            colors.plan,
+          ],
           "circle-stroke-width": 2,
         }}
       />
@@ -219,15 +179,23 @@ export function LiveLayers({
         data={buses}
         promoteId="id"
         paint={{
-          "circle-color": ["case", ["get", "lost"], colors.gap, trackColor],
+          "circle-color": [
+            "match",
+            ["get", "tone"],
+            "gap",
+            colors.gap,
+            "deviation",
+            colors.deviation,
+            colors.track,
+          ],
           "circle-radius": [
             "case",
             ["==", ["get", "id"], selectedId ?? ""],
-            11,
-            7,
+            5.6,
+            3.6,
           ],
-          "circle-stroke-color": "#ffffff",
-          "circle-stroke-width": 2,
+          "circle-stroke-color": colors.casing,
+          "circle-stroke-width": 2.4,
         }}
       />
     </>

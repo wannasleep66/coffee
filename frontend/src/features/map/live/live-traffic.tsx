@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { Alert, Button } from "@mantine/core";
 import { Link, useOutletContext } from "react-router-dom";
 import { QueryStatus } from "@/shared/ui/query-status";
@@ -22,8 +22,10 @@ import {
   type EventSelection,
 } from "./ui/events";
 import classes from "./live-traffic.module.css";
+import { routePickLayers } from "./domain/map-features";
 
 const interactiveLayers = [
+  ...routePickLayers,
   busLayer,
   stopLayer,
   "live-deviation-boundaries",
@@ -35,16 +37,15 @@ const interactiveLayers = [
 export function LiveTraffic({
   runId,
   run: recording,
-  runAction,
+  liveOnly,
   link,
 }: {
   runId: string;
   run: LiveRun;
   link: MapLink;
-  runAction?: ReactNode;
+  liveOnly: boolean;
 }) {
-  const { toggle, expand } = useOutletContext<{
-    toggle: ReactNode;
+  const { expand } = useOutletContext<{
     expand: () => void;
   }>();
   const playback = usePlayback(recording, link);
@@ -53,7 +54,10 @@ export function LiveTraffic({
   const [busFilter, setBusFilter] = useState<string | null>(null);
   const [requestedTripId, setRequestedTripId] = useState(link.tripId);
   const [selectedBusId, setSelectedBusId] = useState<string | null>(null);
-  const [stopId, setStopId] = useState<string | null>(null);
+  const [stopSelection, setStopSelection] = useState<{ id: string } | null>(
+    null,
+  );
+  const stopId = stopSelection?.id ?? null;
   const [event, setEvent] = useState<EventSelection | null>(() => {
     if (link.eventId) return { kind: "episode", id: link.eventId };
     if (!link.focusGap || link.at === null) return null;
@@ -108,17 +112,6 @@ export function LiveTraffic({
         ),
       ),
     [plans, routeId, filterDirection, filterVersion],
-  );
-  const otherRoutes = useMemo(
-    () => ({
-      type: "MultiLineString" as const,
-      coordinates: routeId
-        ? plans
-            .filter((p) => p.route_id !== routeId)
-            .map((p) => p.geometry.coordinates)
-        : [],
-    }),
-    [plans, routeId],
   );
   const timezone =
     plans.find(
@@ -228,9 +221,16 @@ export function LiveTraffic({
     setEvent(null);
     setSelectedBusId(null);
     setRequestedTripId(null);
-    setStopId(null);
+    setStopSelection(null);
     setFollowing(false);
     setSearching(false);
+  }
+  function selectRoute(id: string | null) {
+    clear();
+    expand();
+    setRouteId(id);
+    setBusFilter(null);
+    setFitRoutes(true);
   }
   function selectBus(bus: Bus) {
     clear();
@@ -248,7 +248,7 @@ export function LiveTraffic({
       setRouteId(null);
       setBusFilter(null);
     }
-    setStopId(id);
+    setStopSelection({ id });
     setFitRoutes(false);
   }
   function selectEvent(id: string, next: EventSelection) {
@@ -274,44 +274,52 @@ export function LiveTraffic({
     visible.buses.some((bus) => bus.run_trip_id === row.bus.run_trip_id),
   );
   const detail = Boolean(selected || searching || event);
+  const title = searching
+    ? "Поиск на карте"
+    : episode
+      ? "Сход с трассы"
+      : gap
+        ? "Потеря GPS"
+        : linkedEvent
+          ? eventNames[linkedEvent.kind]
+          : archiveReplay && !selected
+            ? "Запись прогона " + runId.slice(0, 8)
+            : selected
+              ? "Автобус " + selected.bus_id
+              : liveOnly
+                ? null
+                : "Сводка";
+  const subtitle = searching
+    ? "Маршруты, автобусы и остановки"
+    : selected
+      ? "Рейс " + selected.trip_id
+      : playback.live
+        ? null
+        : "Запись прогона";
   return (
-    <section className={classes.LiveTraffic}>
-      <header>
-        <div>
-          <h1>
-            {searching
-              ? "Поиск на карте"
-              : episode
-                ? "Сход с трассы"
-                : gap
-                  ? "Потеря GPS"
-                  : linkedEvent
-                    ? eventNames[linkedEvent.kind]
-                    : archiveReplay && !selected
-                      ? "Запись прогона " + runId.slice(0, 8)
-                      : selected
-                        ? "Автобус " + selected.bus_id
-                        : "Карта"}
-          </h1>
-          <small>
-            {searching
-              ? "Маршруты, автобусы и остановки"
-              : selected
-                ? "Рейс " + selected.trip_id
-                : playback.live
-                  ? "Маршруты и события"
-                  : "Запись прогона"}
-          </small>
-        </div>
-        {detail ? (
-          <Button variant="default" size="xs" onClick={goBack}>
-            Назад
-          </Button>
-        ) : (
-          toggle
-        )}
-      </header>
-      {runAction}
+    <section
+      className={classes.LiveTraffic}
+      data-centered-point={
+        Boolean(
+          stop ||
+          (following && selected?.last_point) ||
+          eventTarget?.geometry.type === "Point",
+        ) || undefined
+      }
+    >
+      {(title || subtitle || detail) && (
+        <header>
+          <div>
+            {title && <h2>{title}</h2>}
+            {subtitle && <small>{subtitle}</small>}
+          </div>
+          {detail && (
+            <Button variant="default" size="xs" onClick={goBack}>
+              Назад
+            </Button>
+          )}
+        </header>
+      )}
       {selectedId && !selected && (
         <Alert color="yellow">
           В этом прогоне нет выполнения рейса {selectedId}.
@@ -366,14 +374,12 @@ export function LiveTraffic({
           ))}
         </>
       )}
-      {!archiveReplay && !detail && (
+      {!liveOnly && !archiveReplay && !detail && (
         <nav className={classes.Modes} aria-label="Режим карты">
-          {recording.state === "running" ? (
+          {recording.state === "running" && (
             <button aria-pressed={playback.live} onClick={playback.goLive}>
               Эфир
             </button>
-          ) : (
-            <Link to={routes.live}>Эфир</Link>
           )}
           <Link to={routes.plan}>План</Link>
           <button
@@ -396,6 +402,11 @@ export function LiveTraffic({
             if (bus) selectBus(bus);
           } else if (hit.layer.id === stopLayer && typeof hit.id === "string")
             selectStop(hit.id);
+          else if (
+            routePickLayers.includes(hit.layer.id) &&
+            typeof props.routeId === "string"
+          )
+            selectRoute(props.routeId);
           else if (typeof props.runTripId === "string") {
             if (typeof props.eventId === "string")
               selectEvent(props.runTripId, {
@@ -410,13 +421,16 @@ export function LiveTraffic({
           }
         }}
       >
-        <Focusable target={target ?? null}>
+        <Focusable target={target ?? null} pointSelection={stopSelection}>
           <LiveLayers
             run={visible}
             selectedId={selectedId}
             eventId={episode?.event_id ?? null}
-            geometry={layout.geometry}
-            otherRoutes={otherRoutes}
+            plans={plans}
+            selectRoute={selectRoute}
+            routeNames={names}
+            visiblePlans={layout.plans}
+            activeRoute={routeId ?? selected?.route_id ?? filter?.route_id}
             stops={layout.markers}
             stopId={stopId}
             selectedGap={gap}
@@ -426,6 +440,7 @@ export function LiveTraffic({
           />
         </Focusable>
         <MapMarkers
+          tracks={visible.tracks}
           buses={visible.buses}
           stops={layout.stops}
           selectedBus={selectedId}
@@ -456,7 +471,7 @@ export function LiveTraffic({
           runId={runId}
           stop={stop}
           running={recording.state === "running"}
-          close={() => setStopId(null)}
+          close={() => setStopSelection(null)}
           selectBus={(id) => {
             const bus = run.buses.find((b) => b.run_trip_id === id);
             if (bus) selectBus(bus);
@@ -526,12 +541,7 @@ export function LiveTraffic({
                   .map((e) => e.bus.run_trip_id),
               )
             }
-            filterRoute={(id) => {
-              clear();
-              setRouteId(id);
-              setBusFilter(null);
-              setFitRoutes(true);
-            }}
+            filterRoute={selectRoute}
             filterBus={(id) => {
               clear();
               setFitRoutes(true);
@@ -589,7 +599,7 @@ export function LiveTraffic({
           failure="Плановая трасса недоступна."
         />
       ))}
-      {!searching && (
+      {!liveOnly && !searching && (
         <Timeline
           run={recording}
           playback={playback}

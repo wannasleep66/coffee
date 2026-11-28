@@ -8,10 +8,23 @@ export async function loadRun(
   historyFrom?: string,
 ) {
   const params = { path: { run_id: runId } };
-  const [{ data: detail }, { data: live }] = await Promise.all([
+  const [detailResult, liveResult] = await Promise.all([
     fetchClient.GET("/api/runs/{run_id}", { params, signal }),
     fetchClient.GET("/api/runs/{run_id}/live", { params, signal }),
   ]);
+  if (
+    [detailResult, liveResult].some(
+      ({ response, error }) =>
+        response.status === 404 &&
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === "run_not_found",
+    )
+  )
+    return null;
+  const detail = detailResult.data;
+  const live = liveResult.data;
   if (!detail || !live)
     throw new Error("Не удалось получить состояние прогона.");
   const from = historyFrom ?? detail.recorded_from;

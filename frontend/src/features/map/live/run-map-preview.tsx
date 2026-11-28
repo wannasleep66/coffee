@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchClient, rqClient } from "@/shared/api/instance";
 import type { RunSchemas } from "@/shared/api/schema";
@@ -6,8 +6,9 @@ import { Focusable } from "@/shared/ui/map";
 import { MapLayers } from "../ui/map-layers";
 import { type LiveRun, readSnapshot } from "./domain/live-run";
 import { mapPlans } from "./model/use-live-plans";
-import { BusMarkers } from "./ui/events/map-markers";
-import { LiveLayers } from "./ui/live-layers";
+import { MapMarkers } from "./ui/events/map-markers";
+import { LiveLayers, stopLayer, busLayer } from "./ui/live-layers";
+import { routePickLayers } from "./domain/map-features";
 
 export function RunMapPreview({
   snapshot,
@@ -21,6 +22,12 @@ export function RunMapPreview({
   selectBus?: (bus: RunSchemas["LiveBus"]) => void;
 }) {
   const id = snapshot.summary.run_id;
+  const [stopId, selectStop] = useState<string | null>(null);
+  const [selectedRoute, setSelectedRoute] = useState<string>();
+  function selectRoute(routeId: string) {
+    selectStop(null);
+    setSelectedRoute(routeId);
+  }
   const running = snapshot.summary.state === "running";
   const detail = rqClient.useQuery(
     "get",
@@ -29,6 +36,16 @@ export function RunMapPreview({
       params: { path: { run_id: id } },
     },
     { refetchInterval: running ? 5000 : false },
+  );
+  const catalog = rqClient.useQuery(
+    "get",
+    "/api/routes",
+    {},
+    { enabled: plans.length > 1 },
+  );
+  const routeNames = useMemo(
+    () => new Map(catalog.data?.map((r) => [r.route_id, r.name])),
+    [catalog.data],
   );
   const layout = useMemo(() => mapPlans(plans), [plans]);
   const from = detail.data?.recorded_from;
@@ -65,27 +82,54 @@ export function RunMapPreview({
     [snapshot, maxGapMs, history.data],
   );
   return (
-    <MapLayers>
+    <MapLayers
+      interactiveLayerIds={[
+        ...routePickLayers,
+        stopLayer,
+        ...(selectBus ? [busLayer] : []),
+      ]}
+      onClick={(event) => {
+        const hit = event.features?.[0];
+        if (hit?.layer.id === stopLayer && typeof hit.id === "string") {
+          selectStop(hit.id);
+          return;
+        }
+        if (hit?.layer.id === busLayer) {
+          const bus = run.buses.find((item) => item.run_trip_id === hit.id);
+          if (bus) selectBus?.(bus);
+          return;
+        }
+        const routeId = hit?.properties.routeId;
+        if (typeof routeId === "string") selectRoute(routeId);
+      }}
+    >
       <Focusable
         target={focus === "none" ? null : layout}
         initialOnly={focus === "initial"}
       >
         <LiveLayers
           run={run}
-          geometry={layout.geometry}
+          routeNames={routeNames}
+          activeRoute={
+            plans.find((p) => p.route_id === selectedRoute)?.route_id
+          }
+          selectRoute={selectRoute}
+          plans={plans}
           stops={layout.markers}
           selectedId={null}
           eventId={null}
-          stopId={null}
+          stopId={stopId}
         />
       </Focusable>
-      {selectBus && (
-        <BusMarkers
-          buses={run.buses}
-          selectedBus={null}
-          selectBus={selectBus}
-        />
-      )}
+      <MapMarkers
+        stops={layout.stops}
+        selectedStop={stopId}
+        selectStop={selectStop}
+        tracks={run.tracks}
+        buses={run.buses}
+        selectedBus={null}
+        selectBus={selectBus}
+      />
     </MapLayers>
   );
 }

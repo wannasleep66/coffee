@@ -9,12 +9,15 @@ import {
 } from "react";
 import { BaseMap } from "@/shared/ui/map";
 import { MapLayerContext, type MapLayerProps } from "../model/map-layers";
-import { basemapStyles, neutralStyle, type Basemap } from "../model/basemaps";
+import {
+  basemapStyles,
+  cityView,
+  neutralStyle,
+  type Basemap,
+} from "../model/basemaps";
 import { useMapColors } from "../model/use-map-colors";
 import { MapPreferences } from "./map-preferences";
 import classes from "./map-widget.module.css";
-
-const initialView = { longitude: 65.54, latitude: 57.15, zoom: 13 };
 
 export function MapWidget({
   children,
@@ -85,7 +88,7 @@ export function MapWidget({
           {...layers}
           focusInsets={focusInsets}
           attributionControl={{ compact: true }}
-          initialViewState={initialView}
+          initialViewState={cityView}
           mapStyle={
             failed && !tiles.retrying ? neutral : basemapStyles[theme][basemap]
           }

@@ -6,13 +6,20 @@ import { RouteCatalog } from "./route-catalog";
 import { TripSchedule } from "./trip-schedule";
 import classes from "./route-plan.module.css";
 
-export function RoutePlan({ panelToggle }: { panelToggle: ReactNode }) {
+export function RoutePlan({
+  panelToggle,
+  expand,
+}: {
+  panelToggle: ReactNode;
+  expand: () => void;
+}) {
   const [search, setSearch] = useState("");
   const state = useRoutePlan();
   const { catalog, route, direction, query, plan } = state;
   return (
     <section
       className={classes.RoutePlan}
+      data-centered-point={Boolean(state.selection) || undefined}
       data-direction-card={route ? true : undefined}
     >
       <header className={classes.Header}>
@@ -47,7 +54,10 @@ export function RoutePlan({ panelToggle }: { panelToggle: ReactNode }) {
           routes={catalog.data}
           search={search}
           setSearch={setSearch}
-          open={state.selectRoute}
+          open={(id, directionId) => {
+            state.selectRoute(id, directionId);
+            expand();
+          }}
         />
       )}
       {route && (

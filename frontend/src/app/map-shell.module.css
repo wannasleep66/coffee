@@ -207,11 +207,45 @@
   border-radius: 18px;
   box-shadow: 0 5px 18px rgb(23 38 55 / 10%);
 }
+@media (min-width: 701px) {
+  .Panel[data-summary] {
+    width: min(490px, calc(100vw - 350px));
+  }
+}
 @media (max-width: 700px) {
   .Panel[data-summary] .Content {
     padding: 14px;
   }
   .Panel[data-summary]:has([data-expanded="true"]) {
     max-height: calc(100% - 160px - env(safe-area-inset-bottom));
+  }
+}
+
+/* Leave the map center visible while focusing a point or following a bus. */
+@media (min-width: 701px) {
+  .Panel:has([data-centered-point]) {
+    max-width: calc(50% - 108px - 16px);
+  }
+}
+@media (max-width: 700px) {
+  .Panel:has([data-centered-point]) {
+    max-height: calc(50% - 80px - 16px - env(safe-area-inset-bottom));
+  }
+  body:has([data-playback-timeline]) .Panel:has([data-centered-point]) {
+    max-height: calc(50% - 222px - 16px - env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 700px) and (max-height: 700px) {
+  body:has([data-playback-timeline]) .Panel:has([data-centered-point]) {
+    top: calc(64px + env(safe-area-inset-top));
+    bottom: auto;
+    max-height: calc(50% - 80px - env(safe-area-inset-top));
+  }
+}
+@media (max-width: 700px) and (max-height: 480px) and (orientation: landscape) {
+  body:has([data-playback-timeline]) .Panel:has([data-centered-point]) {
+    inset: auto auto calc(80px + env(safe-area-inset-bottom)) 12px;
+    width: calc(50% - 28px);
+    max-height: calc(100% - 148px - env(safe-area-inset-bottom));
   }
 }
