@@ -110,6 +110,7 @@ class SimulationSettings:
     motion: Motion
     rules: Rules
     scenario: tuple[ScenarioEvent, ...]
+    random_events: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -169,11 +170,16 @@ class SimulationRun:
     revision: int = 0
     source_run_id: str | None = None
     stream_version: Literal[1, 2] = CURRENT_STREAM_VERSION
+    generated_scenario: tuple[ScenarioEvent, ...] = ()
+
+    @property
+    def scenario(self) -> tuple[ScenarioEvent, ...]:
+        return self.settings.scenario + self.generated_scenario
 
     @property
     def simulation_at(self) -> datetime:
         return self.recorded_to or min(
-            trip.assignment.departure_at(self.settings.scenario) for trip in self.trips
+            trip.assignment.departure_at(self.scenario) for trip in self.trips
         )
 
 

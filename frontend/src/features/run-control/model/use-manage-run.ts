@@ -16,6 +16,7 @@ export function useManageRun() {
   const scenario = useRunScenario();
   const [rules, setRules] = useState(defaultRules);
   const [motion, setMotion] = useState(defaultMotion);
+  const [randomEvents, setRandomEvents] = useState(true);
   const [runId, setRunId] = useState(
     () => sessionStorage.getItem(storageKey)?.trim() || null,
   );
@@ -42,6 +43,7 @@ export function useManageRun() {
     motion,
     rules,
     scenario: scenario.scenario,
+    random_events: randomEvents,
   };
   const problem = settingsProblem(settings) ?? scenario.problem;
   const missing =
@@ -85,6 +87,8 @@ export function useManageRun() {
     setRules,
     motion,
     setMotion,
+    randomEvents,
+    setRandomEvents,
     problem,
     canStart,
     canStop,

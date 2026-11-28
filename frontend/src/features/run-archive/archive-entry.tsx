@@ -49,6 +49,8 @@ export function ArchiveEntry({ run }: { run: RunSchemas["RunSummary"] }) {
     { params: { path: { run_id: run.run_id } } },
     { enabled: open },
   );
+  const manualEvents = detail.data?.settings?.scenario ?? [];
+  const generatedEvents = detail.data?.generated_scenario ?? [];
   const repeat = useRepeatRun(run);
   return (
     <Card withBorder>
@@ -101,14 +103,19 @@ export function ArchiveEntry({ run }: { run: RunSchemas["RunSummary"] }) {
                   </Text>
                 ))}
                 <Text fw={600}>События сценария</Text>
-                {detail.data.settings?.scenario.length ? (
-                  detail.data.settings.scenario.map((event) => (
-                    <Text size="sm" key={scenarioParameters(event)}>
-                      {kinds[event.kind]} · автобус {event.bus_id} ·{" "}
-                      {scenarioParameters(event)}
-                    </Text>
-                  ))
-                ) : (
+                {manualEvents.map((event) => (
+                  <Text size="sm" key={event.scenario_id}>
+                    {kinds[event.kind]} · автобус {event.bus_id} ·{" "}
+                    {scenarioParameters(event)}
+                  </Text>
+                ))}
+                {generatedEvents.map((event) => (
+                  <Text size="sm" key={event.scenario_id}>
+                    {kinds[event.kind]} · автобус {event.bus_id} ·{" "}
+                    {scenarioParameters(event)} · случайное событие
+                  </Text>
+                ))}
+                {!manualEvents.length && !generatedEvents.length && (
                   <Text size="sm">Событий сценария нет.</Text>
                 )}
                 <Anchor component={Link} to={routes.summaryFor(run.run_id)}>

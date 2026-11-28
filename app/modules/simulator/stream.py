@@ -171,9 +171,7 @@ class Bus:
         # Recovery must regenerate the same sequence for runs started before v2.
         self.legacy_stream = run.stream_version == 1
         self.scenario = tuple(
-            event
-            for event in run.settings.scenario
-            if event.bus_id == assignment.bus_id
+            event for event in run.scenario if event.bus_id == assignment.bus_id
         )
         self.path = Path(assignment)
         self.started_at = assignment.departure_at(self.scenario)

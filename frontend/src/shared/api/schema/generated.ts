@@ -1189,6 +1189,17 @@ export interface components {
       bus_count: number;
       rules: components["schemas"]["RulesSchema"];
       settings: components["schemas"]["RunRequestSchema"] | null;
+      /** Generated Scenario */
+      generated_scenario?: (
+        | components["schemas"]["TrafficSchema"]
+        | components["schemas"]["EarlySchema"]
+        | components["schemas"]["LateSchema"]
+        | components["schemas"]["DetourSchema"]
+        | components["schemas"]["ExplicitDetourSchema"]
+        | components["schemas"]["GpsLossSchema"]
+        | components["schemas"]["GpsNoiseSchema"]
+        | components["schemas"]["GpsOutlierSchema"]
+      )[];
       /** Recorded From */
       recorded_from: string | null;
       /** Recorded To */
@@ -1218,6 +1229,12 @@ export interface components {
         | components["schemas"]["GpsNoiseSchema"]
         | components["schemas"]["GpsOutlierSchema"]
       )[];
+      /**
+       * Random Events
+       * @description Generate fresh random events for each new simulation.
+       * @default true
+       */
+      random_events: boolean;
     };
     /** @enum {string} */
     RunState: "running" | "completed" | "stopped" | "failed";

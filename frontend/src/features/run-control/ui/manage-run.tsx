@@ -5,6 +5,7 @@ import {
   Fieldset,
   Group,
   Stack,
+  Switch,
   Text,
 } from "@mantine/core";
 import { Link } from "react-router-dom";
@@ -77,6 +78,11 @@ export function ManageRun({
         </Alert>
       )}
       <Text fw={600}>Назначения · автобусов {model.scenario.rows.length}</Text>
+      <Switch
+        label="Случайные события в каждом прогоне"
+        checked={model.randomEvents}
+        onChange={(event) => model.setRandomEvents(event.currentTarget.checked)}
+      />
       <CatalogStatus catalog={catalog} />
       {model.scenario.rows.map((bus, index) => (
         <Fieldset key={bus.id} legend={"Автобус " + (index + 1)}>

@@ -84,6 +84,7 @@ from app.modules.runs.schemas import (
 from app.modules.runs.service import RunService
 from app.modules.runs.simulation import (
     RunState,
+    ScenarioEvent,
     SimulationRun,
     SimulationSettings,
     SimulationTrip,
@@ -95,6 +96,7 @@ from app.modules.trip_plans.schemas import ResolvedTripPlanSchema
 router = APIRouter(prefix="/api/runs")
 analytics_router = APIRouter(prefix="/api")
 _settings = TypeAdapter(SimulationSettings)
+_scenario = TypeAdapter(tuple[ScenarioEvent, ...])
 RunWriteDep = Annotated[RunWriteServices, Depends(run_write_services, scope="function")]
 PageLimit = Annotated[int, Field(ge=1, le=200)]
 CursorParam = Annotated[str | None, Query(min_length=1)]
@@ -165,8 +167,12 @@ def _simulation_detail(run: SimulationRun) -> RunDetailSchema:
         bus_count=len(run.trips),
         rules=RulesSchema.model_validate(run.settings.rules, from_attributes=True),
         settings=RunRequestSchema.model_validate(
-            _settings.dump_python(run.settings, mode="json", exclude_none=True)
+            {
+                **_settings.dump_python(run.settings, mode="json", exclude_none=True),
+                "random_events": bool(run.settings.random_events),
+            }
         ),
+        generated_scenario=_scenario.dump_python(run.generated_scenario, mode="json"),
         recorded_from=run.recorded_from,
         recorded_to=run.recorded_to,
     )

@@ -803,6 +803,11 @@ export interface components {
       motion: components["schemas"]["Motion"];
       rules: components["schemas"]["Rules"];
       scenario: components["schemas"]["ScenarioEvent"][];
+      /**
+       * @description Генерировать новые случайные события при каждом запуске или повторе прогона.
+       * @default true
+       */
+      random_events: boolean;
     };
     AssignedTrip: {
       run_id: string;
@@ -932,6 +937,8 @@ export interface components {
       assignments: components["schemas"]["AssignedTrip"][];
       rules: components["schemas"]["Rules"];
       settings: components["schemas"]["RunRequest"] | null;
+      /** @description Случайные события, сгенерированные для этого прогона. */
+      generated_scenario?: components["schemas"]["ScenarioEvent"][];
       recorded_from: string | null;
       recorded_to: string | null;
     };

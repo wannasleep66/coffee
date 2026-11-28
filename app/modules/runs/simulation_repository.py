@@ -19,6 +19,7 @@ from app.modules.runs.simulation import (
     CURRENT_STREAM_VERSION,
     GpsPoint,
     ReferenceSample,
+    ScenarioEvent,
     SimulationAssignment,
     SimulationRun,
     SimulationSettings,
@@ -27,6 +28,7 @@ from app.modules.runs.simulation import (
 )
 
 _settings = TypeAdapter(SimulationSettings)
+_scenario = TypeAdapter(tuple[ScenarioEvent, ...])
 _assignment = TypeAdapter(SimulationAssignment)
 _results = TypeAdapter(TripResults)
 _observation = TypeAdapter(Observation)
@@ -60,6 +62,7 @@ def _to_run(row: SimulationRunRow) -> SimulationRun:
         CURRENT_STREAM_VERSION
         if row.settings.get("stream_version") == CURRENT_STREAM_VERSION
         else 1,
+        _scenario.validate_python(row.settings.get("generated_scenario", ())),
     )
 
 
@@ -150,8 +153,12 @@ class SimulationRepository:
             )
             stmt = stmt.where(count == flt.bus_count)
         if flt.scenario_kind is not None:
+            event = [{"kind": flt.scenario_kind}]
             stmt = stmt.where(
-                run.settings["scenario"].contains([{"kind": flt.scenario_kind}])
+                or_(
+                    run.settings["scenario"].contains(event),
+                    run.settings["generated_scenario"].contains(event),
+                )
             )
         if cursor is not None:
             stmt = stmt.where(tuple_(run.created_at, run.run_id) < tuple_(*cursor))
@@ -160,7 +167,7 @@ class SimulationRepository:
         )
         return [_to_run(row) for row in rows.unique()]
 
-    async def create_run(
+    async def create_run(  # noqa: PLR0913
         self,
         run_id: str,
         key_hash: str | None,
@@ -168,6 +175,7 @@ class SimulationRepository:
         assignments: tuple[SimulationAssignment, ...],
         *,
         source_run_id: str | None = None,
+        generated_scenario: tuple[ScenarioEvent, ...] = (),
     ) -> SimulationRun:
         row = SimulationRunRow(
             run_id=run_id,
@@ -176,6 +184,9 @@ class SimulationRepository:
             state="running",
             settings={
                 **_settings.dump_python(settings, mode="json"),
+                "generated_scenario": _scenario.dump_python(
+                    generated_scenario, mode="json"
+                ),
                 "stream_version": CURRENT_STREAM_VERSION,
             },
             trips=[

@@ -2594,6 +2594,11 @@
             "items": {
               "$ref": "#/components/schemas/ScenarioEvent"
             }
+          },
+          "random_events": {
+            "type": "boolean",
+            "default": true,
+            "description": "Генерировать новые случайные события при каждом запуске или повторе прогона."
           }
         },
         "required": [
@@ -2807,6 +2812,13 @@
                 "type": "null"
               }
             ]
+          },
+          "generated_scenario": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScenarioEvent"
+            },
+            "description": "Случайные события, сгенерированные для этого прогона."
           },
           "recorded_from": {
             "anyOf": [

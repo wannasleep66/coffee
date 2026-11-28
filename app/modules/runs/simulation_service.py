@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from uuid import uuid4
 
@@ -22,6 +22,7 @@ from app.modules.runs.simulation import (
     SimulationSettings,
 )
 from app.modules.runs.simulation_repository import SimulationRepository
+from app.modules.simulator.scenario import generate_scenario
 from app.modules.trip_plans.graph import build_detour_path
 from app.modules.trip_plans.service import TripPlanService
 
@@ -46,7 +47,12 @@ async def _replay(
     if (
         previous is not None
         and previous.source_run_id is None
-        and previous.settings == settings
+        and previous.settings
+        == (
+            replace(settings, random_events=None)
+            if previous.settings.random_events is None
+            else settings
+        )
     ):
         return previous
     if previous is not None or await imports.find_by_key(key_hash) is not None:
@@ -161,9 +167,7 @@ class SimulationService:
                 return previous
         if validation_error is not None:
             raise validation_error
-        return await self.repository.create_run(
-            uuid4().hex, key_hash, settings, assignments
-        )
+        return await self._create_run(key_hash, settings, assignments)
 
     async def repeat(self, source_run_id: str, key: str | None) -> SimulationRun:
         key_hash = sha256(key.encode()).hexdigest() if key is not None else None
@@ -208,12 +212,36 @@ class SimulationService:
             )
             for trip in source_run.trips
         )
-        return await self.repository.create_run(
-            uuid4().hex,
+        return await self._create_run(
             key_hash,
-            source_run.settings,
+            replace(source_run.settings, random_events=True)
+            if source_run.settings.random_events is None
+            else source_run.settings,
             assignments,
             source_run_id=source_run_id,
+        )
+
+    async def _create_run(
+        self,
+        key_hash: str | None,
+        settings: SimulationSettings,
+        assignments: tuple[SimulationAssignment, ...],
+        *,
+        source_run_id: str | None = None,
+    ) -> SimulationRun:
+        run_id = uuid4().hex
+        generated = (
+            generate_scenario(run_id, assignments, settings.motion)
+            if settings.random_events
+            else ()
+        )
+        return await self.repository.create_run(
+            run_id,
+            key_hash,
+            settings,
+            assignments,
+            source_run_id=source_run_id,
+            generated_scenario=generated,
         )
 
 

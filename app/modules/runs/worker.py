@@ -1,6 +1,6 @@
 import asyncio
 from dataclasses import replace
-from itertools import batched, takewhile
+from itertools import batched, groupby, takewhile
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -27,9 +27,8 @@ from app.modules.stop_control.control import (
 )
 from app.modules.trip_verdict.service import decide_trip, evaluate_reference
 
-# A batch commits a short interval of virtual time and yields to HTTP requests.
 _BATCH_SIZE = 24
-_BATCH_PAUSE_S = 0.02
+_PLAYBACK_RATE = 1
 
 
 class SimulationSourceError(Exception):
@@ -226,8 +225,29 @@ class SimulationRecorder:
         if run is None or run.state != "running":
             return
         prefixes: dict[str, list[Observation]] = {}
-        for ticks in batched(self.simulator.ticks(run), _BATCH_SIZE, strict=False):
-            await asyncio.sleep(_BATCH_PAUSE_S)
+        loop = asyncio.get_running_loop()
+        origin = run.simulation_at
+        started_at: float | None = None
+
+        def elapsed(tick: SimulationTick) -> float:
+            return (tick.at - origin).total_seconds() / _PLAYBACK_RATE
+
+        # Keep batches within one second of playback and retain the size limit.
+        windows = groupby(
+            self.simulator.ticks(run), key=lambda tick: elapsed(tick) // 1
+        )
+        batches = (
+            batch
+            for _, window in windows
+            for batch in batched(window, _BATCH_SIZE, strict=False)
+        )
+        for ticks in batches:
+            delay = elapsed(ticks[-1])
+            if delay > 0 and started_at is None:
+                # Recovery can replay the recorded prefix before starting the clock.
+                started_at = loop.time()
+            remaining = 0.0 if started_at is None else started_at + delay - loop.time()
+            await asyncio.sleep(max(0, remaining))
             async with self.updates.transaction() as update:
                 repository = update.repository
                 previous = await repository.find_run(run_id, for_update=True)

@@ -157,6 +157,10 @@ class RunRequestSchema(BaseModel):
     motion: MotionSchema
     rules: RulesSchema
     scenario: list[ScenarioEventSchema]
+    random_events: Annotated[
+        StrictBool,
+        Field(description="Generate fresh random events for each new simulation."),
+    ] = True
 
 
 class StopRunSchema(BaseModel):
@@ -290,6 +294,7 @@ class RunDetailSchema(RunCreatedSchema):
     bus_count: int
     rules: RulesSchema
     settings: RunRequestSchema | None
+    generated_scenario: list[ScenarioEventSchema] = Field(default_factory=list)
     recorded_from: AwareDatetime | None
     recorded_to: AwareDatetime | None
 

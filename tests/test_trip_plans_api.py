@@ -35,6 +35,7 @@ from app.modules.runs.models import ImportedRunRow, SimulationRunRow, Simulation
 from app.modules.runs.simulation import (
     GpsPoint,
     ReferenceSample,
+    SimulationEvent,
     SimulationRun,
     SimulationTick,
     TripFinished,
@@ -85,7 +86,13 @@ async def _clear_simulation_runs(run_ids: set[str]) -> None:
 
 
 @pytest.fixture
-def simulation_client(seeded_catalog_client: TestClient) -> Iterator[SimulationClient]:
+def simulation_client(
+    seeded_catalog_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
+) -> Iterator[SimulationClient]:
+    if not getattr(request, "param", False):
+        monkeypatch.setattr("app.modules.runs.worker._PLAYBACK_RATE", 1200)
     client = SimulationClient(seeded_catalog_client)
     yield client
     for run_id in client.run_ids:
@@ -111,6 +118,7 @@ def simulation_settings() -> dict[str, object]:
             "gps_jitter_m": 0,
         },
         "rules": {**IMPORT_RULES, "fail_on_schedule_violation": False},
+        "random_events": False,
         "scenario": [
             {
                 "scenario_id": "no-signal",
@@ -148,6 +156,114 @@ def _check_no_gps_comparison(
         visit["visit_id"] for visit in report_data["stops"]["visits"]
     ]
     assert [match["status"] for match in comparison["matches"]] == ["matched"]
+
+
+def test_run_generates_fresh_random_events_and_respects_opt_out(
+    simulation_client: SimulationClient, simulation_settings: dict[str, object]
+) -> None:
+    client = simulation_client.http
+    key = token_hex(16)
+    del simulation_settings["random_events"]
+    created = simulation_client.start(simulation_settings, key)
+    assert created.status_code == 201, created.text
+    location = created.headers["Location"]
+    run = client.get(location).json()
+    assert run["settings"]["random_events"] is True
+    assert run["settings"]["scenario"] == simulation_settings["scenario"]
+    generated = run["generated_scenario"]
+    assert {event["bus_id"] for event in generated} == {"b1", "b2"}
+    replay = simulation_client.start(simulation_settings, key)
+    assert replay.headers["Location"] == location
+    assert client.get(location).json()["generated_scenario"] == generated
+
+    repeated = simulation_client.start({"source_run_id": run["run_id"]})
+    assert repeated.status_code == 201, repeated.text
+    new_run = client.get(repeated.headers["Location"]).json()
+    assert new_run["settings"] == run["settings"]
+    assert new_run["generated_scenario"] != generated
+
+    without = simulation_client.start({**simulation_settings, "random_events": False})
+    assert without.status_code == 201, without.text
+    no_events = client.get(without.headers["Location"]).json()
+    assert no_events["settings"]["scenario"] == simulation_settings["scenario"]
+    assert no_events["generated_scenario"] == []
+    repeated_without = simulation_client.start({"source_run_id": no_events["run_id"]})
+    assert repeated_without.status_code == 201, repeated_without.text
+    repeated_detail = client.get(repeated_without.headers["Location"]).json()
+    assert repeated_detail["generated_scenario"] == []
+
+    _wait_for_run(client, location, "completed")
+    reference = client.get(f"{location}/datasets/reference-events")
+    assert reference.status_code == 200, reference.text
+    recorded_ids = {event["scenario_id"] for event in reference.json()}
+    assert {
+        event["scenario_id"] for event in generated if event["bus_id"] == "b1"
+    } <= recorded_ids
+    archive = client.get("/api/runs", params={"scenario_kind": "traffic"}).json()
+    assert run["run_id"] in {item["run_id"] for item in archive["items"]}
+
+
+@pytest.mark.parametrize("simulation_client", [True], indirect=True)
+def test_live_simulation_records_eleven_seconds_in_realtime(
+    simulation_client: SimulationClient,
+    simulation_settings: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def short_trip(
+        _simulator: Simulator, run: SimulationRun
+    ) -> Iterator[SimulationTick]:
+        (trip,) = run.trips
+        assignment = trip.assignment
+        trip_id = assignment.run_trip_id
+        first = assignment.plan.visits[0]
+        started = first.planned_at
+        for second in range(12):
+            at = started + timedelta(seconds=second)
+            point = Observation(at, first.coordinates, 0, None)
+            events: list[SimulationEvent] = []
+            if second == 0:
+                events.append(TripStarted(trip_id, started))
+            events.append(GpsPoint(trip_id, assignment.bus_id, second + 1, point))
+            if second == 11:
+                events.append(TripFinished(trip_id, at, 12))
+            yield SimulationTick(at, tuple(events))
+
+    monkeypatch.setattr(Simulator, "ticks", short_trip)
+    simulation_settings["assignments"] = [
+        {"bus_id": "b1", "trip_id": "t101", "plan_version": "v1"}
+    ]
+    simulation_settings["scenario"] = []
+    client = simulation_client.http
+    started = monotonic()
+    created = simulation_client.start(simulation_settings)
+    assert created.status_code == 201, created.text
+    location = created.headers["Location"]
+    deadline = monotonic() + 3
+    initial = client.get(location).json()
+    while not initial["recorded_to"]:
+        assert monotonic() < deadline
+        sleep(0.02)
+        initial = client.get(location).json()
+    assert initial["state"] == "running"
+    assert datetime.fromisoformat(initial["recorded_to"]) - datetime.fromisoformat(
+        initial["recorded_from"]
+    ) <= timedelta(seconds=1)
+    deadline = monotonic() + 3
+    later = initial
+    while later["recorded_to"] == initial["recorded_to"]:
+        assert monotonic() < deadline, later
+        sleep(0.02)
+        later = client.get(location).json()
+    assert later["state"] == "running"
+    assert datetime.fromisoformat(later["recorded_to"]) - datetime.fromisoformat(
+        initial["recorded_to"]
+    ) <= timedelta(seconds=2)
+    completed = _wait_for_run(client, location, "completed").json()
+    assert monotonic() - started >= 11
+    assert (
+        datetime.fromisoformat(completed["recorded_to"])
+        - datetime.fromisoformat(completed["recorded_from"])
+    ) == timedelta(seconds=11)
 
 
 def test_simulation_records_two_buses_and_completes_without_gps_for_one(
