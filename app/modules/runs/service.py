@@ -301,7 +301,7 @@ def _simulation_summary(sim: SimulationRun) -> RunSummary:
         state=sim.state,
         created_at=sim.created_at,
         route_ids=route_ids,
-        bus_count=len(sim.trips),
+        bus_count=len(sim.settings.assignments),
     )
 
 

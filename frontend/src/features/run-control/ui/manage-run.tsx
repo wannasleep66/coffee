@@ -48,6 +48,7 @@ export function ManageRun({
                       to={routes.reportFor(a.run_id, a.run_trip_id)}
                     >
                       Отчёт по рейсу {a.trip_id} · {a.bus_id}
+                      {a.lap ? ` · круг ${a.lap}` : ""}
                     </Anchor>
                   ))}
               </>
@@ -90,6 +91,7 @@ export function ManageRun({
             assignment={bus.assignment}
             onChange={(v) => model.scenario.setAssignment(bus.id, v)}
             catalog={catalog}
+            allowRepeat
           />
           <ScenarioFields bus={bus} model={model.scenario} />
           {model.scenario.rows.length > 1 && (

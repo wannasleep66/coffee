@@ -16,8 +16,9 @@ export function useTrackImport() {
   async function importTrack() {
     if (!ready) return;
     const run = await create.submit({
-      ...assignment,
       bus_id: assignment.bus_id.trim(),
+      trip_id: assignment.trip_id,
+      plan_version: assignment.plan_version,
       rules,
       file,
     });

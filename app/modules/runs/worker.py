@@ -12,6 +12,7 @@ from app.modules.runs.live_updates import SimulationWrites
 from app.modules.runs.simulation import (
     GpsPoint,
     ReferenceSample,
+    SimulationEvent,
     SimulationRun,
     SimulationTick,
     SimulationTrip,
@@ -154,6 +155,21 @@ async def _process_trip(
     )
 
 
+async def _trip_for_event(
+    repository: SimulationRepository,
+    run_id: str,
+    trips: dict[str, SimulationTrip],
+    event: SimulationEvent,
+) -> SimulationTrip:
+    trip = trips.get(event.run_trip_id)
+    if trip is not None:
+        return trip
+    if not isinstance(event, TripStarted) or event.assignment is None:
+        msg = f"Unknown execution {event.run_trip_id}"
+        raise SimulationSourceError(msg)
+    return await repository.add_trip(run_id, event.assignment)
+
+
 async def _record_batch(
     repository: SimulationRepository,
     run: SimulationRun,
@@ -166,7 +182,7 @@ async def _record_batch(
     needs_processing: set[str] = set()
     for tick in ticks:
         for event in tick.events:
-            trip = trips[event.run_trip_id]
+            trip = await _trip_for_event(repository, run.run_id, trips, event)
             match event:
                 case TripStarted():
                     if trip.actual_start is None:

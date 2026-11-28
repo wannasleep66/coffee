@@ -128,6 +128,7 @@ export function ArchiveEntry({ run }: { run: RunSchemas["RunSummary"] }) {
                     to={routes.reportFor(run.run_id, trip.run_trip_id)}
                   >
                     Результат рейса {trip.trip_id} · автобус {trip.bus_id}
+                    {trip.lap ? ` · круг ${trip.lap}` : ""}
                   </Anchor>
                 ))}
               </>

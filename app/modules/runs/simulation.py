@@ -28,6 +28,7 @@ class Assignment:
     bus_id: str
     trip_id: str
     plan_version: str
+    repeat_forever: bool = False
 
 
 @dataclass(frozen=True)
@@ -120,6 +121,8 @@ class SimulationAssignment:
     plan: ResolvedTripPlan
     network: DirectionRoadNetwork
     detours: dict[str, DetourPath]
+    repeat_forever: bool = False
+    lap: int = 1
 
     def departure_at(self, scenario: tuple[ScenarioEvent, ...]) -> datetime:
         departure = self.plan.departure_at.astimezone(UTC)
@@ -187,6 +190,7 @@ class SimulationRun:
 class TripStarted:
     run_trip_id: str
     actual_start: datetime
+    assignment: SimulationAssignment | None = None
 
 
 @dataclass(frozen=True)

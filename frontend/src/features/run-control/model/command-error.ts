@@ -22,6 +22,7 @@ const reasons: Record<string, string> = {
   detour_not_available:
     "Для выбранного направления и узлов не удалось построить объезд.",
   invalid_assignment: "Проверьте назначения автобусов.",
+  route_not_closed: "Бесконечный повтор доступен для замкнутой трассы.",
   run_not_found: "Прогон не найден.",
 };
 

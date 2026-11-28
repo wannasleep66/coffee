@@ -414,6 +414,8 @@ export interface components {
       /** Plan Version */
       plan_version: string;
       state: components["schemas"]["TripState"];
+      /** Lap */
+      lap?: number | null;
     };
     /** AssignmentSchema */
     AssignmentSchema: {
@@ -423,6 +425,12 @@ export interface components {
       trip_id: string;
       /** Plan Version */
       plan_version: string;
+      /**
+       * Repeat Forever
+       * @description Repeat this assignment until stopped, for a closed route only.
+       * @default false
+       */
+      repeat_forever: boolean;
     };
     /** ChartSchema */
     ChartSchema: {
@@ -914,6 +922,8 @@ export interface components {
       /** Plan Version */
       plan_version: string;
       state: components["schemas"]["TripState"];
+      /** Lap */
+      lap?: number | null;
       last_point: components["schemas"]["GpsPointSchema"] | null;
       connection: components["schemas"]["Connection"];
     };
@@ -1057,6 +1067,8 @@ export interface components {
       /** Plan Version */
       plan_version: string;
       state: components["schemas"]["TripState"];
+      /** Lap */
+      lap?: number | null;
       /**
        * Planned Start
        * Format: date-time

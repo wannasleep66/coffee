@@ -23,11 +23,27 @@ export function LiveTraffic({
   const playback = usePlayback(recording, link);
   const run = playback.frame;
   const [stopId, setStopId] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState(link.tripId);
+  const [requestedTripId, setRequestedTripId] = useState(link.tripId);
+  const [selectedBusId, setSelectedBusId] = useState<string>();
   const [following, setFollowing] = useState(Boolean(link.tripId));
   const plans = useLivePlans(runId, recording.buses);
   const stop = plans.stops.find((item) => item.stop_id === stopId);
-  const selected = run.buses.find((bus) => bus.run_trip_id === selectedId);
+  const currentByBus = new Map<string, Bus>();
+  for (const bus of run.buses) {
+    if (run === recording || bus.last_point || !currentByBus.has(bus.bus_id))
+      currentByBus.set(bus.bus_id, bus);
+  }
+  const requested = run.buses.find(
+    (bus) => bus.run_trip_id === requestedTripId,
+  );
+  const selected = selectedBusId
+    ? currentByBus.get(selectedBusId)
+    : requested && playback.live
+      ? currentByBus.get(requested.bus_id)
+      : requested;
+  const selectedId = selected?.run_trip_id ?? requestedTripId;
+  if (selected) currentByBus.set(selected.bus_id, selected);
+  const buses = [...currentByBus.values()];
   const timezone = plans.plans[0]?.timezone;
   const outsideRecording =
     link.at !== null &&
@@ -63,12 +79,14 @@ export function LiveTraffic({
 
   function selectStop(id: string | null) {
     setStopId(id);
-    setSelectedId(null);
+    setRequestedTripId(null);
+    setSelectedBusId(undefined);
     setFollowing(false);
   }
   function select(bus?: Bus) {
     setStopId(null);
-    setSelectedId(bus?.run_trip_id ?? null);
+    setRequestedTripId(null);
+    setSelectedBusId(bus?.bus_id);
     setFollowing(Boolean(bus));
   }
   return (
@@ -90,7 +108,7 @@ export function LiveTraffic({
           const hit = event.features?.find(
             (feature) => feature.layer.id === busLayer,
           );
-          if (hit) select(run.buses.find((bus) => bus.run_trip_id === hit.id));
+          if (hit) select(buses.find((bus) => bus.run_trip_id === hit.id));
           else {
             const marker = event.features?.find(
               (feature) => feature.layer.id === stopLayer,
@@ -101,7 +119,7 @@ export function LiveTraffic({
       >
         <Focusable target={cameraTarget()}>
           <LiveLayers
-            run={run}
+            run={{ ...run, buses }}
             selectedId={selectedId}
             eventId={eventId}
             geometry={plans.geometry}
@@ -141,7 +159,7 @@ export function LiveTraffic({
           />
         )}
         <BusList
-          buses={run.buses}
+          buses={buses}
           selected={selected}
           select={select}
           showTripState={run === recording}

@@ -23,6 +23,7 @@ from app.modules.runs.simulation import (
 )
 from app.modules.runs.simulation_repository import SimulationRepository
 from app.modules.simulator.scenario import generate_scenario
+from app.modules.simulator.stream import Path
 from app.modules.trip_plans.graph import build_detour_path
 from app.modules.trip_plans.service import TripPlanService
 
@@ -114,8 +115,16 @@ async def _resolve_assignment(
             bypassed_edges.update(path.bypassed_edge_ids)
             detours[event.scenario_id] = path
     resolved = SimulationAssignment(
-        uuid4().hex, assignment.bus_id, plan, network, detours
+        uuid4().hex,
+        assignment.bus_id,
+        plan,
+        network,
+        detours,
+        repeat_forever=assignment.repeat_forever,
     )
+    if resolved.repeat_forever and not Path(resolved).closed:
+        code = "route_not_closed"
+        raise DomainValidationError(code)
     try:
         resolved.departure_at(tuple(scenario))
     except OverflowError as exc:
@@ -203,14 +212,9 @@ class SimulationService:
             code = "run_not_found"
             raise EntityNotFoundError(code)
         assignments = tuple(
-            SimulationAssignment(
-                uuid4().hex,
-                trip.assignment.bus_id,
-                trip.assignment.plan,
-                trip.assignment.network,
-                trip.assignment.detours,
-            )
+            replace(trip.assignment, run_trip_id=uuid4().hex)
             for trip in source_run.trips
+            if trip.assignment.lap == 1
         )
         return await self._create_run(
             key_hash,

@@ -1,4 +1,4 @@
-import { Button, Select, Stack, Text, TextInput } from "@mantine/core";
+import { Button, Select, Stack, Switch, Text, TextInput } from "@mantine/core";
 import type { Assignment } from "../domain/settings";
 import type { useTripChoices } from "../model/use-trip-choices";
 
@@ -30,10 +30,12 @@ export function AssignmentFields({
   assignment,
   onChange,
   catalog,
+  allowRepeat = false,
 }: {
   assignment: Assignment;
   onChange: (value: Assignment) => void;
   catalog: Catalog;
+  allowRepeat?: boolean;
 }) {
   const selected = catalog.selectedTrip(assignment);
   return (
@@ -63,6 +65,18 @@ export function AssignmentFields({
         }))}
         onChange={(id) => onChange(catalog.assignTrip(assignment, id))}
       />
+      {allowRepeat && selected?.closed && (
+        <Switch
+          label="Повторять круги до остановки прогона"
+          checked={assignment.repeat_forever}
+          onChange={(event) =>
+            onChange({
+              ...assignment,
+              repeat_forever: event.currentTarget.checked,
+            })
+          }
+        />
+      )}
       {assignment.trip_id && !selected && !catalog.loading && (
         <Text c="red">
           Выбранная версия отсутствует в каталоге. Выберите рейс снова.

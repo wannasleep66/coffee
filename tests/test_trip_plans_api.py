@@ -327,6 +327,80 @@ def test_simulation_records_two_buses_and_completes_without_gps_for_one(
     assert stop.json() == {"code": "run_state_conflict"}
 
 
+def test_loop_repeats_until_stopped_and_saves_each_lap(
+    simulation_client: SimulationClient, simulation_settings: dict[str, object]
+) -> None:
+    client = simulation_client.http
+    simulation_settings["assignments"] = [
+        {
+            "bus_id": "b1",
+            "trip_id": "t101",
+            "plan_version": "v1",
+            "repeat_forever": True,
+        }
+    ]
+    simulation_settings["scenario"] = []
+    key = token_hex(16)
+    started = simulation_client.start(simulation_settings, key)
+    assert started.status_code == 201, started.text
+    location = started.headers["Location"]
+    assert started.json()["assignments"][0]["lap"] == 1
+
+    deadline = monotonic() + 15
+    while True:
+        detail = client.get(location).json()
+        assert detail["state"] == "running", detail
+        trips = detail["assignments"]
+        if len(trips) >= 3:
+            break
+        assert monotonic() < deadline, detail
+        sleep(0.03)
+    assert detail["bus_count"] == 1
+    first, second, *_ = trips
+    assert (first["lap"], second["lap"]) == (1, 2)
+    assert first["state"] == second["state"] == "completed"
+    assert first["run_trip_id"] != second["run_trip_id"]
+    first_report = client.get(f"{location}/trips/{first['run_trip_id']}/report").json()
+    second_report = client.get(
+        f"{location}/trips/{second['run_trip_id']}/report"
+    ).json()
+    assert first_report["decision"]
+    assert second_report["decision"]
+    assert first_report["actual_end"] == second_report["actual_start"]
+    assert datetime.fromisoformat(
+        first_report["planned_start"]
+    ) < datetime.fromisoformat(second_report["planned_start"])
+
+    stopped = client.patch(location, json={"state": "stopped"})
+    assert stopped.status_code == 200, stopped.text
+    assert stopped.json()["state"] == "stopped"
+    assert stopped.json()["assignments"][-1]["state"] == "interrupted"
+    archived = client.get("/api/runs", params={"bus_count": 1}).json()
+    assert detail["run_id"] in {run["run_id"] for run in archived["items"]}
+    replayed = simulation_client.start(simulation_settings, key)
+    assert replayed.json() == started.json()
+    repeated = simulation_client.start({"source_run_id": detail["run_id"]})
+    assert repeated.status_code == 201, repeated.text
+    assert [trip["lap"] for trip in repeated.json()["assignments"]] == [1]
+
+
+def test_loop_repeat_requires_closed_route(
+    simulation_client: SimulationClient, simulation_settings: dict[str, object]
+) -> None:
+    simulation_settings["assignments"] = [
+        {
+            "bus_id": "b1",
+            "trip_id": "t301",
+            "plan_version": "v1",
+            "repeat_forever": True,
+        }
+    ]
+    simulation_settings["scenario"] = []
+    response = simulation_client.start(simulation_settings)
+    assert response.status_code == 422
+    assert response.json() == {"code": "route_not_closed"}
+
+
 def test_run_keeps_motion_and_gps_scenarios_for_each_bus(
     simulation_client: SimulationClient, simulation_settings: dict[str, object]
 ) -> None:
