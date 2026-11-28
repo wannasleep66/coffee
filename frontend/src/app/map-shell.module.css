@@ -1,0 +1,154 @@
+.Navigation,
+.Panel {
+  position: absolute;
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  border: 1px solid var(--mantine-color-gray-3);
+  border-radius: 16px;
+  box-shadow: 0 4px 20px rgb(27 42 54 / 10%);
+}
+.Navigation {
+  inset: 20px auto auto 16px;
+  width: 76px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.Brand {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 44px;
+  height: 44px;
+  margin: 4px 0 8px;
+  border: 1px solid #d4e2ed;
+  border-radius: 12px;
+  color: #0873d3;
+}
+.Navigation a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 56px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 10px;
+  color: var(--mantine-color-gray-7);
+  text-decoration: none;
+}
+.Navigation svg,
+.Header svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.Navigation a:hover,
+.Header button:hover {
+  background: var(--mantine-color-gray-1);
+}
+.Navigation a[aria-current] {
+  color: var(--mantine-color-blue-9);
+  background: var(--mantine-color-blue-0);
+}
+.Panel {
+  inset: 20px auto auto 108px;
+  width: min(360px, 44vw);
+  max-height: calc(100% - 32px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.Header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px 10px 20px;
+}
+.Header h1 {
+  margin: 0;
+  font-size: 26px;
+  letter-spacing: -0.6px;
+}
+.Header button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.Content {
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding: 0 16px 16px;
+}
+.Modes {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 20px;
+  background: var(--mantine-color-gray-1);
+  border-radius: 10px;
+}
+.Modes a {
+  flex: 1;
+  text-align: center;
+  padding: 6px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--mantine-color-gray-7);
+  text-decoration: none;
+  border-radius: 7px;
+}
+.Modes a[aria-current] {
+  color: var(--mantine-color-black);
+  background: var(--mantine-color-body);
+  box-shadow: 0 1px 4px rgb(27 42 54 / 12%);
+}
+.Docs {
+  display: inline-block;
+  margin-top: 20px;
+  font-size: 12px;
+  color: var(--mantine-color-gray-7);
+}
+@media (max-width: 700px) {
+  .Navigation {
+    inset: auto 12px calc(12px + env(safe-area-inset-bottom));
+    width: auto;
+    flex-direction: row;
+    gap: 0;
+    padding: 2px 8px;
+    border-radius: 16px;
+  }
+  .Brand {
+    display: none;
+  }
+  .Navigation a {
+    flex: 1;
+    height: 54px;
+    gap: 3px;
+  }
+  .Panel {
+    inset: auto 12px calc(80px + env(safe-area-inset-bottom));
+    width: auto;
+    max-height: min(50dvh, calc(100% - 144px - env(safe-area-inset-bottom)));
+  }
+  .Header h1 {
+    font-size: 24px;
+  }
+  .Content {
+    padding: 0 14px 14px;
+  }
+}

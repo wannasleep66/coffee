@@ -66,8 +66,17 @@ export function ArchiveEntry({ run }: { run: RunSchemas["RunSummary"] }) {
         <Text size="xs" c="dimmed">
           {run.run_id}
         </Text>
-        <Anchor component={Link} to={routes.recordingFor(run.run_id)}>
-          Открыть запись на карте
+        <Anchor
+          component={Link}
+          to={
+            run.state === "running"
+              ? routes.liveFor(run.run_id)
+              : routes.recordingFor(run.run_id)
+          }
+        >
+          {run.state === "running"
+            ? "Открыть эфир на карте"
+            : "Открыть запись на карте"}
         </Anchor>
         <Button
           variant="light"

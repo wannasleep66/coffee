@@ -1,5 +1,5 @@
-import { Alert, Button, Menu, Paper } from "@mantine/core";
-import { useElementSize, useMediaQuery } from "@mantine/hooks";
+import { Alert, Button, Menu } from "@mantine/core";
+import { useViewportSize } from "@mantine/hooks";
 import { type PropsWithChildren, useState } from "react";
 import { BaseMap } from "@/shared/ui/map";
 import { MapLayerContext, type MapLayerProps } from "../model/map-layers";
@@ -29,8 +29,8 @@ const initialView = { longitude: 65.54, latitude: 57.15, zoom: 13 };
 
 export function MapWidget({ children }: PropsWithChildren) {
   const [layers, setLayers] = useState<MapLayerProps | null>(null);
-  const { ref, width, height } = useElementSize();
-  const mobile = useMediaQuery("(max-width: 700px)");
+  const { width, height } = useViewportSize();
+  const mobile = width <= 700;
   const [basemap, setBasemap] = useState<Basemap>(basemaps[0]);
   const [error, setError] = useState<string>();
   function selectBasemap(next: Basemap) {
@@ -44,8 +44,8 @@ export function MapWidget({ children }: PropsWithChildren) {
         <BaseMap
           {...layers}
           padding={{
-            left: mobile ? 0 : width + 12,
-            bottom: mobile ? height + 8 : 0,
+            left: mobile ? 0 : Math.min(480, width * 0.45),
+            bottom: mobile ? height * 0.45 : 0,
             top: 0,
             right: 0,
           }}
@@ -61,40 +61,38 @@ export function MapWidget({ children }: PropsWithChildren) {
           }
         />
       </section>
-      <Menu position="bottom-end">
-        <Menu.Target>
-          <Button
-            className={classes.Basemap}
-            size="compact-sm"
-            variant="default"
-          >
-            Подложка · {basemap.label}
-          </Button>
-        </Menu.Target>
-        <Menu.Dropdown>
-          {basemaps.map((item) => (
-            <Menu.Item
-              key={item.id}
-              role="menuitemradio"
-              aria-checked={basemap.id === item.id}
-              onClick={() => selectBasemap(item)}
-            >
-              {item.label}
+      <div className={classes.Basemap}>
+        <Menu position="bottom-end">
+          <Menu.Target>
+            <Button size="sm" variant="default">
+              Подложка · {basemap.label}
+            </Button>
+          </Menu.Target>
+          <Menu.Dropdown>
+            {basemaps.map((item) => (
+              <Menu.Item
+                key={item.id}
+                role="menuitemradio"
+                aria-checked={basemap.id === item.id}
+                onClick={() => selectBasemap(item)}
+              >
+                {item.label}
+              </Menu.Item>
+            ))}
+            <Menu.Divider />
+            <Menu.Label>Источники карты</Menu.Label>
+            <Menu.Item component="a" href="https://openmaptiles.org/">
+              © OpenMapTiles
             </Menu.Item>
-          ))}
-          <Menu.Divider />
-          <Menu.Label>Источники карты</Menu.Label>
-          <Menu.Item component="a" href="https://openmaptiles.org/">
-            © OpenMapTiles
-          </Menu.Item>
-          <Menu.Item
-            component="a"
-            href="https://www.openstreetmap.org/copyright"
-          >
-            © OpenStreetMap contributors
-          </Menu.Item>
-        </Menu.Dropdown>
-      </Menu>
+            <Menu.Item
+              component="a"
+              href="https://www.openstreetmap.org/copyright"
+            >
+              © OpenStreetMap contributors
+            </Menu.Item>
+          </Menu.Dropdown>
+        </Menu>
+      </div>
       {error && (
         <Alert
           className={classes.Error}
@@ -107,17 +105,9 @@ export function MapWidget({ children }: PropsWithChildren) {
           {error}
         </Alert>
       )}
-      <Paper
-        ref={ref}
-        className={classes.Panel}
-        shadow="md"
-        radius="md"
-        withBorder
-      >
-        <MapLayerContext.Provider value={setLayers}>
-          {children}
-        </MapLayerContext.Provider>
-      </Paper>
+      <MapLayerContext.Provider value={setLayers}>
+        {children}
+      </MapLayerContext.Provider>
     </main>
   );
 }

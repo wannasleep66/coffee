@@ -1,5 +1,5 @@
 import { Alert, Anchor, Button, Card, Stack, Text, Title } from "@mantine/core";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { rqClient } from "@/shared/api/instance";
@@ -24,6 +24,7 @@ export function Component() {
   const [selected, setSelected] = useState<RunSchemas["AnalyticsTrip"] | null>(
     null,
   );
+  const trigger = useRef<HTMLButtonElement>(null);
   const [params, setParams] = useSearchParams();
   const values: Record<string, string> = {};
   params.forEach((value, key) => {
@@ -61,7 +62,13 @@ export function Component() {
         </Alert>
       )}
       {selected && (
-        <TripAnalytics trip={selected} close={() => setSelected(null)} />
+        <TripAnalytics
+          trip={selected}
+          close={() => {
+            setSelected(null);
+            trigger.current?.focus();
+          }}
+        />
       )}
       {data && (
         <>
@@ -97,7 +104,14 @@ export function Component() {
               <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
                 Прогон {trip.run_id}
               </Text>
-              <Button variant="light" mt="xs" onClick={() => setSelected(trip)}>
+              <Button
+                variant="light"
+                mt="xs"
+                onClick={(event) => {
+                  trigger.current = event.currentTarget;
+                  setSelected(trip);
+                }}
+              >
                 Сверка и графики
               </Button>
             </Card>

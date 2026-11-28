@@ -2,6 +2,7 @@ import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { RoutePlan } from "@/features/map";
 import { routes } from "@/shared/model/routes";
 import App from "./app";
+import { MapShell } from "./map-shell";
 
 const router = createBrowserRouter([
   {
@@ -9,9 +10,13 @@ const router = createBrowserRouter([
     children: [
       {
         path: routes.plan,
-        lazy: () => import("@/features/map/map.page"),
+        element: <MapShell />,
         children: [
           { index: true, element: <RoutePlan /> },
+          {
+            path: routes.overview,
+            lazy: () => import("@/features/run-summary/overview.page"),
+          },
           { path: routes.live, lazy: () => import("@/features/map/live.page") },
           {
             path: routes.runControl,

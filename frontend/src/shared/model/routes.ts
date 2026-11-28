@@ -2,6 +2,7 @@ type MapEvent = { event_id: string; started_at: string };
 
 export const routes = {
   plan: "/",
+  overview: "/summary",
   live: "/live",
   runControl: "/runs",
   archive: "/archive",

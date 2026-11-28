@@ -15,16 +15,9 @@
   right: 12px;
 }
 .Viewport :global(.maplibregl-ctrl-top-right) {
-  top: 44px;
-}
-.Panel {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  width: min(23rem, 39vw);
-  max-height: calc(100% - 24px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  top: auto;
+  bottom: 104px;
+  right: 12px;
 }
 .Error {
   position: absolute;
@@ -33,10 +26,10 @@
   max-width: min(24rem, 45vw);
 }
 @media (max-width: 700px) {
-  .Panel {
-    inset: auto 8px 8px;
-    width: auto;
-    max-height: 44dvh;
+  .Viewport :global(.maplibregl-ctrl-top-right) {
+    top: 60px;
+    bottom: auto;
+    right: 6px;
   }
   .Error {
     max-width: calc(100% - 4rem);
