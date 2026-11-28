@@ -371,6 +371,9 @@ def _parse_run_cursor(
     except ValueError as exc:
         code = "invalid_cursor"
         raise DomainValidationError(code) from exc
+    if cursor_dt.tzinfo is None:
+        code = "invalid_cursor"
+        raise DomainValidationError(code)
     return (cursor_dt, str(data["run_id"]))
 
 

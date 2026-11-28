@@ -588,18 +588,13 @@ def _comparison_schema(comp: Comparison) -> ComparisonSchema:
     )
 
 
-_MEDIA_MAP: dict[str, tuple[int, Literal["json", "csv"]]] = {
-    "application/json": (2, "json"),
-    "text/csv": (2, "csv"),
-    "application/*": (1, "json"),
-    "text/*": (1, "csv"),
-    "*/*": (0, "json"),
+_MEDIA_RANGES: dict[Literal["json", "csv"], tuple[str, ...]] = {
+    "json": ("*/*", "application/*", "application/json"),
+    "csv": ("*/*", "text/*", "text/csv"),
 }
 
 
-def _parse_accept_item(
-    raw_part: str, index: int
-) -> tuple[float, int, int, Literal["json", "csv"]] | None:
+def _parse_accept_item(raw_part: str, index: int) -> tuple[str, float, int] | None:
     part = raw_part.strip()
     if not part:
         return None
@@ -616,26 +611,34 @@ def _parse_accept_item(
     if not (0.0 <= q <= 1.0):
         code = "unsupported_format"
         raise NotAcceptableError(code)
-    if q == 0.0 or media not in _MEDIA_MAP:
-        return None
-    specificity, target = _MEDIA_MAP[media]
-    return (q, specificity, -index, target)
+    return media, q, -index
 
 
 def _negotiate_format(request: Request) -> Literal["json", "csv"]:
     accept = request.headers.get("accept")
     if accept is None or not accept.strip():
         return "json"
-    candidates = [
+    ranges = [
         item
         for index, raw_part in enumerate(accept.split(","))
         if (item := _parse_accept_item(raw_part, index)) is not None
     ]
+    candidates = []
+    for target, media_ranges in _MEDIA_RANGES.items():
+        matches = [
+            (media_ranges.index(media), position, quality)
+            for media, quality, position in ranges
+            if media in media_ranges
+        ]
+        if not matches:
+            continue
+        specificity, position, quality = max(matches)
+        if quality > 0:
+            candidates.append((quality, specificity, position, target))
     if not candidates:
         code = "unsupported_format"
         raise NotAcceptableError(code)
-    candidates.sort(reverse=True)
-    return candidates[0][3]
+    return max(candidates, key=lambda candidate: candidate[:3])[3]
 
 
 def _format_dt(dt: datetime | None) -> str:

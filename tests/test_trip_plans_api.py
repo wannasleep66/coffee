@@ -1,5 +1,6 @@
 import asyncio
 import json
+from base64 import urlsafe_b64decode, urlsafe_b64encode
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -1790,6 +1791,14 @@ def _check_archive_listing(
     assert bad_cursor.status_code == 422
     assert bad_cursor.json() == {"code": "invalid_cursor"}
 
+    cursor = page1["next_cursor"]
+    payload = json.loads(urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
+    payload["created_at"] = "2026-01-01T00:00:00"
+    naive_cursor = urlsafe_b64encode(json.dumps(payload).encode()).decode()
+    response = client.get("/api/runs", params={"cursor": naive_cursor})
+    assert response.status_code == 422
+    assert response.json() == {"code": "invalid_cursor"}
+
     mismatched_cursor = client.get(
         "/api/runs",
         params={"source": "import", "cursor": page1["next_cursor"]},
@@ -2070,6 +2079,13 @@ def _check_dataset_exports(
     )
     assert bad_accept.status_code == 406
     assert bad_accept.json() == {"code": "unsupported_format"}
+
+    excluded = client.get(
+        f"{sim_loc}/datasets/gps",
+        headers={"Accept": "application/json;q=0, */*"},
+    )
+    assert excluded.status_code == 200
+    assert excluded.headers["content-type"].startswith("text/csv")
 
 
 def test_history_comparison_analytics_and_dataset_exports(
