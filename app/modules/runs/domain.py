@@ -94,9 +94,18 @@ class Episode:
 
 
 @dataclass(frozen=True)
+class Gap:
+    from_at: datetime
+    to_at: datetime
+    from_visit_id: str | None
+    to_visit_id: str | None
+
+
+@dataclass(frozen=True)
 class RouteResult:
     distances: tuple[DistanceSample, ...]
     episodes: tuple[Episode, ...]
+    gaps: tuple[Gap, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -177,14 +186,6 @@ class RecordedTrip:
 class StopPassage:
     assignment: RecordedAssignment
     visit: VisitResult
-
-
-@dataclass(frozen=True)
-class Gap:
-    from_at: datetime
-    to_at: datetime
-    from_visit_id: str | None
-    to_visit_id: str | None
 
 
 @dataclass(frozen=True)

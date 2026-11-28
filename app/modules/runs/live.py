@@ -293,11 +293,8 @@ def compute_gaps(
 
     gaps: list[Gap] = []
     for left, right, left_coord, right_coord in raw_gaps:
-        from_visit_id, to_visit_id = _visit_pair(left_coord or right_coord)
-        if left_coord is None:
-            from_visit_id = None
-        if right_coord is None:
-            to_visit_id = None
+        from_visit_id, _ = _visit_pair(left_coord)
+        _, to_visit_id = _visit_pair(right_coord)
         gaps.append(Gap(left, right, from_visit_id, to_visit_id))
     return tuple(gaps)
 

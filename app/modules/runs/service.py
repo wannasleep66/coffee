@@ -142,6 +142,7 @@ def _simulation_trip(run: SimulationRun, trip: SimulationTrip) -> RecordedTrip:
     route = RouteResult(
         results.route.distances if results is not None else (),
         simulation_episodes(trip),
+        results.route.gaps if results is not None else (),
     )
 
     if results is not None:
