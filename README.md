@@ -2,6 +2,10 @@
 
 Каркас приложения для симуляции и контроля автобусных рейсов. FastAPI и клиент на React с Mantine UI доступны через Traefik. PostgreSQL хранит данные, Redis доступен как кеш, Centrifugo обслуживает WebSocket-подключения.
 
+## Контракт приложения
+
+В проекте зафиксированы контракты [HTTP API](docs/specs/api.json) и [событий](docs/specs/events.json).
+
 ## Запуск
 
 Создай локальный `.env` по образцу `.env.example`. Для `AUTH_SECRET`, `CENTRIFUGO_API_KEY` и `CENTRIFUGO_TOKEN_SECRET` задай три разных значения, сгенерированных командой `openssl rand -hex 32`.

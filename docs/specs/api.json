@@ -1,0 +1,4900 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "coffee · каталог, симуляция и контроль рейсов",
+    "version": "1.0.0",
+    "description": "Контракт F01–F15. Статус implemented отмечает операции FastAPI на 7755d33, planned — операции для реализации. Примеры t101 относятся к учебному плану из f01-api.md. Координаты WGS 84 [долгота, широта], время RFC 3339, скорость в м/с, курс в градусах от севера. Время наблюдения задают часы симуляции или метка файла."
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Инфраструктура"
+        ],
+        "x-status": "implemented"
+      }
+    },
+    "/api/realtime/subscription": {
+      "post": {
+        "summary": "Subscribe",
+        "operationId": "subscribe_api_realtime_subscription_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionResponseSchema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "tags": [
+          "Инфраструктура"
+        ],
+        "x-status": "implemented"
+      }
+    },
+    "/api/routes": {
+      "get": {
+        "summary": "List Routes",
+        "operationId": "list_routes_api_routes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RouteSummarySchema"
+                  },
+                  "type": "array",
+                  "title": "Response List Routes Api Routes Get"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Каталог и планы"
+        ],
+        "x-status": "implemented"
+      }
+    },
+    "/api/directions/{direction_id}": {
+      "get": {
+        "summary": "Get Direction",
+        "operationId": "get_direction_api_directions__direction_id__get",
+        "parameters": [
+          {
+            "name": "direction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Direction Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectionPlanSchema"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Каталог и планы"
+        ],
+        "x-status": "implemented"
+      }
+    },
+    "/api/directions/{direction_id}/road-network": {
+      "get": {
+        "summary": "Get Direction Road Network",
+        "operationId": "get_direction_road_network_api_directions__direction_id__road_network_get",
+        "parameters": [
+          {
+            "name": "direction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Direction Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectionRoadNetworkSchema"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Каталог и планы"
+        ],
+        "x-status": "implemented"
+      }
+    },
+    "/api/directions/{direction_id}/detour": {
+      "get": {
+        "summary": "Get Direction Detour",
+        "operationId": "get_direction_detour_api_directions__direction_id__detour_get",
+        "parameters": [
+          {
+            "name": "direction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Direction Id"
+            }
+          },
+          {
+            "name": "exit_node_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Exit Node Id"
+            }
+          },
+          {
+            "name": "rejoin_node_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rejoin Node Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetourPathSchema"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorSchema"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "tags": [
+          "Каталог и планы"
+        ],
+        "x-status": "implemented"
+      }
+    },
+    "/api/trips/{trip_id}/plan": {
+      "get": {
+        "summary": "Get Trip Plan",
+        "operationId": "get_trip_plan_api_trips__trip_id__plan_get",
+        "parameters": [
+          {
+            "name": "trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Trip Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripPlanSchema"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Каталог и планы"
+        ],
+        "x-status": "implemented"
+      }
+    },
+    "/api/trips/{trip_id}/resolved-plan": {
+      "get": {
+        "summary": "Get Resolved Trip Plan",
+        "operationId": "get_resolved_trip_plan_api_trips__trip_id__resolved_plan_get",
+        "parameters": [
+          {
+            "name": "trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Trip Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolvedTripPlanSchema"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Каталог и планы"
+        ],
+        "x-status": "implemented"
+      }
+    },
+    "/api/runs": {
+      "post": {
+        "operationId": "startRun",
+        "summary": "Создать прогон из настроек, снимка или GPS-файла",
+        "tags": [
+          "Прогоны"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Повтор с тем же ключом и эквивалентным содержимым возвращает исходные 201 и Location. Другое содержимое даёт 409 idempotency_conflict. Ключ сохраняется на время хранения прогона."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Прогон создан. assignments содержит ключи для перехода к отчёту.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunCreated"
+                },
+                "examples": {
+                  "simulation": {
+                    "summary": "Принята симуляция",
+                    "value": {
+                      "run_id": "r1",
+                      "state": "running",
+                      "assignments": [
+                        {
+                          "run_id": "r1",
+                          "run_trip_id": "rt1",
+                          "bus_id": "b1",
+                          "trip_id": "t101",
+                          "direction_id": "d7-loop",
+                          "route_id": "r7",
+                          "plan_version": "v1",
+                          "state": "scheduled"
+                        }
+                      ]
+                    }
+                  },
+                  "import": {
+                    "summary": "Импорт завершён, отчёт готов",
+                    "value": {
+                      "run_id": "r2",
+                      "state": "completed",
+                      "assignments": [
+                        {
+                          "run_id": "r2",
+                          "run_trip_id": "rt2",
+                          "bus_id": "b1",
+                          "trip_id": "t101",
+                          "direction_id": "d7-loop",
+                          "route_id": "r7",
+                          "plan_version": "v1",
+                          "state": "completed"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "description": "URI созданного прогона /api/runs/{run_id}",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект не найден",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorSchema"
+                },
+                "example": {
+                  "code": "trip_not_found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Конфликт версии или состояния",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorSchema"
+                },
+                "example": {
+                  "code": "plan_version_mismatch"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Недопустимые данные",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorSchema"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    }
+                  ]
+                },
+                "example": {
+                  "code": "invalid_track"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/RunRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RepeatSettings"
+                  }
+                ]
+              },
+              "examples": {
+                "new": {
+                  "value": {
+                    "assignments": [
+                      {
+                        "bus_id": "b1",
+                        "trip_id": "t101",
+                        "plan_version": "v1"
+                      }
+                    ],
+                    "motion": {
+                      "gps_interval_s": 5,
+                      "max_speed_mps": 12,
+                      "acceleration_mps2": 1,
+                      "braking_mps2": 1.5,
+                      "dwell_s": 15,
+                      "speed_variation_mps": 0.5,
+                      "gps_jitter_m": 2
+                    },
+                    "rules": {
+                      "route_tolerance_m": 50,
+                      "stop_radius_m": 25,
+                      "max_gps_gap_s": 30,
+                      "early_tolerance_s": 60,
+                      "late_tolerance_s": 120,
+                      "min_confirmed_fraction": 1,
+                      "fail_on_deviation": false,
+                      "fail_on_schedule_violation": false,
+                      "match_tolerance_s": 15
+                    },
+                    "scenario": [
+                      {
+                        "scenario_id": "s1",
+                        "kind": "gps_loss",
+                        "bus_id": "b1",
+                        "offset_s": 675,
+                        "duration_s": 90
+                      }
+                    ]
+                  }
+                },
+                "repeat": {
+                  "value": {
+                    "source_run_id": "r1"
+                  }
+                }
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportForm"
+              },
+              "encoding": {
+                "rules": {
+                  "contentType": "application/json"
+                },
+                "file": {
+                  "contentType": "application/json"
+                }
+              }
+            }
+          }
+        },
+        "description": "Новые настройки или source_run_id для повтора симуляции с сохранённым планом. Всегда создаётся новый ресурс. Ссылка на импорт даёт 409 run_not_repeatable. multipart/form-data создаёт прогон из файла. Импорт синхронный: 201 означает готовность отчёта. Для симуляции 201 означает сохранение прогона и принятие запуска.",
+        "x-status": "planned"
+      },
+      "get": {
+        "operationId": "listRuns",
+        "summary": "Найти прогоны",
+        "tags": [
+          "Прогоны"
+        ],
+        "parameters": [
+          {
+            "name": "created_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "created_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "route_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bus_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bus_count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RunState"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Source"
+            }
+          },
+          {
+            "name": "scenario_kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ScenarioKind"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Размер страницы",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Непрозрачное продолжение с теми же фильтрами",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Найти прогоны",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        },
+        "description": "Интервал создания [created_from, created_to). Фильтры объединяются по И. Сортировка по убыванию created_at, run_id. Пустая выборка возвращает items: [] и next_cursor: null.",
+        "x-status": "planned"
+      }
+    },
+    "/api/runs/{run_id}": {
+      "get": {
+        "operationId": "getRun",
+        "summary": "Прочитать настройки и границы записи",
+        "tags": [
+          "Прогоны"
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Прочитать настройки и границы записи",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/RunNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        },
+        "x-status": "planned"
+      },
+      "patch": {
+        "operationId": "updateRun",
+        "summary": "Завершить прогон",
+        "tags": [
+          "Прогоны"
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Завершить прогон",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/RunNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/StateConflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "stopped"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "description": "Установить stopped и сохранить все принятые данные. Повтор уже применённого PATCH возвращает тот же прогон. Для completed или failed переход отклоняется с 409 run_state_conflict.",
+        "x-status": "planned"
+      }
+    },
+    "/api/runs/{run_id}/trips/{run_trip_id}/plan": {
+      "get": {
+        "operationId": "getRecordedPlan",
+        "summary": "Прочитать сохранённый план",
+        "tags": [
+          "Каталог и планы"
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run_trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Прочитать сохранённый план",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanSnapshot"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/TripNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        },
+        "x-status": "planned"
+      }
+    },
+    "/api/runs/{run_id}/live": {
+      "get": {
+        "operationId": "getLive",
+        "summary": "Прочитать состояние эфира и сводку",
+        "tags": [
+          "Эфир и история"
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Прочитать состояние эфира и сводку",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Live"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/RunNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        },
+        "x-status": "planned"
+      }
+    },
+    "/api/runs/{run_id}/history": {
+      "get": {
+        "operationId": "getHistory",
+        "summary": "Читать интервал записи",
+        "tags": [
+          "Эфир и история"
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "run_trip_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Читать интервал записи",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/History"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/RunNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        },
+        "description": "Наблюдения и измерения в [from, to), пересекающие интервал события и эпизоды. Времена RFC 3339, from < to. Для запроса во время записи верхняя граница данных фиксируется на начало чтения.",
+        "x-status": "planned"
+      }
+    },
+    "/api/runs/{run_id}/stops/{stop_id}/visits": {
+      "get": {
+        "operationId": "getStopVisits",
+        "summary": "Сопоставить посещения остановки",
+        "tags": [
+          "Контроль и отчёт"
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stop_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Сопоставить посещения остановки",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StopPassage"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/RunNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        },
+        "x-status": "planned"
+      }
+    },
+    "/api/runs/{run_id}/trips/{run_trip_id}/report": {
+      "get": {
+        "operationId": "getReport",
+        "summary": "Открыть отчёт",
+        "tags": [
+          "Контроль и отчёт"
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run_trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Открыть отчёт",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/TripNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        },
+        "description": "Для текущего или прерванного рейса decision=null. После завершения decision содержит правила с причинами. У импортированного рейса reference_verdict=null.",
+        "x-status": "planned"
+      }
+    },
+    "/api/runs/{run_id}/trips/{run_trip_id}/comparison": {
+      "get": {
+        "operationId": "compareTrip",
+        "summary": "Сверить наблюдения и эталон",
+        "tags": [
+          "Аналитика и сверка"
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run_trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Сверить наблюдения и эталон",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/TripNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        },
+        "description": "Без эталона available=false, reference=null, matches и reference_events пусты. Обычный вердикт остаётся доступен.",
+        "x-status": "planned"
+      }
+    },
+    "/api/analytics": {
+      "get": {
+        "operationId": "getAnalytics",
+        "summary": "Агрегировать результаты",
+        "tags": [
+          "Аналитика и сверка"
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "route_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bus_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Размер страницы",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Непрозрачное продолжение с теми же фильтрами",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Агрегировать результаты",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Analytics"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        },
+        "description": "Фильтры по И. totals охватывает всю выборку, trips содержит страницу выполнений с сортировкой по run_id и run_trip_id.",
+        "x-status": "planned"
+      }
+    },
+    "/api/runs/{run_id}/trips/{run_trip_id}/series": {
+      "get": {
+        "operationId": "getSeries",
+        "summary": "Прочитать ряды графиков",
+        "tags": [
+          "Аналитика и сверка"
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run_trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Прочитать ряды графиков",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chart"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/TripNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        },
+        "x-status": "planned"
+      }
+    },
+    "/api/runs/{run_id}/datasets/gps": {
+      "get": {
+        "operationId": "exportGps",
+        "summary": "Выгрузить GPS-точки",
+        "tags": [
+          "Выгрузка"
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run_trip_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Выгрузить выбранный набор",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExportGpsPoint"
+                  }
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "run_id,run_trip_id,trip_id,route_id,direction_id,plan_version,bus_id,seq,observed_at,longitude,latitude,speed_mps,heading_deg\nr1,rt1,t101,r7,d7-loop,v1,b1,1,2026-11-28T18:50:00Z,65.53,57.15,0.85,90\n"
+              }
+            },
+            "headers": {
+              "Vary": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "Accept"
+                  ]
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "attachment; filename=\"gps.csv\""
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/RunNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "406": {
+            "$ref": "#/components/responses/UnsupportedFormat"
+          }
+        },
+        "description": "Accept: application/json (по умолчанию) или text/csv. Пустая выборка — [] либо шапка CSV. Вложенная выборка по run_trip_id должна принадлежать прогону.",
+        "x-status": "planned"
+      }
+    },
+    "/api/runs/{run_id}/datasets/reference-events": {
+      "get": {
+        "operationId": "exportReferenceEvents",
+        "summary": "Выгрузить эталонные события",
+        "tags": [
+          "Выгрузка"
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run_trip_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Выгрузить выбранный набор",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReferenceEvent"
+                  }
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "run_id,run_trip_id,trip_id,route_id,direction_id,plan_version,bus_id,event_id,scenario_id,kind,started_at,ended_at,longitude,latitude,visit_id\n"
+              }
+            },
+            "headers": {
+              "Vary": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "Accept"
+                  ]
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "attachment; filename=\"reference-events.csv\""
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/RunNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "406": {
+            "$ref": "#/components/responses/UnsupportedFormat"
+          }
+        },
+        "description": "Accept: application/json (по умолчанию) или text/csv. Пустая выборка — [] либо шапка CSV. Вложенная выборка по run_trip_id должна принадлежать прогону.",
+        "x-status": "planned"
+      }
+    },
+    "/api/runs/{run_id}/datasets/detected-events": {
+      "get": {
+        "operationId": "exportDetectedEvents",
+        "summary": "Выгрузить обнаруженные события",
+        "tags": [
+          "Выгрузка"
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run_trip_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Выгрузить выбранный набор",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DetectedEvent"
+                  }
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "run_id,run_trip_id,trip_id,route_id,direction_id,plan_version,bus_id,event_id,kind,started_at,ended_at,longitude,latitude,visit_id\n"
+              }
+            },
+            "headers": {
+              "Vary": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "Accept"
+                  ]
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "attachment; filename=\"detected-events.csv\""
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/RunNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "406": {
+            "$ref": "#/components/responses/UnsupportedFormat"
+          }
+        },
+        "description": "Accept: application/json (по умолчанию) или text/csv. Пустая выборка — [] либо шапка CSV. Вложенная выборка по run_trip_id должна принадлежать прогону.",
+        "x-status": "planned"
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DetourPathSchema": {
+        "properties": {
+          "direction_id": {
+            "type": "string",
+            "title": "Direction Id"
+          },
+          "plan_version": {
+            "type": "string",
+            "title": "Plan Version"
+          },
+          "exit_node_id": {
+            "type": "integer",
+            "title": "Exit Node Id"
+          },
+          "rejoin_node_id": {
+            "type": "integer",
+            "title": "Rejoin Node Id"
+          },
+          "bypassed_edge_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Bypassed Edge Ids"
+          },
+          "detour_edge_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Detour Edge Ids"
+          },
+          "full_edge_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Full Edge Ids"
+          },
+          "detour_geometry": {
+            "$ref": "#/components/schemas/LineStringGeometrySchema"
+          },
+          "full_geometry": {
+            "$ref": "#/components/schemas/LineStringGeometrySchema"
+          },
+          "detour_length_m": {
+            "type": "number",
+            "title": "Detour Length M"
+          },
+          "full_length_m": {
+            "type": "number",
+            "title": "Full Length M"
+          }
+        },
+        "type": "object",
+        "required": [
+          "direction_id",
+          "plan_version",
+          "exit_node_id",
+          "rejoin_node_id",
+          "bypassed_edge_ids",
+          "detour_edge_ids",
+          "full_edge_ids",
+          "detour_geometry",
+          "full_geometry",
+          "detour_length_m",
+          "full_length_m"
+        ],
+        "title": "DetourPathSchema"
+      },
+      "DirectionPlanSchema": {
+        "properties": {
+          "route_id": {
+            "type": "string",
+            "title": "Route Id"
+          },
+          "direction_id": {
+            "type": "string",
+            "title": "Direction Id"
+          },
+          "plan_version": {
+            "type": "string",
+            "title": "Plan Version"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/LineStringGeometrySchema"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/StopSchema"
+            },
+            "type": "array",
+            "title": "Stops"
+          },
+          "visits": {
+            "items": {
+              "$ref": "#/components/schemas/VisitSchema"
+            },
+            "type": "array",
+            "title": "Visits"
+          },
+          "trips": {
+            "items": {
+              "$ref": "#/components/schemas/TripSummarySchema"
+            },
+            "type": "array",
+            "title": "Trips"
+          }
+        },
+        "type": "object",
+        "required": [
+          "route_id",
+          "direction_id",
+          "plan_version",
+          "timezone",
+          "geometry",
+          "stops",
+          "visits",
+          "trips"
+        ],
+        "title": "DirectionPlanSchema"
+      },
+      "DirectionRoadNetworkSchema": {
+        "properties": {
+          "direction_id": {
+            "type": "string",
+            "title": "Direction Id"
+          },
+          "plan_version": {
+            "type": "string",
+            "title": "Plan Version"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/RoadNodeSchema"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/RoadSegmentSchema"
+            },
+            "type": "array",
+            "title": "Edges"
+          }
+        },
+        "type": "object",
+        "required": [
+          "direction_id",
+          "plan_version",
+          "nodes",
+          "edges"
+        ],
+        "title": "DirectionRoadNetworkSchema"
+      },
+      "DirectionSummarySchema": {
+        "properties": {
+          "direction_id": {
+            "type": "string",
+            "title": "Direction Id"
+          },
+          "from_stop_name": {
+            "type": "string",
+            "title": "From Stop Name"
+          },
+          "to_stop_name": {
+            "type": "string",
+            "title": "To Stop Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "direction_id",
+          "from_stop_name",
+          "to_stop_name"
+        ],
+        "title": "DirectionSummarySchema"
+      },
+      "ErrorSchema": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "ErrorSchema"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "error"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "HealthResponse"
+      },
+      "LineStringGeometrySchema": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "LineString",
+            "title": "Type",
+            "default": "LineString"
+          },
+          "coordinates": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Coordinates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "coordinates"
+        ],
+        "title": "LineStringGeometrySchema"
+      },
+      "PlannedStopVisitSchema": {
+        "properties": {
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "visit_id": {
+            "type": "string",
+            "title": "Visit Id"
+          },
+          "stop_id": {
+            "type": "string",
+            "title": "Stop Id"
+          },
+          "stop_name": {
+            "type": "string",
+            "title": "Stop Name"
+          },
+          "coordinates": {
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Coordinates"
+          },
+          "event": {
+            "$ref": "#/components/schemas/ScheduleEventType"
+          },
+          "planned_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Planned At"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ScheduleTimeSource"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position",
+          "visit_id",
+          "stop_id",
+          "stop_name",
+          "coordinates",
+          "event",
+          "planned_at",
+          "source"
+        ],
+        "title": "PlannedStopVisitSchema"
+      },
+      "ResolvedTripPlanSchema": {
+        "properties": {
+          "trip_id": {
+            "type": "string",
+            "title": "Trip Id"
+          },
+          "route_id": {
+            "type": "string",
+            "title": "Route Id"
+          },
+          "direction_id": {
+            "type": "string",
+            "title": "Direction Id"
+          },
+          "plan_version": {
+            "type": "string",
+            "title": "Plan Version"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "departure_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Departure At"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/LineStringGeometrySchema"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/StopSchema"
+            },
+            "type": "array",
+            "title": "Stops"
+          },
+          "visits": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedStopVisitSchema"
+            },
+            "type": "array",
+            "title": "Visits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trip_id",
+          "route_id",
+          "direction_id",
+          "plan_version",
+          "timezone",
+          "departure_at",
+          "geometry",
+          "stops",
+          "visits"
+        ],
+        "title": "ResolvedTripPlanSchema"
+      },
+      "RoadNodeSchema": {
+        "properties": {
+          "node_id": {
+            "type": "integer",
+            "title": "Node Id"
+          },
+          "coordinates": {
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Coordinates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "node_id",
+          "coordinates"
+        ],
+        "title": "RoadNodeSchema"
+      },
+      "RoadSegmentSchema": {
+        "properties": {
+          "edge_id": {
+            "type": "string",
+            "title": "Edge Id"
+          },
+          "direction_id": {
+            "type": "string",
+            "title": "Direction Id"
+          },
+          "way_id": {
+            "type": "integer",
+            "title": "Way Id"
+          },
+          "from_node_id": {
+            "type": "integer",
+            "title": "From Node Id"
+          },
+          "to_node_id": {
+            "type": "integer",
+            "title": "To Node Id"
+          },
+          "highway": {
+            "$ref": "#/components/schemas/UrbanHighwayType"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/LineStringGeometrySchema"
+          },
+          "on_plan": {
+            "type": "boolean",
+            "title": "On Plan"
+          }
+        },
+        "type": "object",
+        "required": [
+          "edge_id",
+          "direction_id",
+          "way_id",
+          "from_node_id",
+          "to_node_id",
+          "highway",
+          "geometry",
+          "on_plan"
+        ],
+        "title": "RoadSegmentSchema"
+      },
+      "RouteSummarySchema": {
+        "properties": {
+          "route_id": {
+            "type": "string",
+            "title": "Route Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "directions": {
+            "items": {
+              "$ref": "#/components/schemas/DirectionSummarySchema"
+            },
+            "type": "array",
+            "title": "Directions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "route_id",
+          "name",
+          "directions"
+        ],
+        "title": "RouteSummarySchema"
+      },
+      "ScheduleEntrySchema": {
+        "properties": {
+          "visit_id": {
+            "type": "string",
+            "title": "Visit Id"
+          },
+          "event": {
+            "$ref": "#/components/schemas/ScheduleEventType"
+          },
+          "planned_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Planned At"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ScheduleTimeSource"
+          }
+        },
+        "type": "object",
+        "required": [
+          "visit_id",
+          "event",
+          "planned_at",
+          "source"
+        ],
+        "title": "ScheduleEntrySchema"
+      },
+      "ScheduleEventType": {
+        "type": "string",
+        "enum": [
+          "departure",
+          "arrival"
+        ]
+      },
+      "ScheduleTimeSource": {
+        "type": "string",
+        "enum": [
+          "published",
+          "estimated"
+        ]
+      },
+      "StopSchema": {
+        "properties": {
+          "stop_id": {
+            "type": "string",
+            "title": "Stop Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "coordinates": {
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Coordinates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stop_id",
+          "name",
+          "coordinates"
+        ],
+        "title": "StopSchema"
+      },
+      "SubscriptionResponseSchema": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "SubscriptionResponseSchema"
+      },
+      "TripPlanSchema": {
+        "properties": {
+          "trip_id": {
+            "type": "string",
+            "title": "Trip Id"
+          },
+          "direction_id": {
+            "type": "string",
+            "title": "Direction Id"
+          },
+          "plan_version": {
+            "type": "string",
+            "title": "Plan Version"
+          },
+          "schedule": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleEntrySchema"
+            },
+            "type": "array",
+            "title": "Schedule"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trip_id",
+          "direction_id",
+          "plan_version",
+          "schedule"
+        ],
+        "title": "TripPlanSchema"
+      },
+      "TripSummarySchema": {
+        "properties": {
+          "trip_id": {
+            "type": "string",
+            "title": "Trip Id"
+          },
+          "departure_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Departure At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trip_id",
+          "departure_at"
+        ],
+        "title": "TripSummarySchema"
+      },
+      "UrbanHighwayType": {
+        "type": "string",
+        "enum": [
+          "primary",
+          "secondary",
+          "tertiary",
+          "residential",
+          "busway",
+          "service"
+        ]
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VisitSchema": {
+        "properties": {
+          "visit_id": {
+            "type": "string",
+            "title": "Visit Id"
+          },
+          "stop_id": {
+            "type": "string",
+            "title": "Stop Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "visit_id",
+          "stop_id"
+        ],
+        "title": "VisitSchema"
+      },
+      "RunState": {
+        "type": "string",
+        "enum": [
+          "running",
+          "completed",
+          "stopped",
+          "failed"
+        ]
+      },
+      "TripState": {
+        "type": "string",
+        "enum": [
+          "scheduled",
+          "running",
+          "completed",
+          "interrupted",
+          "failed"
+        ]
+      },
+      "Source": {
+        "type": "string",
+        "enum": [
+          "simulation",
+          "import"
+        ]
+      },
+      "Quality": {
+        "type": "string",
+        "enum": [
+          "observed",
+          "estimated",
+          "unconfirmed"
+        ]
+      },
+      "VisitStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "confirmed",
+          "missed",
+          "unconfirmed"
+        ]
+      },
+      "Outcome": {
+        "type": "string",
+        "enum": [
+          "pass",
+          "fail"
+        ]
+      },
+      "ScenarioKind": {
+        "type": "string",
+        "enum": [
+          "traffic",
+          "early",
+          "late",
+          "detour",
+          "gps_loss",
+          "gps_noise",
+          "gps_outlier"
+        ]
+      },
+      "EventKind": {
+        "type": "string",
+        "enum": [
+          "deviation",
+          "early",
+          "late",
+          "missed_stop",
+          "gps_gap"
+        ]
+      },
+      "Assignment": {
+        "type": "object",
+        "properties": {
+          "bus_id": {
+            "type": "string"
+          },
+          "trip_id": {
+            "type": "string"
+          },
+          "plan_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bus_id",
+          "trip_id",
+          "plan_version"
+        ],
+        "additionalProperties": false
+      },
+      "Motion": {
+        "type": "object",
+        "properties": {
+          "gps_interval_s": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "max_speed_mps": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "acceleration_mps2": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "braking_mps2": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "dwell_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "speed_variation_mps": {
+            "type": "number",
+            "minimum": 0
+          },
+          "gps_jitter_m": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "gps_interval_s",
+          "max_speed_mps",
+          "acceleration_mps2",
+          "braking_mps2",
+          "dwell_s",
+          "speed_variation_mps",
+          "gps_jitter_m"
+        ],
+        "additionalProperties": false
+      },
+      "Rules": {
+        "type": "object",
+        "properties": {
+          "route_tolerance_m": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "stop_radius_m": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "max_gps_gap_s": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "early_tolerance_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "late_tolerance_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "min_confirmed_fraction": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "fail_on_deviation": {
+            "type": "boolean"
+          },
+          "fail_on_schedule_violation": {
+            "type": "boolean"
+          },
+          "match_tolerance_s": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "route_tolerance_m",
+          "stop_radius_m",
+          "max_gps_gap_s",
+          "early_tolerance_s",
+          "late_tolerance_s",
+          "min_confirmed_fraction",
+          "fail_on_deviation",
+          "fail_on_schedule_violation",
+          "match_tolerance_s"
+        ],
+        "additionalProperties": false,
+        "description": "Для подтверждённого посещения delta_s = observed_at − planned_at. Значения от -early_tolerance_s до late_tolerance_s включительно дают on_time, ниже — early, выше — late. М6 выдаёт fail, если доля подтверждений ниже min_confirmed_fraction, либо сработало включённое правило fail_on_deviation или fail_on_schedule_violation. Остальные завершённые рейсы получают pass."
+      },
+      "ScenarioEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "scenario_id": {
+                "type": "string"
+              },
+              "bus_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "traffic"
+                ]
+              },
+              "offset_s": {
+                "type": "number",
+                "minimum": 0
+              },
+              "duration_s": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "speed_factor": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "exclusiveMaximum": 1
+              }
+            },
+            "required": [
+              "scenario_id",
+              "bus_id",
+              "kind",
+              "offset_s",
+              "duration_s",
+              "speed_factor"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "scenario_id": {
+                "type": "string"
+              },
+              "bus_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "early"
+                ]
+              },
+              "visit_id": {
+                "type": "string"
+              },
+              "advance_s": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "scenario_id",
+              "bus_id",
+              "kind",
+              "visit_id",
+              "advance_s"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "scenario_id": {
+                "type": "string"
+              },
+              "bus_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "late"
+                ]
+              },
+              "visit_id": {
+                "type": "string"
+              },
+              "delay_s": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "scenario_id",
+              "bus_id",
+              "kind",
+              "visit_id",
+              "delay_s"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "scenario_id": {
+                "type": "string"
+              },
+              "bus_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "detour"
+                ]
+              },
+              "exit_node_id": {
+                "type": "integer"
+              },
+              "rejoin_node_id": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "scenario_id",
+              "bus_id",
+              "kind"
+            ],
+            "additionalProperties": false,
+            "dependentRequired": {
+              "exit_node_id": [
+                "rejoin_node_id"
+              ],
+              "rejoin_node_id": [
+                "exit_node_id"
+              ]
+            },
+            "description": "Без пары узлов М1 выбирает объезд по умолчанию. Для явного пути оба ID берутся из road-network выбранного направления.",
+            "examples": [
+              {
+                "scenario_id": "bypass1",
+                "bus_id": "b1",
+                "kind": "detour",
+                "exit_node_id": 101002,
+                "rejoin_node_id": 101004
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "scenario_id": {
+                "type": "string"
+              },
+              "bus_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "gps_loss"
+                ]
+              },
+              "offset_s": {
+                "type": "number",
+                "minimum": 0
+              },
+              "duration_s": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "scenario_id",
+              "bus_id",
+              "kind",
+              "offset_s",
+              "duration_s"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "scenario_id": {
+                "type": "string"
+              },
+              "bus_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "gps_noise"
+                ]
+              },
+              "offset_s": {
+                "type": "number",
+                "minimum": 0
+              },
+              "duration_s": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "max_offset_m": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "scenario_id",
+              "bus_id",
+              "kind",
+              "offset_s",
+              "duration_s",
+              "max_offset_m"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "scenario_id": {
+                "type": "string"
+              },
+              "bus_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "gps_outlier"
+                ]
+              },
+              "offset_s": {
+                "type": "number",
+                "minimum": 0
+              },
+              "offset_m": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "scenario_id",
+              "bus_id",
+              "kind",
+              "offset_s",
+              "offset_m"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "Временные смещения отсчитываются от начала выполнения, интервал [offset_s, offset_s + duration_s). Геометрию объезда рассчитывает М1."
+      },
+      "RunRequest": {
+        "type": "object",
+        "properties": {
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Assignment"
+            },
+            "minItems": 1
+          },
+          "motion": {
+            "$ref": "#/components/schemas/Motion"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/Rules"
+          },
+          "scenario": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScenarioEvent"
+            }
+          }
+        },
+        "required": [
+          "assignments",
+          "motion",
+          "rules",
+          "scenario"
+        ],
+        "additionalProperties": false,
+        "examples": [
+          {
+            "assignments": [
+              {
+                "bus_id": "b1",
+                "trip_id": "t101",
+                "plan_version": "v1"
+              }
+            ],
+            "motion": {
+              "gps_interval_s": 5,
+              "max_speed_mps": 12,
+              "acceleration_mps2": 1,
+              "braking_mps2": 1.5,
+              "dwell_s": 15,
+              "speed_variation_mps": 0.5,
+              "gps_jitter_m": 2
+            },
+            "rules": {
+              "route_tolerance_m": 50,
+              "stop_radius_m": 25,
+              "max_gps_gap_s": 30,
+              "early_tolerance_s": 60,
+              "late_tolerance_s": 120,
+              "min_confirmed_fraction": 1,
+              "fail_on_deviation": false,
+              "fail_on_schedule_violation": false,
+              "match_tolerance_s": 15
+            },
+            "scenario": [
+              {
+                "scenario_id": "s1",
+                "kind": "gps_loss",
+                "bus_id": "b1",
+                "offset_s": 675,
+                "duration_s": 90
+              }
+            ]
+          }
+        ],
+        "description": "Одно назначение на автобус в прогоне. Идентификаторы событий сценария уникальны. До запуска М2 модуль М3 сохраняет сводный план, сеть и рассчитанные М1 объезды одной версии, а также правила."
+      },
+      "AssignedTrip": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "run_trip_id": {
+            "type": "string"
+          },
+          "bus_id": {
+            "type": "string"
+          },
+          "trip_id": {
+            "type": "string"
+          },
+          "route_id": {
+            "type": "string"
+          },
+          "direction_id": {
+            "type": "string"
+          },
+          "plan_version": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TripState"
+          }
+        },
+        "required": [
+          "run_id",
+          "run_trip_id",
+          "bus_id",
+          "trip_id",
+          "route_id",
+          "direction_id",
+          "plan_version",
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "RunCreated": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RunState"
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssignedTrip"
+            }
+          }
+        },
+        "required": [
+          "run_id",
+          "state",
+          "assignments"
+        ],
+        "additionalProperties": false,
+        "examples": [
+          {
+            "run_id": "r1",
+            "state": "running",
+            "assignments": [
+              {
+                "run_id": "r1",
+                "run_trip_id": "rt1",
+                "bus_id": "b1",
+                "trip_id": "t101",
+                "direction_id": "d7-loop",
+                "route_id": "r7",
+                "plan_version": "v1",
+                "state": "scheduled"
+              }
+            ]
+          }
+        ]
+      },
+      "RunSummary": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RunState"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "route_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bus_count": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "run_id",
+          "source",
+          "state",
+          "created_at",
+          "route_ids",
+          "bus_count"
+        ],
+        "additionalProperties": false
+      },
+      "RunDetail": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RunState"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "route_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bus_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssignedTrip"
+            }
+          },
+          "rules": {
+            "$ref": "#/components/schemas/Rules"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recorded_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recorded_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "run_id",
+          "source",
+          "state",
+          "created_at",
+          "route_ids",
+          "bus_count",
+          "assignments",
+          "rules",
+          "settings",
+          "recorded_from",
+          "recorded_to"
+        ],
+        "additionalProperties": false,
+        "examples": [
+          {
+            "run_id": "r1",
+            "source": "simulation",
+            "state": "completed",
+            "created_at": "2026-11-28T18:50:00Z",
+            "route_ids": [
+              "r7"
+            ],
+            "bus_count": 1,
+            "assignments": [
+              {
+                "run_id": "r1",
+                "run_trip_id": "rt1",
+                "bus_id": "b1",
+                "trip_id": "t101",
+                "direction_id": "d7-loop",
+                "route_id": "r7",
+                "plan_version": "v1",
+                "state": "completed"
+              }
+            ],
+            "settings": {
+              "assignments": [
+                {
+                  "bus_id": "b1",
+                  "trip_id": "t101",
+                  "plan_version": "v1"
+                }
+              ],
+              "motion": {
+                "gps_interval_s": 5,
+                "max_speed_mps": 12,
+                "acceleration_mps2": 1,
+                "braking_mps2": 1.5,
+                "dwell_s": 15,
+                "speed_variation_mps": 0.5,
+                "gps_jitter_m": 2
+              },
+              "rules": {
+                "route_tolerance_m": 50,
+                "stop_radius_m": 25,
+                "max_gps_gap_s": 30,
+                "early_tolerance_s": 60,
+                "late_tolerance_s": 120,
+                "min_confirmed_fraction": 1,
+                "fail_on_deviation": false,
+                "fail_on_schedule_violation": false,
+                "match_tolerance_s": 15
+              },
+              "scenario": [
+                {
+                  "scenario_id": "s1",
+                  "kind": "gps_loss",
+                  "bus_id": "b1",
+                  "offset_s": 675,
+                  "duration_s": 90
+                }
+              ]
+            },
+            "rules": {
+              "route_tolerance_m": 50,
+              "stop_radius_m": 25,
+              "max_gps_gap_s": 30,
+              "early_tolerance_s": 60,
+              "late_tolerance_s": 120,
+              "min_confirmed_fraction": 1,
+              "fail_on_deviation": false,
+              "fail_on_schedule_violation": false,
+              "match_tolerance_s": 15
+            },
+            "recorded_from": "2026-11-28T18:50:00Z",
+            "recorded_to": "2026-11-28T19:15:00Z"
+          }
+        ]
+      },
+      "PlanSnapshot": {
+        "$ref": "#/components/schemas/ResolvedTripPlanSchema",
+        "description": "Сохранённый М3 ответ М1 resolved-plan на момент создания прогона.",
+        "examples": [
+          {
+            "route_id": "r7",
+            "direction_id": "d7-loop",
+            "plan_version": "v1",
+            "timezone": "Asia/Yekaterinburg",
+            "geometry": {
+              "type": "LineString",
+              "coordinates": [
+                [
+                  65.53,
+                  57.15
+                ],
+                [
+                  65.54,
+                  57.15
+                ],
+                [
+                  65.54,
+                  57.16
+                ],
+                [
+                  65.53,
+                  57.15
+                ]
+              ]
+            },
+            "stops": [
+              {
+                "stop_id": "station",
+                "name": "Вокзал",
+                "coordinates": [
+                  65.53,
+                  57.15
+                ]
+              },
+              {
+                "stop_id": "square",
+                "name": "Площадь",
+                "coordinates": [
+                  65.54,
+                  57.15
+                ]
+              }
+            ],
+            "trip_id": "t101",
+            "departure_at": "2026-11-28T23:50:00+05:00",
+            "visits": [
+              {
+                "position": 1,
+                "visit_id": "v1-start",
+                "stop_id": "station",
+                "stop_name": "Вокзал",
+                "coordinates": [
+                  65.53,
+                  57.15
+                ],
+                "event": "departure",
+                "planned_at": "2026-11-28T23:50:00+05:00",
+                "source": "published"
+              },
+              {
+                "position": 2,
+                "visit_id": "v1-square",
+                "stop_id": "square",
+                "stop_name": "Площадь",
+                "coordinates": [
+                  65.54,
+                  57.15
+                ],
+                "event": "arrival",
+                "planned_at": "2026-11-29T00:02:00+05:00",
+                "source": "estimated"
+              },
+              {
+                "position": 3,
+                "visit_id": "v1-finish",
+                "stop_id": "station",
+                "stop_name": "Вокзал",
+                "coordinates": [
+                  65.53,
+                  57.15
+                ],
+                "event": "arrival",
+                "planned_at": "2026-11-29T00:15:00+05:00",
+                "source": "published"
+              }
+            ]
+          }
+        ]
+      },
+      "GpsPoint": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "run_trip_id": {
+            "type": "string"
+          },
+          "bus_id": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coordinates": {
+            "$ref": "#/components/schemas/Coordinates"
+          },
+          "speed_mps": {
+            "type": "number",
+            "minimum": 0
+          },
+          "heading_deg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "exclusiveMaximum": 360
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "run_id",
+          "run_trip_id",
+          "bus_id",
+          "seq",
+          "observed_at",
+          "coordinates",
+          "speed_mps",
+          "heading_deg"
+        ],
+        "additionalProperties": false
+      },
+      "DistanceSample": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coordinates": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Coordinates"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "distance_m": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quality": {
+            "$ref": "#/components/schemas/Quality"
+          }
+        },
+        "required": [
+          "at",
+          "coordinates",
+          "distance_m",
+          "quality"
+        ],
+        "additionalProperties": false
+      },
+      "Gap": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "from_visit_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to_visit_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "from_visit_id",
+          "to_visit_id"
+        ],
+        "additionalProperties": false,
+        "description": "М4 открывает разрыв, когда интервал без измерений превышает max_gps_gap_s. Пока новых измерений нет, длительность определяется по часам прогона. М5 ведёт посещения по порядку плана. Измерение в пределах stop_radius_m подтверждает соответствующее посещение. Повторный заезд на ту же остановку получает собственный результат. При завершении рейса пропуск при достаточном GPS-покрытии получает missed, при разрыве на подходе, который мешает установить факт посещения, — unconfirmed."
+      },
+      "Episode": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "type": "string"
+          },
+          "from_visit_id": {
+            "type": "string"
+          },
+          "to_visit_id": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "max_distance_m": {
+            "type": "number",
+            "minimum": 0
+          },
+          "exit_coordinates": {
+            "$ref": "#/components/schemas/Coordinates"
+          },
+          "return_coordinates": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Coordinates"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "returned",
+                  "trip_ended"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "event_id",
+          "from_visit_id",
+          "to_visit_id",
+          "started_at",
+          "ended_at",
+          "duration_s",
+          "max_distance_m",
+          "exit_coordinates",
+          "return_coordinates",
+          "end_reason"
+        ],
+        "additionalProperties": false
+      },
+      "VisitResult": {
+        "type": "object",
+        "properties": {
+          "visit_id": {
+            "type": "string"
+          },
+          "stop_id": {
+            "type": "string"
+          },
+          "planned_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VisitStatus"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delta_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schedule_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "early",
+                  "on_time",
+                  "late"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "visit_id",
+          "stop_id",
+          "planned_at",
+          "status",
+          "observed_at",
+          "delta_s",
+          "schedule_status"
+        ],
+        "additionalProperties": false
+      },
+      "StopResult": {
+        "type": "object",
+        "properties": {
+          "visits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisitResult"
+            }
+          },
+          "confirmed_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "planned_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "confirmed_fraction": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "visits",
+          "confirmed_count",
+          "planned_count",
+          "confirmed_fraction"
+        ],
+        "additionalProperties": false
+      },
+      "Reason": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "string",
+            "enum": [
+              "min_confirmed_fraction",
+              "fail_on_deviation",
+              "fail_on_schedule_violation"
+            ]
+          },
+          "required": {
+            "type": [
+              "number",
+              "boolean"
+            ]
+          },
+          "actual": {
+            "type": [
+              "number",
+              "boolean"
+            ]
+          },
+          "visit_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "event_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "rule",
+          "required",
+          "actual",
+          "visit_ids",
+          "event_ids"
+        ],
+        "additionalProperties": false,
+        "description": "Для порога — доли от 0 до 1, для флагов — булевы значения. Причина указывает все повлиявшие visit_ids и event_ids."
+      },
+      "Decision": {
+        "type": "object",
+        "properties": {
+          "verdict": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            }
+          }
+        },
+        "required": [
+          "verdict",
+          "reasons"
+        ],
+        "additionalProperties": false
+      },
+      "Report": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "run_trip_id": {
+            "type": "string"
+          },
+          "bus_id": {
+            "type": "string"
+          },
+          "trip_id": {
+            "type": "string"
+          },
+          "route_id": {
+            "type": "string"
+          },
+          "direction_id": {
+            "type": "string"
+          },
+          "plan_version": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TripState"
+          },
+          "planned_start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "planned_end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actual_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actual_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observed_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observed_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rules": {
+            "$ref": "#/components/schemas/Rules"
+          },
+          "stops": {
+            "$ref": "#/components/schemas/StopResult"
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Episode"
+            }
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Decision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_verdict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Outcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "run_id",
+          "run_trip_id",
+          "bus_id",
+          "trip_id",
+          "route_id",
+          "direction_id",
+          "plan_version",
+          "state",
+          "planned_start",
+          "planned_end",
+          "actual_start",
+          "actual_end",
+          "observed_from",
+          "observed_to",
+          "rules",
+          "stops",
+          "episodes",
+          "decision",
+          "reference_verdict"
+        ],
+        "additionalProperties": false,
+        "examples": [
+          {
+            "run_id": "r1",
+            "run_trip_id": "rt1",
+            "bus_id": "b1",
+            "trip_id": "t101",
+            "direction_id": "d7-loop",
+            "route_id": "r7",
+            "plan_version": "v1",
+            "state": "completed",
+            "planned_start": "2026-11-28T18:50:00Z",
+            "planned_end": "2026-11-28T19:15:00Z",
+            "actual_start": "2026-11-28T18:50:00Z",
+            "actual_end": "2026-11-28T19:15:00Z",
+            "observed_from": "2026-11-28T18:50:00Z",
+            "observed_to": "2026-11-28T19:15:00Z",
+            "rules": {
+              "route_tolerance_m": 50,
+              "stop_radius_m": 25,
+              "max_gps_gap_s": 30,
+              "early_tolerance_s": 60,
+              "late_tolerance_s": 120,
+              "min_confirmed_fraction": 1,
+              "fail_on_deviation": false,
+              "fail_on_schedule_violation": false,
+              "match_tolerance_s": 15
+            },
+            "stops": {
+              "visits": [
+                {
+                  "visit_id": "v1-start",
+                  "stop_id": "station",
+                  "planned_at": "2026-11-28T18:50:00Z",
+                  "observed_at": "2026-11-28T18:50:00Z",
+                  "status": "confirmed",
+                  "schedule_status": "on_time",
+                  "delta_s": 0
+                },
+                {
+                  "visit_id": "v1-square",
+                  "stop_id": "square",
+                  "planned_at": "2026-11-28T19:02:00Z",
+                  "observed_at": null,
+                  "status": "unconfirmed",
+                  "schedule_status": null,
+                  "delta_s": null
+                },
+                {
+                  "visit_id": "v1-finish",
+                  "stop_id": "station",
+                  "planned_at": "2026-11-28T19:15:00Z",
+                  "observed_at": "2026-11-28T19:15:00Z",
+                  "status": "confirmed",
+                  "schedule_status": "on_time",
+                  "delta_s": 0
+                }
+              ],
+              "confirmed_count": 2,
+              "planned_count": 3,
+              "confirmed_fraction": 0.6666666666666666
+            },
+            "episodes": [],
+            "decision": {
+              "verdict": "fail",
+              "reasons": [
+                {
+                  "rule": "min_confirmed_fraction",
+                  "required": 1,
+                  "actual": 0.6666666666666666,
+                  "visit_ids": [
+                    "v1-square"
+                  ],
+                  "event_ids": []
+                }
+              ]
+            },
+            "reference_verdict": "pass"
+          }
+        ]
+      },
+      "DetectedEvent": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "run_trip_id": {
+            "type": "string"
+          },
+          "bus_id": {
+            "type": "string"
+          },
+          "trip_id": {
+            "type": "string"
+          },
+          "route_id": {
+            "type": "string"
+          },
+          "direction_id": {
+            "type": "string"
+          },
+          "plan_version": {
+            "type": "string"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EventKind"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coordinates": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Coordinates"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "visit_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "run_id",
+          "run_trip_id",
+          "bus_id",
+          "trip_id",
+          "route_id",
+          "direction_id",
+          "plan_version",
+          "event_id",
+          "kind",
+          "started_at",
+          "ended_at",
+          "coordinates",
+          "visit_id"
+        ],
+        "additionalProperties": false
+      },
+      "ReferenceEvent": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "run_trip_id": {
+            "type": "string"
+          },
+          "bus_id": {
+            "type": "string"
+          },
+          "trip_id": {
+            "type": "string"
+          },
+          "route_id": {
+            "type": "string"
+          },
+          "direction_id": {
+            "type": "string"
+          },
+          "plan_version": {
+            "type": "string"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "scenario_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "traffic",
+              "early",
+              "late",
+              "detour",
+              "gps_loss",
+              "gps_noise",
+              "gps_outlier",
+              "missed_stop"
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coordinates": {
+            "$ref": "#/components/schemas/Coordinates"
+          },
+          "visit_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "run_id",
+          "run_trip_id",
+          "bus_id",
+          "trip_id",
+          "route_id",
+          "direction_id",
+          "plan_version",
+          "event_id",
+          "scenario_id",
+          "kind",
+          "started_at",
+          "ended_at",
+          "coordinates",
+          "visit_id"
+        ],
+        "additionalProperties": false
+      },
+      "Match": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "matched",
+              "missed",
+              "false_positive",
+              "unscored"
+            ]
+          },
+          "reference_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detected_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "reference_id",
+          "detected_id"
+        ],
+        "additionalProperties": false
+      },
+      "Comparison": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "run_trip_id": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "observed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Decision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Decision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenceEvent"
+            }
+          },
+          "detected_events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DetectedEvent"
+            }
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Match"
+            }
+          },
+          "missing_observation_visit_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "run_id",
+          "run_trip_id",
+          "available",
+          "observed",
+          "reference",
+          "reference_events",
+          "detected_events",
+          "matches",
+          "missing_observation_visit_ids"
+        ],
+        "additionalProperties": false,
+        "examples": [
+          {
+            "run_id": "r1",
+            "run_trip_id": "rt1",
+            "available": true,
+            "observed": {
+              "verdict": "fail",
+              "reasons": [
+                {
+                  "rule": "min_confirmed_fraction",
+                  "required": 1,
+                  "actual": 0.6666666666666666,
+                  "visit_ids": [
+                    "v1-square"
+                  ],
+                  "event_ids": []
+                }
+              ]
+            },
+            "reference": {
+              "verdict": "pass",
+              "reasons": []
+            },
+            "reference_events": [
+              {
+                "run_id": "r1",
+                "run_trip_id": "rt1",
+                "bus_id": "b1",
+                "trip_id": "t101",
+                "direction_id": "d7-loop",
+                "route_id": "r7",
+                "plan_version": "v1",
+                "event_id": "ref1",
+                "scenario_id": "s1",
+                "kind": "gps_loss",
+                "started_at": "2026-11-28T19:01:15Z",
+                "ended_at": "2026-11-28T19:02:45Z",
+                "coordinates": [
+                  65.539375,
+                  57.15
+                ],
+                "visit_id": null
+              }
+            ],
+            "detected_events": [
+              {
+                "run_id": "r1",
+                "run_trip_id": "rt1",
+                "bus_id": "b1",
+                "trip_id": "t101",
+                "direction_id": "d7-loop",
+                "route_id": "r7",
+                "plan_version": "v1",
+                "event_id": "e1",
+                "kind": "gps_gap",
+                "started_at": "2026-11-28T19:01:10Z",
+                "ended_at": "2026-11-28T19:02:45Z",
+                "coordinates": [
+                  65.539306,
+                  57.15
+                ],
+                "visit_id": null
+              }
+            ],
+            "matches": [
+              {
+                "status": "matched",
+                "reference_id": "ref1",
+                "detected_id": "e1"
+              }
+            ],
+            "missing_observation_visit_ids": [
+              "v1-square"
+            ]
+          },
+          {
+            "run_id": "r2",
+            "run_trip_id": "rt2",
+            "available": false,
+            "observed": {
+              "verdict": "fail",
+              "reasons": [
+                {
+                  "rule": "min_confirmed_fraction",
+                  "required": 1,
+                  "actual": 0.6666666666666666,
+                  "visit_ids": [
+                    "v1-square"
+                  ],
+                  "event_ids": []
+                }
+              ]
+            },
+            "reference": null,
+            "reference_events": [],
+            "detected_events": [],
+            "matches": [],
+            "missing_observation_visit_ids": []
+          }
+        ],
+        "description": "Для сверки М6 сопоставляет события одного выполнения. Пары типов — detour → deviation, gps_loss → gps_gap, missed_stop → missed_stop, early → early, late → late. Для события посещения должен совпасть visit_id. Интервалы подходят, если расстояние между ними не превышает match_tolerance_s (при пересечении оно равно нулю). Каждую пару учитывают один раз. М6 обрабатывает эталоны в порядке времени и ID и выбирает ближайшее начало, при равенстве — меньший ID обнаруженного события. Статусы результата — matched для пары, missed для эталона без пары, false_positive для обнаружения без пары, unscored для эталонного типа без детектора. М6 рассчитывает оба вердикта по одним правилам, UI5 получает пары со ссылками на исходные события."
+      },
+      "LiveBus": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "run_trip_id": {
+            "type": "string"
+          },
+          "bus_id": {
+            "type": "string"
+          },
+          "trip_id": {
+            "type": "string"
+          },
+          "route_id": {
+            "type": "string"
+          },
+          "direction_id": {
+            "type": "string"
+          },
+          "plan_version": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TripState"
+          },
+          "last_point": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GpsPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "connection": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "online",
+              "lost",
+              "finished"
+            ]
+          }
+        },
+        "required": [
+          "run_id",
+          "run_trip_id",
+          "bus_id",
+          "trip_id",
+          "route_id",
+          "direction_id",
+          "plan_version",
+          "state",
+          "last_point",
+          "connection"
+        ],
+        "additionalProperties": false
+      },
+      "Dashboard": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RunState"
+          },
+          "simulation_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "buses_on_line": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "open_deviations": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "passed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "recent_events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DetectedEvent"
+            }
+          }
+        },
+        "required": [
+          "run_id",
+          "state",
+          "simulation_at",
+          "buses_on_line",
+          "open_deviations",
+          "passed",
+          "failed",
+          "recent_events"
+        ],
+        "additionalProperties": false
+      },
+      "Live": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/Dashboard"
+          },
+          "buses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveBus"
+            }
+          },
+          "open_episodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "run_id": {
+                  "type": "string"
+                },
+                "run_trip_id": {
+                  "type": "string"
+                },
+                "episode": {
+                  "$ref": "#/components/schemas/Episode"
+                }
+              },
+              "required": [
+                "run_id",
+                "run_trip_id",
+                "episode"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "summary",
+          "buses",
+          "open_episodes",
+          "revision"
+        ],
+        "additionalProperties": false,
+        "examples": [
+          {
+            "summary": {
+              "run_id": "r1",
+              "state": "running",
+              "simulation_at": "2026-11-28T18:50:00Z",
+              "buses_on_line": 1,
+              "open_deviations": 0,
+              "passed": 0,
+              "failed": 0,
+              "recent_events": []
+            },
+            "buses": [
+              {
+                "run_id": "r1",
+                "run_trip_id": "rt1",
+                "bus_id": "b1",
+                "trip_id": "t101",
+                "direction_id": "d7-loop",
+                "route_id": "r7",
+                "plan_version": "v1",
+                "state": "running",
+                "last_point": {
+                  "run_id": "r1",
+                  "run_trip_id": "rt1",
+                  "bus_id": "b1",
+                  "seq": 1,
+                  "observed_at": "2026-11-28T18:50:00Z",
+                  "coordinates": [
+                    65.53,
+                    57.15
+                  ],
+                  "speed_mps": 0.85,
+                  "heading_deg": 90
+                },
+                "connection": "online"
+              }
+            ],
+            "open_episodes": [],
+            "revision": 1
+          }
+        ]
+      },
+      "TripHistory": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "run_trip_id": {
+            "type": "string"
+          },
+          "bus_id": {
+            "type": "string"
+          },
+          "trip_id": {
+            "type": "string"
+          },
+          "route_id": {
+            "type": "string"
+          },
+          "direction_id": {
+            "type": "string"
+          },
+          "plan_version": {
+            "type": "string"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GpsPoint"
+            }
+          },
+          "distances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DistanceSample"
+            }
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Gap"
+            }
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Episode"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DetectedEvent"
+            }
+          }
+        },
+        "required": [
+          "run_id",
+          "run_trip_id",
+          "bus_id",
+          "trip_id",
+          "route_id",
+          "direction_id",
+          "plan_version",
+          "points",
+          "distances",
+          "gaps",
+          "episodes",
+          "events"
+        ],
+        "additionalProperties": false
+      },
+      "History": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trips": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TripHistory"
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "trips"
+        ],
+        "additionalProperties": false,
+        "examples": [
+          {
+            "from": "2026-11-28T18:50:00Z",
+            "to": "2026-11-28T18:50:05Z",
+            "trips": [
+              {
+                "run_id": "r1",
+                "run_trip_id": "rt1",
+                "bus_id": "b1",
+                "trip_id": "t101",
+                "direction_id": "d7-loop",
+                "route_id": "r7",
+                "plan_version": "v1",
+                "points": [
+                  {
+                    "run_id": "r1",
+                    "run_trip_id": "rt1",
+                    "bus_id": "b1",
+                    "seq": 1,
+                    "observed_at": "2026-11-28T18:50:00Z",
+                    "coordinates": [
+                      65.53,
+                      57.15
+                    ],
+                    "speed_mps": 0.85,
+                    "heading_deg": 90
+                  }
+                ],
+                "distances": [
+                  {
+                    "at": "2026-11-28T18:50:00Z",
+                    "coordinates": [
+                      65.53,
+                      57.15
+                    ],
+                    "distance_m": 0,
+                    "quality": "observed"
+                  }
+                ],
+                "gaps": [],
+                "episodes": [],
+                "events": []
+              }
+            ]
+          }
+        ]
+      },
+      "StopPassage": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "run_trip_id": {
+            "type": "string"
+          },
+          "bus_id": {
+            "type": "string"
+          },
+          "trip_id": {
+            "type": "string"
+          },
+          "route_id": {
+            "type": "string"
+          },
+          "direction_id": {
+            "type": "string"
+          },
+          "plan_version": {
+            "type": "string"
+          },
+          "visit": {
+            "$ref": "#/components/schemas/VisitResult"
+          }
+        },
+        "required": [
+          "run_id",
+          "run_trip_id",
+          "bus_id",
+          "trip_id",
+          "route_id",
+          "direction_id",
+          "plan_version",
+          "visit"
+        ],
+        "additionalProperties": false
+      },
+      "Totals": {
+        "type": "object",
+        "properties": {
+          "completed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "passed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "deviations": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "matched": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "false_positive": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "completed",
+          "passed",
+          "failed",
+          "deviations",
+          "matched",
+          "missed",
+          "false_positive"
+        ],
+        "additionalProperties": false
+      },
+      "AnalyticsTrip": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "run_trip_id": {
+            "type": "string"
+          },
+          "bus_id": {
+            "type": "string"
+          },
+          "trip_id": {
+            "type": "string"
+          },
+          "route_id": {
+            "type": "string"
+          },
+          "direction_id": {
+            "type": "string"
+          },
+          "plan_version": {
+            "type": "string"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Outcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deviations": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "confirmed_fraction": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "run_id",
+          "run_trip_id",
+          "bus_id",
+          "trip_id",
+          "route_id",
+          "direction_id",
+          "plan_version",
+          "verdict",
+          "deviations",
+          "confirmed_fraction"
+        ],
+        "additionalProperties": false
+      },
+      "Analytics": {
+        "type": "object",
+        "properties": {
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          },
+          "trips": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsTrip"
+            }
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "totals",
+          "trips",
+          "next_cursor"
+        ],
+        "additionalProperties": false,
+        "examples": [
+          {
+            "totals": {
+              "completed": 1,
+              "passed": 0,
+              "failed": 1,
+              "deviations": 0,
+              "matched": 1,
+              "missed": 0,
+              "false_positive": 0
+            },
+            "trips": [
+              {
+                "run_id": "r1",
+                "run_trip_id": "rt1",
+                "bus_id": "b1",
+                "trip_id": "t101",
+                "direction_id": "d7-loop",
+                "route_id": "r7",
+                "plan_version": "v1",
+                "verdict": "fail",
+                "deviations": 0,
+                "confirmed_fraction": 0.6666666666666666
+              }
+            ],
+            "next_cursor": null
+          }
+        ]
+      },
+      "Chart": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "run_trip_id": {
+            "type": "string"
+          },
+          "route_tolerance_m": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "distances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DistanceSample"
+            }
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Episode"
+            }
+          },
+          "visits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisitResult"
+            }
+          }
+        },
+        "required": [
+          "run_id",
+          "run_trip_id",
+          "route_tolerance_m",
+          "distances",
+          "episodes",
+          "visits"
+        ],
+        "additionalProperties": false,
+        "examples": [
+          {
+            "run_id": "r1",
+            "run_trip_id": "rt1",
+            "route_tolerance_m": 50,
+            "distances": [
+              {
+                "at": "2026-11-28T18:50:00Z",
+                "coordinates": [
+                  65.53,
+                  57.15
+                ],
+                "distance_m": 0,
+                "quality": "observed"
+              },
+              {
+                "at": "2026-11-28T19:02:00Z",
+                "coordinates": null,
+                "distance_m": null,
+                "quality": "unconfirmed"
+              },
+              {
+                "at": "2026-11-28T19:15:00Z",
+                "coordinates": [
+                  65.53,
+                  57.15
+                ],
+                "distance_m": 0,
+                "quality": "observed"
+              }
+            ],
+            "episodes": [],
+            "visits": [
+              {
+                "visit_id": "v1-start",
+                "stop_id": "station",
+                "planned_at": "2026-11-28T18:50:00Z",
+                "observed_at": "2026-11-28T18:50:00Z",
+                "status": "confirmed",
+                "schedule_status": "on_time",
+                "delta_s": 0
+              },
+              {
+                "visit_id": "v1-square",
+                "stop_id": "square",
+                "planned_at": "2026-11-28T19:02:00Z",
+                "observed_at": null,
+                "status": "unconfirmed",
+                "schedule_status": null,
+                "delta_s": null
+              },
+              {
+                "visit_id": "v1-finish",
+                "stop_id": "station",
+                "planned_at": "2026-11-28T19:15:00Z",
+                "observed_at": "2026-11-28T19:15:00Z",
+                "status": "confirmed",
+                "schedule_status": "on_time",
+                "delta_s": 0
+              }
+            ]
+          }
+        ]
+      },
+      "ImportForm": {
+        "type": "object",
+        "properties": {
+          "bus_id": {
+            "type": "string"
+          },
+          "trip_id": {
+            "type": "string"
+          },
+          "plan_version": {
+            "type": "string"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/Rules"
+          },
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "description": "Файл UTF-8 JSON — массив Observation одного автобуса, минимум одна точка."
+          }
+        },
+        "required": [
+          "bus_id",
+          "trip_id",
+          "plan_version",
+          "rules",
+          "file"
+        ],
+        "additionalProperties": false
+      },
+      "RepeatSettings": {
+        "type": "object",
+        "required": [
+          "source_run_id"
+        ],
+        "properties": {
+          "source_run_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "RunPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunSummary"
+            }
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "Coordinates": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          }
+        ],
+        "minItems": 2,
+        "maxItems": 2,
+        "description": "WGS 84: долгота, широта."
+      },
+      "ExportGpsPoint": {
+        "type": "object",
+        "required": [
+          "run_id",
+          "run_trip_id",
+          "bus_id",
+          "seq",
+          "observed_at",
+          "coordinates",
+          "speed_mps",
+          "heading_deg",
+          "trip_id",
+          "route_id",
+          "direction_id",
+          "plan_version"
+        ],
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "run_trip_id": {
+            "type": "string"
+          },
+          "bus_id": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coordinates": {
+            "$ref": "#/components/schemas/Coordinates"
+          },
+          "speed_mps": {
+            "type": "number",
+            "minimum": 0
+          },
+          "heading_deg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "exclusiveMaximum": 360
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trip_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "route_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "direction_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "plan_version": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "responses": {
+      "InvalidRequest": {
+        "description": "Ошибка параметров или предметной валидации",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ErrorSchema"
+                },
+                {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "RunNotFound": {
+        "description": "Объект не найден",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorSchema"
+            },
+            "example": {
+              "code": "run_not_found"
+            }
+          }
+        }
+      },
+      "StateConflict": {
+        "description": "Конфликт версии или состояния",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorSchema"
+            }
+          }
+        }
+      },
+      "TripNotFound": {
+        "description": "Объект не найден",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorSchema"
+            },
+            "example": {
+              "code": "run_trip_not_found"
+            }
+          }
+        }
+      },
+      "UnsupportedFormat": {
+        "description": "Запрошенный формат недоступен",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorSchema"
+            },
+            "example": {
+              "code": "unsupported_format"
+            }
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Каталог и планы"
+    },
+    {
+      "name": "Прогоны"
+    },
+    {
+      "name": "Эфир и история"
+    },
+    {
+      "name": "Контроль и отчёт"
+    },
+    {
+      "name": "Аналитика и сверка"
+    },
+    {
+      "name": "Выгрузка"
+    },
+    {
+      "name": "Инфраструктура"
+    }
+  ]
+}

@@ -1,0 +1,2535 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "События coffee · 1.0.0",
+  "description": "Корень проверяет публикацию Centrifugo. Внутренние сообщения проверяются по имени в $defs. М3 публикует сохранённые изменения в канале public:run_{run_id}. UI получает токен через POST /api/realtime/subscription и подключается к /connection/websocket.",
+  "$ref": "#/$defs/RealtimeEvent",
+  "$defs": {
+    "ActualPosition": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "coordinates": {
+          "$ref": "#/$defs/Coordinates"
+        }
+      },
+      "required": [
+        "at",
+        "coordinates"
+      ],
+      "additionalProperties": false
+    },
+    "ActualVisit": {
+      "type": "object",
+      "properties": {
+        "visit_id": {
+          "type": "string"
+        },
+        "actual_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "visit_id",
+        "actual_at"
+      ],
+      "additionalProperties": false
+    },
+    "AssignedTrip": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "run_trip_id": {
+          "type": "string"
+        },
+        "bus_id": {
+          "type": "string"
+        },
+        "trip_id": {
+          "type": "string"
+        },
+        "route_id": {
+          "type": "string"
+        },
+        "direction_id": {
+          "type": "string"
+        },
+        "plan_version": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/TripState"
+        }
+      },
+      "required": [
+        "run_id",
+        "run_trip_id",
+        "bus_id",
+        "trip_id",
+        "route_id",
+        "direction_id",
+        "plan_version",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "Comparison": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "run_trip_id": {
+          "type": "string"
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "observed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Decision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Decision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reference_events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReferenceEvent"
+          }
+        },
+        "detected_events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DetectedEvent"
+          }
+        },
+        "matches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Match"
+          }
+        },
+        "missing_observation_visit_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "run_id",
+        "run_trip_id",
+        "available",
+        "observed",
+        "reference",
+        "reference_events",
+        "detected_events",
+        "matches",
+        "missing_observation_visit_ids"
+      ],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "run_id": "r1",
+          "run_trip_id": "rt1",
+          "available": true,
+          "observed": {
+            "verdict": "fail",
+            "reasons": [
+              {
+                "rule": "min_confirmed_fraction",
+                "required": 1,
+                "actual": 0.6666666666666666,
+                "visit_ids": [
+                  "v1-square"
+                ],
+                "event_ids": []
+              }
+            ]
+          },
+          "reference": {
+            "verdict": "pass",
+            "reasons": []
+          },
+          "reference_events": [
+            {
+              "run_id": "r1",
+              "run_trip_id": "rt1",
+              "bus_id": "b1",
+              "trip_id": "t101",
+              "direction_id": "d7-loop",
+              "route_id": "r7",
+              "plan_version": "v1",
+              "event_id": "ref1",
+              "scenario_id": "s1",
+              "kind": "gps_loss",
+              "started_at": "2026-11-28T19:01:15Z",
+              "ended_at": "2026-11-28T19:02:45Z",
+              "coordinates": [
+                65.539375,
+                57.15
+              ],
+              "visit_id": null
+            }
+          ],
+          "detected_events": [
+            {
+              "run_id": "r1",
+              "run_trip_id": "rt1",
+              "bus_id": "b1",
+              "trip_id": "t101",
+              "direction_id": "d7-loop",
+              "route_id": "r7",
+              "plan_version": "v1",
+              "event_id": "e1",
+              "kind": "gps_gap",
+              "started_at": "2026-11-28T19:01:10Z",
+              "ended_at": "2026-11-28T19:02:45Z",
+              "coordinates": [
+                65.539306,
+                57.15
+              ],
+              "visit_id": null
+            }
+          ],
+          "matches": [
+            {
+              "status": "matched",
+              "reference_id": "ref1",
+              "detected_id": "e1"
+            }
+          ],
+          "missing_observation_visit_ids": [
+            "v1-square"
+          ]
+        },
+        {
+          "run_id": "r2",
+          "run_trip_id": "rt2",
+          "available": false,
+          "observed": {
+            "verdict": "fail",
+            "reasons": [
+              {
+                "rule": "min_confirmed_fraction",
+                "required": 1,
+                "actual": 0.6666666666666666,
+                "visit_ids": [
+                  "v1-square"
+                ],
+                "event_ids": []
+              }
+            ]
+          },
+          "reference": null,
+          "reference_events": [],
+          "detected_events": [],
+          "matches": [],
+          "missing_observation_visit_ids": []
+        }
+      ],
+      "description": "М6 → М3. Для сверки М6 сопоставляет события одного выполнения. Пары типов — detour → deviation, gps_loss → gps_gap, missed_stop → missed_stop, early → early, late → late. Для события посещения должен совпасть visit_id. Интервалы подходят, если расстояние между ними не превышает match_tolerance_s (при пересечении оно равно нулю). Каждую пару учитывают один раз. М6 обрабатывает эталоны в порядке времени и ID и выбирает ближайшее начало, при равенстве — меньший ID обнаруженного события. Статусы результата — matched для пары, missed для эталона без пары, false_positive для обнаружения без пары, unscored для эталонного типа без детектора. М6 рассчитывает оба вердикта по одним правилам, UI5 получает пары со ссылками на исходные события."
+    },
+    "ComparisonInput": {
+      "type": "object",
+      "required": [
+        "control",
+        "truth",
+        "detected_events"
+      ],
+      "properties": {
+        "control": {
+          "$ref": "#/$defs/DecisionInput"
+        },
+        "truth": {
+          "$ref": "#/$defs/GroundTruth"
+        },
+        "detected_events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DetectedEvent"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "description": "М3 → М6. Результаты контроля и факты симуляции для сверки."
+    },
+    "ControlStart": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "run_trip_id",
+        "plan",
+        "rules"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "run_trip_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "plan": {
+          "$ref": "#/$defs/PlanSnapshot"
+        },
+        "rules": {
+          "$ref": "#/$defs/Rules"
+        }
+      },
+      "additionalProperties": false,
+      "description": "М3 → М4 и М5. Каждый модуль начинает на том же плане и треке. Повтор точки определяется по run_id + run_trip_id + seq."
+    },
+    "Coordinates": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "WGS 84: долгота, широта."
+    },
+    "Decision": {
+      "type": "object",
+      "properties": {
+        "verdict": {
+          "$ref": "#/$defs/Outcome"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Reason"
+          }
+        }
+      },
+      "required": [
+        "verdict",
+        "reasons"
+      ],
+      "additionalProperties": false,
+      "description": "М6 → М3. М3 сохраняет вердикт и причины до публикации статуса completed."
+    },
+    "DecisionInput": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "run_trip_id",
+        "rules",
+        "route",
+        "stops",
+        "plan"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "run_trip_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rules": {
+          "$ref": "#/$defs/Rules"
+        },
+        "route": {
+          "$ref": "#/$defs/RouteResult"
+        },
+        "stops": {
+          "$ref": "#/$defs/StopResult"
+        },
+        "plan": {
+          "$ref": "#/$defs/PlanSnapshot"
+        }
+      },
+      "additionalProperties": false,
+      "description": "М3 → М6. Оба итога контроля, план и правила одного выполнения."
+    },
+    "DetectedEvent": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "run_trip_id": {
+          "type": "string"
+        },
+        "bus_id": {
+          "type": "string"
+        },
+        "trip_id": {
+          "type": "string"
+        },
+        "route_id": {
+          "type": "string"
+        },
+        "direction_id": {
+          "type": "string"
+        },
+        "plan_version": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/EventKind"
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "coordinates": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Coordinates"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "visit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "run_id",
+        "run_trip_id",
+        "bus_id",
+        "trip_id",
+        "route_id",
+        "direction_id",
+        "plan_version",
+        "event_id",
+        "kind",
+        "started_at",
+        "ended_at",
+        "coordinates",
+        "visit_id"
+      ],
+      "additionalProperties": false
+    },
+    "DetourPathSchema": {
+      "properties": {
+        "direction_id": {
+          "type": "string",
+          "title": "Direction Id"
+        },
+        "plan_version": {
+          "type": "string",
+          "title": "Plan Version"
+        },
+        "exit_node_id": {
+          "type": "integer",
+          "title": "Exit Node Id"
+        },
+        "rejoin_node_id": {
+          "type": "integer",
+          "title": "Rejoin Node Id"
+        },
+        "bypassed_edge_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Bypassed Edge Ids"
+        },
+        "detour_edge_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Detour Edge Ids"
+        },
+        "full_edge_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Full Edge Ids"
+        },
+        "detour_geometry": {
+          "$ref": "#/$defs/LineStringGeometrySchema"
+        },
+        "full_geometry": {
+          "$ref": "#/$defs/LineStringGeometrySchema"
+        },
+        "detour_length_m": {
+          "type": "number",
+          "title": "Detour Length M"
+        },
+        "full_length_m": {
+          "type": "number",
+          "title": "Full Length M"
+        }
+      },
+      "type": "object",
+      "required": [
+        "direction_id",
+        "plan_version",
+        "exit_node_id",
+        "rejoin_node_id",
+        "bypassed_edge_ids",
+        "detour_edge_ids",
+        "full_edge_ids",
+        "detour_geometry",
+        "full_geometry",
+        "detour_length_m",
+        "full_length_m"
+      ],
+      "title": "DetourPathSchema",
+      "description": "М1 → М3. При создании М3 получает план, проверяет направление и версию, сохраняет данные. При повторе читает снимок исходного прогона."
+    },
+    "DirectionRoadNetworkSchema": {
+      "properties": {
+        "direction_id": {
+          "type": "string",
+          "title": "Direction Id"
+        },
+        "plan_version": {
+          "type": "string",
+          "title": "Plan Version"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/RoadNodeSchema"
+          },
+          "type": "array",
+          "title": "Nodes"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/RoadSegmentSchema"
+          },
+          "type": "array",
+          "title": "Edges"
+        }
+      },
+      "type": "object",
+      "required": [
+        "direction_id",
+        "plan_version",
+        "nodes",
+        "edges"
+      ],
+      "title": "DirectionRoadNetworkSchema",
+      "description": "М1 → М3. При создании М3 получает план, проверяет направление и версию, сохраняет данные. При повторе читает снимок исходного прогона."
+    },
+    "DistanceSample": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "coordinates": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Coordinates"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "distance_m": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quality": {
+          "$ref": "#/$defs/Quality"
+        }
+      },
+      "required": [
+        "at",
+        "coordinates",
+        "distance_m",
+        "quality"
+      ],
+      "additionalProperties": false,
+      "description": "М4 → М3. Расстояние от трассы и качество наблюдения в момент at."
+    },
+    "Episode": {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "type": "string"
+        },
+        "from_visit_id": {
+          "type": "string"
+        },
+        "to_visit_id": {
+          "type": "string"
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "duration_s": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "max_distance_m": {
+          "type": "number",
+          "minimum": 0
+        },
+        "exit_coordinates": {
+          "$ref": "#/$defs/Coordinates"
+        },
+        "return_coordinates": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Coordinates"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "end_reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "returned",
+                "trip_ended"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "event_id",
+        "from_visit_id",
+        "to_visit_id",
+        "started_at",
+        "ended_at",
+        "duration_s",
+        "max_distance_m",
+        "exit_coordinates",
+        "return_coordinates",
+        "end_reason"
+      ],
+      "additionalProperties": false,
+      "description": "М4 → М3. При выходе эпизод открыт. При возврате обновляется запись с тем же event_id. Для разрыва доступны границы и качество наблюдений."
+    },
+    "EpisodeUpdated": {
+      "type": "object",
+      "required": [
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "episode_updated"
+        },
+        "payload": {
+          "$ref": "#/$defs/EpisodeUpdatedPayload"
+        }
+      },
+      "additionalProperties": false,
+      "examples": [
+        {
+          "type": "episode_updated",
+          "payload": {
+            "run_id": "r1",
+            "run_trip_id": "rt1",
+            "revision": 3,
+            "episode": {
+              "event_id": "d1",
+              "from_visit_id": "v1-start",
+              "to_visit_id": "v1-square",
+              "started_at": "2026-11-28T19:00:00Z",
+              "ended_at": null,
+              "duration_s": null,
+              "max_distance_m": 85,
+              "exit_coordinates": [
+                65.539,
+                57.151
+              ],
+              "return_coordinates": null,
+              "end_reason": null
+            }
+          }
+        }
+      ],
+      "description": "Один event_id на весь эпизод. UI1 обновляет участок и отметки на карте, UI3 перечитывает открытые сходы и счётчик."
+    },
+    "EpisodeUpdatedPayload": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "run_trip_id",
+        "revision",
+        "episode"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "run_trip_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "episode": {
+          "$ref": "#/$defs/Episode"
+        }
+      },
+      "additionalProperties": false
+    },
+    "EventKind": {
+      "type": "string",
+      "enum": [
+        "deviation",
+        "early",
+        "late",
+        "missed_stop",
+        "gps_gap"
+      ]
+    },
+    "Gap": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "from_visit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "to_visit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "from_visit_id",
+        "to_visit_id"
+      ],
+      "additionalProperties": false,
+      "description": "М4 открывает разрыв, когда интервал без измерений превышает max_gps_gap_s. Пока новых измерений нет, длительность определяется по часам прогона. М5 ведёт посещения по порядку плана. Измерение в пределах stop_radius_m подтверждает соответствующее посещение. Повторный заезд на ту же остановку получает собственный результат. При завершении рейса пропуск при достаточном GPS-покрытии получает missed, при разрыве на подходе, который мешает установить факт посещения, — unconfirmed."
+    },
+    "GpsPoint": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "run_trip_id": {
+          "type": "string"
+        },
+        "bus_id": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "observed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "coordinates": {
+          "$ref": "#/$defs/Coordinates"
+        },
+        "speed_mps": {
+          "type": "number",
+          "minimum": 0
+        },
+        "heading_deg": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 360
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "run_id",
+        "run_trip_id",
+        "bus_id",
+        "seq",
+        "observed_at",
+        "coordinates",
+        "speed_mps",
+        "heading_deg"
+      ],
+      "additionalProperties": false,
+      "description": "М2 → М3. На старте и в ходе рейса. Часы продвигаются даже при потере GPS. Импорт использует время из файла. М3 передаёт точку в М4 и М5 в порядке seq. Повтор с тем же содержимым игнорируется, расхождение данных под одним ключом считается ошибкой источника."
+    },
+    "GpsPointRecorded": {
+      "type": "object",
+      "required": [
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "gps_point"
+        },
+        "payload": {
+          "$ref": "#/$defs/GpsPointRecordedPayload"
+        }
+      },
+      "additionalProperties": false,
+      "examples": [
+        {
+          "type": "gps_point",
+          "payload": {
+            "run_id": "r1",
+            "run_trip_id": "rt1",
+            "bus_id": "b1",
+            "seq": 1,
+            "observed_at": "2026-11-28T18:50:00Z",
+            "coordinates": [
+              65.53,
+              57.15
+            ],
+            "speed_mps": 0.85,
+            "heading_deg": 90,
+            "revision": 1
+          }
+        }
+      ],
+      "description": "М3 записывает точку. В живом прогоне UI1 добавляет её в трек и обновляет карточку автобуса. Просмотр записи читает сохранённые точки по HTTP."
+    },
+    "GpsPointRecordedPayload": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "run_trip_id",
+        "bus_id",
+        "seq",
+        "observed_at",
+        "coordinates",
+        "speed_mps",
+        "heading_deg",
+        "revision"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "run_trip_id": {
+          "type": "string"
+        },
+        "bus_id": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "observed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "coordinates": {
+          "$ref": "#/$defs/Coordinates"
+        },
+        "speed_mps": {
+          "type": "number",
+          "minimum": 0
+        },
+        "heading_deg": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 360
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "GroundTruth": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "run_trip_id": {
+          "type": "string"
+        },
+        "actual_start": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "actual_end": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "path": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ActualPosition"
+          }
+        },
+        "visits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ActualVisit"
+          }
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReferenceEvent"
+          }
+        }
+      },
+      "required": [
+        "run_id",
+        "run_trip_id",
+        "actual_start",
+        "actual_end",
+        "path",
+        "visits",
+        "events"
+      ],
+      "additionalProperties": false,
+      "description": "М2 → М3 → М6. Путь и посещения до искажений GPS, события с фактическим интервалом и местом. Исходные факты для применения тех же правил."
+    },
+    "LineStringGeometrySchema": {
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "LineString",
+          "title": "Type",
+          "default": "LineString"
+        },
+        "coordinates": {
+          "items": {
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2
+          },
+          "type": "array",
+          "title": "Coordinates"
+        }
+      },
+      "type": "object",
+      "required": [
+        "coordinates"
+      ],
+      "title": "LineStringGeometrySchema"
+    },
+    "Match": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "matched",
+            "missed",
+            "false_positive",
+            "unscored"
+          ]
+        },
+        "reference_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "detected_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "status",
+        "reference_id",
+        "detected_id"
+      ],
+      "additionalProperties": false
+    },
+    "Motion": {
+      "type": "object",
+      "properties": {
+        "gps_interval_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_speed_mps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "acceleration_mps2": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "braking_mps2": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "dwell_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "speed_variation_mps": {
+          "type": "number",
+          "minimum": 0
+        },
+        "gps_jitter_m": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "gps_interval_s",
+        "max_speed_mps",
+        "acceleration_mps2",
+        "braking_mps2",
+        "dwell_s",
+        "speed_variation_mps",
+        "gps_jitter_m"
+      ],
+      "additionalProperties": false
+    },
+    "Outcome": {
+      "type": "string",
+      "enum": [
+        "pass",
+        "fail"
+      ]
+    },
+    "PlanSnapshot": {
+      "$ref": "#/$defs/ResolvedTripPlanSchema",
+      "description": "Сохранённый М3 ответ М1 resolved-plan на момент создания прогона.",
+      "examples": [
+        {
+          "route_id": "r7",
+          "direction_id": "d7-loop",
+          "plan_version": "v1",
+          "timezone": "Asia/Yekaterinburg",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [
+                65.53,
+                57.15
+              ],
+              [
+                65.54,
+                57.15
+              ],
+              [
+                65.54,
+                57.16
+              ],
+              [
+                65.53,
+                57.15
+              ]
+            ]
+          },
+          "stops": [
+            {
+              "stop_id": "station",
+              "name": "Вокзал",
+              "coordinates": [
+                65.53,
+                57.15
+              ]
+            },
+            {
+              "stop_id": "square",
+              "name": "Площадь",
+              "coordinates": [
+                65.54,
+                57.15
+              ]
+            }
+          ],
+          "trip_id": "t101",
+          "departure_at": "2026-11-28T23:50:00+05:00",
+          "visits": [
+            {
+              "position": 1,
+              "visit_id": "v1-start",
+              "stop_id": "station",
+              "stop_name": "Вокзал",
+              "coordinates": [
+                65.53,
+                57.15
+              ],
+              "event": "departure",
+              "planned_at": "2026-11-28T23:50:00+05:00",
+              "source": "published"
+            },
+            {
+              "position": 2,
+              "visit_id": "v1-square",
+              "stop_id": "square",
+              "stop_name": "Площадь",
+              "coordinates": [
+                65.54,
+                57.15
+              ],
+              "event": "arrival",
+              "planned_at": "2026-11-29T00:02:00+05:00",
+              "source": "estimated"
+            },
+            {
+              "position": 3,
+              "visit_id": "v1-finish",
+              "stop_id": "station",
+              "stop_name": "Вокзал",
+              "coordinates": [
+                65.53,
+                57.15
+              ],
+              "event": "arrival",
+              "planned_at": "2026-11-29T00:15:00+05:00",
+              "source": "published"
+            }
+          ]
+        }
+      ]
+    },
+    "PlannedStopVisitSchema": {
+      "properties": {
+        "position": {
+          "type": "integer",
+          "title": "Position"
+        },
+        "visit_id": {
+          "type": "string",
+          "title": "Visit Id"
+        },
+        "stop_id": {
+          "type": "string",
+          "title": "Stop Id"
+        },
+        "stop_name": {
+          "type": "string",
+          "title": "Stop Name"
+        },
+        "coordinates": {
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "type": "array",
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Coordinates"
+        },
+        "event": {
+          "$ref": "#/$defs/ScheduleEventType"
+        },
+        "planned_at": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Planned At"
+        },
+        "source": {
+          "$ref": "#/$defs/ScheduleTimeSource"
+        }
+      },
+      "type": "object",
+      "required": [
+        "position",
+        "visit_id",
+        "stop_id",
+        "stop_name",
+        "coordinates",
+        "event",
+        "planned_at",
+        "source"
+      ],
+      "title": "PlannedStopVisitSchema"
+    },
+    "Quality": {
+      "type": "string",
+      "enum": [
+        "observed",
+        "estimated",
+        "unconfirmed"
+      ]
+    },
+    "RealtimeEvent": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/GpsPointRecorded"
+        },
+        {
+          "$ref": "#/$defs/RunUpdated"
+        },
+        {
+          "$ref": "#/$defs/EpisodeUpdated"
+        },
+        {
+          "$ref": "#/$defs/VisitUpdated"
+        },
+        {
+          "$ref": "#/$defs/TripUpdated"
+        }
+      ],
+      "description": "При подписке UI буферизует события, читает GET /api/runs/{run_id}/live и применяет публикации новее revision снимка по порядку. До первой публикации revision равна 0. При пропуске номера UI повторно читает снимок и видимый интервал истории."
+    },
+    "Reason": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string",
+          "enum": [
+            "min_confirmed_fraction",
+            "fail_on_deviation",
+            "fail_on_schedule_violation"
+          ]
+        },
+        "required": {
+          "type": [
+            "number",
+            "boolean"
+          ]
+        },
+        "actual": {
+          "type": [
+            "number",
+            "boolean"
+          ]
+        },
+        "visit_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "event_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "rule",
+        "required",
+        "actual",
+        "visit_ids",
+        "event_ids"
+      ],
+      "additionalProperties": false,
+      "description": "Для порога — доли от 0 до 1, для флагов — булевы значения. Причина указывает все повлиявшие visit_ids и event_ids."
+    },
+    "ReferenceEvent": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "run_trip_id": {
+          "type": "string"
+        },
+        "bus_id": {
+          "type": "string"
+        },
+        "trip_id": {
+          "type": "string"
+        },
+        "route_id": {
+          "type": "string"
+        },
+        "direction_id": {
+          "type": "string"
+        },
+        "plan_version": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "scenario_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "traffic",
+            "early",
+            "late",
+            "detour",
+            "gps_loss",
+            "gps_noise",
+            "gps_outlier",
+            "missed_stop"
+          ]
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "coordinates": {
+          "$ref": "#/$defs/Coordinates"
+        },
+        "visit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "run_id",
+        "run_trip_id",
+        "bus_id",
+        "trip_id",
+        "route_id",
+        "direction_id",
+        "plan_version",
+        "event_id",
+        "scenario_id",
+        "kind",
+        "started_at",
+        "ended_at",
+        "coordinates",
+        "visit_id"
+      ],
+      "additionalProperties": false
+    },
+    "ResolvedTripPlanSchema": {
+      "properties": {
+        "trip_id": {
+          "type": "string",
+          "title": "Trip Id"
+        },
+        "route_id": {
+          "type": "string",
+          "title": "Route Id"
+        },
+        "direction_id": {
+          "type": "string",
+          "title": "Direction Id"
+        },
+        "plan_version": {
+          "type": "string",
+          "title": "Plan Version"
+        },
+        "timezone": {
+          "type": "string",
+          "title": "Timezone"
+        },
+        "departure_at": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Departure At"
+        },
+        "geometry": {
+          "$ref": "#/$defs/LineStringGeometrySchema"
+        },
+        "stops": {
+          "items": {
+            "$ref": "#/$defs/StopSchema"
+          },
+          "type": "array",
+          "title": "Stops"
+        },
+        "visits": {
+          "items": {
+            "$ref": "#/$defs/PlannedStopVisitSchema"
+          },
+          "type": "array",
+          "title": "Visits"
+        }
+      },
+      "type": "object",
+      "required": [
+        "trip_id",
+        "route_id",
+        "direction_id",
+        "plan_version",
+        "timezone",
+        "departure_at",
+        "geometry",
+        "stops",
+        "visits"
+      ],
+      "title": "ResolvedTripPlanSchema",
+      "description": "М1 → М3. При создании М3 получает план, проверяет направление и версию, сохраняет данные. При повторе читает снимок исходного прогона."
+    },
+    "RoadNodeSchema": {
+      "properties": {
+        "node_id": {
+          "type": "integer",
+          "title": "Node Id"
+        },
+        "coordinates": {
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "type": "array",
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Coordinates"
+        }
+      },
+      "type": "object",
+      "required": [
+        "node_id",
+        "coordinates"
+      ],
+      "title": "RoadNodeSchema"
+    },
+    "RoadSegmentSchema": {
+      "properties": {
+        "edge_id": {
+          "type": "string",
+          "title": "Edge Id"
+        },
+        "direction_id": {
+          "type": "string",
+          "title": "Direction Id"
+        },
+        "way_id": {
+          "type": "integer",
+          "title": "Way Id"
+        },
+        "from_node_id": {
+          "type": "integer",
+          "title": "From Node Id"
+        },
+        "to_node_id": {
+          "type": "integer",
+          "title": "To Node Id"
+        },
+        "highway": {
+          "$ref": "#/$defs/UrbanHighwayType"
+        },
+        "geometry": {
+          "$ref": "#/$defs/LineStringGeometrySchema"
+        },
+        "on_plan": {
+          "type": "boolean",
+          "title": "On Plan"
+        }
+      },
+      "type": "object",
+      "required": [
+        "edge_id",
+        "direction_id",
+        "way_id",
+        "from_node_id",
+        "to_node_id",
+        "highway",
+        "geometry",
+        "on_plan"
+      ],
+      "title": "RoadSegmentSchema"
+    },
+    "RouteResult": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "run_trip_id",
+        "distances",
+        "gaps",
+        "episodes"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "run_trip_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "distances": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DistanceSample"
+          }
+        },
+        "gaps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Gap"
+          }
+        },
+        "episodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Episode"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "description": "М4 → М3. Итоговые измерения, разрывы и эпизоды одного выполнения."
+    },
+    "RouteUpdate": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "run_trip_id",
+        "change"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "run_trip_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "change": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Episode"
+            },
+            {
+              "$ref": "#/$defs/Gap"
+            },
+            {
+              "$ref": "#/$defs/DistanceSample"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "description": "М4 → М3. При выходе эпизод открыт. При возврате обновляется запись с тем же event_id. Для разрыва доступны границы и качество наблюдений."
+    },
+    "Rules": {
+      "type": "object",
+      "properties": {
+        "route_tolerance_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "stop_radius_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_gps_gap_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "early_tolerance_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "late_tolerance_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "min_confirmed_fraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "fail_on_deviation": {
+          "type": "boolean"
+        },
+        "fail_on_schedule_violation": {
+          "type": "boolean"
+        },
+        "match_tolerance_s": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "route_tolerance_m",
+        "stop_radius_m",
+        "max_gps_gap_s",
+        "early_tolerance_s",
+        "late_tolerance_s",
+        "min_confirmed_fraction",
+        "fail_on_deviation",
+        "fail_on_schedule_violation",
+        "match_tolerance_s"
+      ],
+      "additionalProperties": false,
+      "description": "Для подтверждённого посещения delta_s = observed_at − planned_at. Значения от -early_tolerance_s до late_tolerance_s включительно дают on_time, ниже — early, выше — late. М6 выдаёт fail, если доля подтверждений ниже min_confirmed_fraction, либо сработало включённое правило fail_on_deviation или fail_on_schedule_violation. Остальные завершённые рейсы получают pass."
+    },
+    "RunState": {
+      "type": "string",
+      "enum": [
+        "running",
+        "completed",
+        "stopped",
+        "failed"
+      ]
+    },
+    "RunUpdated": {
+      "type": "object",
+      "required": [
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "run_updated"
+        },
+        "payload": {
+          "$ref": "#/$defs/RunUpdatedPayload"
+        }
+      },
+      "additionalProperties": false,
+      "examples": [
+        {
+          "type": "run_updated",
+          "payload": {
+            "run_id": "r1",
+            "revision": 2,
+            "state": "running",
+            "simulation_at": "2026-11-28T19:00:00Z"
+          }
+        }
+      ],
+      "description": "Передаются state и simulation_at. UI2 обновляет состояние, UI3 получает актуальную сводку из live."
+    },
+    "RunUpdatedPayload": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "revision",
+        "state",
+        "simulation_at"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "state": {
+          "$ref": "#/$defs/RunState"
+        },
+        "simulation_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ScenarioEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "scenario_id": {
+              "type": "string"
+            },
+            "bus_id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "traffic"
+              ]
+            },
+            "offset_s": {
+              "type": "number",
+              "minimum": 0
+            },
+            "duration_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "speed_factor": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1
+            }
+          },
+          "required": [
+            "scenario_id",
+            "bus_id",
+            "kind",
+            "offset_s",
+            "duration_s",
+            "speed_factor"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "scenario_id": {
+              "type": "string"
+            },
+            "bus_id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "early"
+              ]
+            },
+            "visit_id": {
+              "type": "string"
+            },
+            "advance_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "scenario_id",
+            "bus_id",
+            "kind",
+            "visit_id",
+            "advance_s"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "scenario_id": {
+              "type": "string"
+            },
+            "bus_id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "late"
+              ]
+            },
+            "visit_id": {
+              "type": "string"
+            },
+            "delay_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "scenario_id",
+            "bus_id",
+            "kind",
+            "visit_id",
+            "delay_s"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "scenario_id": {
+              "type": "string"
+            },
+            "bus_id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "detour"
+              ]
+            },
+            "exit_node_id": {
+              "type": "integer"
+            },
+            "rejoin_node_id": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "scenario_id",
+            "bus_id",
+            "kind"
+          ],
+          "additionalProperties": false,
+          "dependentRequired": {
+            "exit_node_id": [
+              "rejoin_node_id"
+            ],
+            "rejoin_node_id": [
+              "exit_node_id"
+            ]
+          },
+          "description": "Без пары узлов М1 выбирает объезд по умолчанию. Для явного пути оба ID берутся из road-network выбранного направления.",
+          "examples": [
+            {
+              "scenario_id": "bypass1",
+              "bus_id": "b1",
+              "kind": "detour",
+              "exit_node_id": 101002,
+              "rejoin_node_id": 101004
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "scenario_id": {
+              "type": "string"
+            },
+            "bus_id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "gps_loss"
+              ]
+            },
+            "offset_s": {
+              "type": "number",
+              "minimum": 0
+            },
+            "duration_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "scenario_id",
+            "bus_id",
+            "kind",
+            "offset_s",
+            "duration_s"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "scenario_id": {
+              "type": "string"
+            },
+            "bus_id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "gps_noise"
+              ]
+            },
+            "offset_s": {
+              "type": "number",
+              "minimum": 0
+            },
+            "duration_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "max_offset_m": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "scenario_id",
+            "bus_id",
+            "kind",
+            "offset_s",
+            "duration_s",
+            "max_offset_m"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "scenario_id": {
+              "type": "string"
+            },
+            "bus_id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "gps_outlier"
+              ]
+            },
+            "offset_s": {
+              "type": "number",
+              "minimum": 0
+            },
+            "offset_m": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "scenario_id",
+            "bus_id",
+            "kind",
+            "offset_s",
+            "offset_m"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "Временные смещения отсчитываются от начала выполнения, интервал [offset_s, offset_s + duration_s). Геометрию объезда рассчитывает М1."
+    },
+    "ScheduleEventType": {
+      "type": "string",
+      "enum": [
+        "departure",
+        "arrival"
+      ]
+    },
+    "ScheduleTimeSource": {
+      "type": "string",
+      "enum": [
+        "published",
+        "estimated"
+      ]
+    },
+    "SimulationAssignment": {
+      "type": "object",
+      "required": [
+        "execution",
+        "plan",
+        "network",
+        "detours"
+      ],
+      "properties": {
+        "execution": {
+          "$ref": "#/$defs/AssignedTrip"
+        },
+        "plan": {
+          "$ref": "#/$defs/PlanSnapshot"
+        },
+        "network": {
+          "$ref": "#/$defs/DirectionRoadNetworkSchema"
+        },
+        "detours": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/DetourPathSchema"
+          },
+          "description": "Ключ — scenario_id объезда данного автобуса. При отсутствии объездов объект пуст."
+        }
+      },
+      "additionalProperties": false
+    },
+    "SimulationClock": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "simulation_at"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "simulation_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false,
+      "description": "М2 → М3. На старте и в ходе рейса. Часы продвигаются даже при потере GPS. Импорт использует время из файла."
+    },
+    "SimulationStart": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "assignments",
+        "motion",
+        "scenario"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "assignments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SimulationAssignment"
+          }
+        },
+        "motion": {
+          "$ref": "#/$defs/Motion"
+        },
+        "scenario": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScenarioEvent"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "description": "М3 → М2. М2 может начать движение по готовой геометрии. Выход и возврат задаются узлами дороги."
+    },
+    "SimulationStop": {
+      "type": "object",
+      "required": [
+        "run_id"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false,
+      "description": "М3 → М2. М3 переводит прогон в stopped, незаконченные выполнения в interrupted и сохраняет накопленные данные."
+    },
+    "StopControlFinished": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "run_trip_id",
+        "stops"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "run_trip_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "stops": {
+          "$ref": "#/$defs/StopResult"
+        }
+      },
+      "additionalProperties": false,
+      "description": "М5 → М3. Начальное состояние pending. К завершению каждое посещение получает confirmed, missed или unconfirmed."
+    },
+    "StopResult": {
+      "type": "object",
+      "properties": {
+        "visits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/VisitResult"
+          }
+        },
+        "confirmed_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "planned_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "confirmed_fraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "visits",
+        "confirmed_count",
+        "planned_count",
+        "confirmed_fraction"
+      ],
+      "additionalProperties": false,
+      "description": "М5 → М3. Начальное состояние pending. К завершению каждое посещение получает confirmed, missed или unconfirmed."
+    },
+    "StopSchema": {
+      "properties": {
+        "stop_id": {
+          "type": "string",
+          "title": "Stop Id"
+        },
+        "name": {
+          "type": "string",
+          "title": "Name"
+        },
+        "coordinates": {
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "type": "array",
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Coordinates"
+        }
+      },
+      "type": "object",
+      "required": [
+        "stop_id",
+        "name",
+        "coordinates"
+      ],
+      "title": "StopSchema"
+    },
+    "TripFinished": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "run_trip_id": {
+          "type": "string"
+        },
+        "finished_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "last_seq": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "run_id",
+        "run_trip_id",
+        "finished_at",
+        "last_seq"
+      ],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "run_id": "r1",
+          "run_trip_id": "rt1",
+          "finished_at": "2026-11-28T19:15:00Z",
+          "last_seq": 283
+        }
+      ],
+      "description": "М2 → М3. Контроль завершается после обработки точек от 1 до last_seq. При полной потере GPS last_seq=0. При импорте сигнал формирует М3 после чтения файла."
+    },
+    "TripStarted": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "run_trip_id",
+        "actual_start"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "run_trip_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actual_start": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false,
+      "description": "М2 → М3. Начало движения назначенного автобуса."
+    },
+    "TripState": {
+      "type": "string",
+      "enum": [
+        "scheduled",
+        "running",
+        "completed",
+        "interrupted",
+        "failed"
+      ]
+    },
+    "TripUpdated": {
+      "type": "object",
+      "required": [
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "trip_updated"
+        },
+        "payload": {
+          "$ref": "#/$defs/TripUpdatedPayload"
+        }
+      },
+      "additionalProperties": false,
+      "examples": [
+        {
+          "type": "trip_updated",
+          "payload": {
+            "run_id": "r1",
+            "run_trip_id": "rt1",
+            "revision": 5,
+            "state": "completed"
+          }
+        }
+      ],
+      "description": "UI1 обновляет карточку, UI3 — счётчики, открытый UI4 — отчёт. При completed отчёт уже доступен."
+    },
+    "TripUpdatedPayload": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "run_trip_id",
+        "revision",
+        "state"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "run_trip_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "state": {
+          "$ref": "#/$defs/TripState"
+        }
+      },
+      "additionalProperties": false
+    },
+    "UrbanHighwayType": {
+      "type": "string",
+      "enum": [
+        "primary",
+        "secondary",
+        "tertiary",
+        "residential",
+        "busway",
+        "service"
+      ]
+    },
+    "VisitResult": {
+      "type": "object",
+      "properties": {
+        "visit_id": {
+          "type": "string"
+        },
+        "stop_id": {
+          "type": "string"
+        },
+        "planned_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "$ref": "#/$defs/VisitStatus"
+        },
+        "observed_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delta_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "schedule_status": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "early",
+                "on_time",
+                "late"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "visit_id",
+        "stop_id",
+        "planned_at",
+        "status",
+        "observed_at",
+        "delta_s",
+        "schedule_status"
+      ],
+      "additionalProperties": false,
+      "description": "М5 → М3. Начальное состояние pending. К завершению каждое посещение получает confirmed, missed или unconfirmed."
+    },
+    "VisitStatus": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "confirmed",
+        "missed",
+        "unconfirmed"
+      ]
+    },
+    "VisitUpdate": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "run_trip_id",
+        "visit"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "run_trip_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "visit": {
+          "$ref": "#/$defs/VisitResult"
+        }
+      },
+      "additionalProperties": false,
+      "description": "М5 → М3. Начальное состояние pending. К завершению каждое посещение получает confirmed, missed или unconfirmed."
+    },
+    "VisitUpdated": {
+      "type": "object",
+      "required": [
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "visit_updated"
+        },
+        "payload": {
+          "$ref": "#/$defs/VisitUpdatedPayload"
+        }
+      },
+      "additionalProperties": false,
+      "examples": [
+        {
+          "type": "visit_updated",
+          "payload": {
+            "run_id": "r1",
+            "run_trip_id": "rt1",
+            "revision": 4,
+            "visit": {
+              "visit_id": "v1-square",
+              "stop_id": "square",
+              "planned_at": "2026-11-28T19:02:00Z",
+              "observed_at": null,
+              "status": "unconfirmed",
+              "schedule_status": null,
+              "delta_s": null
+            }
+          }
+        }
+      ],
+      "description": "В сообщении есть полный VisitResult, ключ посещения находится в payload.visit.visit_id. UI1 и открытый UI4 обновляют строку нужного посещения, в том числе при повторном заезде на ту же остановку."
+    },
+    "VisitUpdatedPayload": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "run_trip_id",
+        "revision",
+        "visit"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "run_trip_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "visit": {
+          "$ref": "#/$defs/VisitResult"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
