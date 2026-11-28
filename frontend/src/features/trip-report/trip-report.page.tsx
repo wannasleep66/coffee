@@ -2,6 +2,8 @@ import { Alert, Anchor, Button, Stack, Text, Title } from "@mantine/core";
 import { Link, useParams } from "react-router-dom";
 import { rqClient } from "@/shared/api/instance";
 import { routes } from "@/shared/model/routes";
+import { TripTimes } from "./trip-times";
+import { TripVerdict } from "./trip-verdict";
 
 export function Component() {
   const { runId = "", runTripId = "" } = useParams();
@@ -9,6 +11,10 @@ export function Component() {
     "get",
     "/api/runs/{run_id}/trips/{run_trip_id}/report",
     { params: { path: { run_id: runId, run_trip_id: runTripId } } },
+    {
+      refetchInterval: ({ state: { data } }) =>
+        data?.state === "scheduled" || data?.state === "running" ? 5000 : false,
+    },
   );
   const data = report.data;
   return (
@@ -16,10 +22,10 @@ export function Component() {
       <Anchor component={Link} to={routes.liveFor(runId, runTripId)}>
         К автобусу на карте
       </Anchor>
-      <Title order={2}>Отчёт по рейсу {data?.trip_id ?? runTripId}</Title>
+      <Title order={2}>Отчёт по рейсу {data?.trip_id}</Title>
       {report.isPending && <Text role="status">Загружаем отчёт…</Text>}
       {report.isError && (
-        <Alert color="red">
+        <Alert color="red" role="alert">
           Отчёт пока недоступен.{" "}
           <Button variant="subtle" onClick={() => void report.refetch()}>
             Повторить
@@ -32,17 +38,8 @@ export function Component() {
             Автобус {data.bus_id} · маршрут {data.route_id} · выполнение{" "}
             {data.run_trip_id}
           </Text>
-          <Text>
-            По плану · {new Date(data.planned_start).toLocaleString("ru-RU")} —{" "}
-            {new Date(data.planned_end).toLocaleString("ru-RU")}
-          </Text>
-          <Text>
-            {data.decision
-              ? data.decision.verdict === "pass"
-                ? "Рейс зачтён"
-                : "Рейс не зачтён"
-              : "Вердикт ещё не вынесен"}
-          </Text>
+          <TripVerdict decision={data.decision} state={data.state} />
+          <TripTimes report={data} />
           <Title order={3}>Сходы с маршрута</Title>
           {data.episodes.length === 0 && <Text>Сходов не обнаружено.</Text>}
           {data.episodes.map((episode) => (
