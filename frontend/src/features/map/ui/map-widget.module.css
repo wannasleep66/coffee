@@ -12,6 +12,7 @@
 .Viewport {
   position: absolute;
   inset: 0;
+  isolation: isolate;
 }
 .Legend {
   position: absolute;
