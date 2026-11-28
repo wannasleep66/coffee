@@ -2,6 +2,9 @@
 
 Каркас приложения для симуляции и контроля автобусных рейсов. FastAPI и клиент на React с Mantine UI доступны через Traefik. PostgreSQL хранит данные, Redis доступен как кеш, Centrifugo обслуживает WebSocket-подключения.
 
+## Figma прототип интерфейса
+https://www.figma.com/design/9OJD6sweuLchqlMkDHHdNw/coffee%E2%80%932026?node-id=0-1&t=NyJK9wgMcNarDpGJ-1
+
 ## Контракт приложения
 
 В проекте зафиксированы контракты [HTTP API](docs/specs/api.json) и [событий](docs/specs/events.json).
