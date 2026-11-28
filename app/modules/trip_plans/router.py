@@ -3,7 +3,10 @@ from fastapi import APIRouter
 
 from app.core.schemas import ErrorSchema
 from app.modules.trip_plans.schemas import (
+    DetourPathSchema,
     DirectionPlanSchema,
+    DirectionRoadNetworkSchema,
+    ResolvedTripPlanSchema,
     RouteSummarySchema,
     TripPlanSchema,
 )
@@ -38,6 +41,41 @@ async def get_direction(
 
 
 @router.get(
+    "/directions/{direction_id}/road-network",
+    responses={404: {"model": ErrorSchema}},
+)
+@inject
+async def get_direction_road_network(
+    direction_id: str,
+    service: FromDishka[TripPlanService],
+) -> DirectionRoadNetworkSchema:
+    network = await service.get_direction_road_network(direction_id)
+    return DirectionRoadNetworkSchema.model_validate(network, from_attributes=True)
+
+
+@router.get(
+    "/directions/{direction_id}/detour",
+    responses={
+        404: {"model": ErrorSchema},
+        422: {"model": ErrorSchema},
+    },
+)
+@inject
+async def get_direction_detour(
+    direction_id: str,
+    service: FromDishka[TripPlanService],
+    exit_node_id: int | None = None,
+    rejoin_node_id: int | None = None,
+) -> DetourPathSchema:
+    detour = await service.get_direction_detour(
+        direction_id=direction_id,
+        exit_node_id=exit_node_id,
+        rejoin_node_id=rejoin_node_id,
+    )
+    return DetourPathSchema.model_validate(detour, from_attributes=True)
+
+
+@router.get(
     "/trips/{trip_id}/plan",
     responses={404: {"model": ErrorSchema}},
 )
@@ -48,3 +86,16 @@ async def get_trip_plan(
 ) -> TripPlanSchema:
     plan = await service.get_trip_plan(trip_id)
     return TripPlanSchema.model_validate(plan, from_attributes=True)
+
+
+@router.get(
+    "/trips/{trip_id}/resolved-plan",
+    responses={404: {"model": ErrorSchema}},
+)
+@inject
+async def get_resolved_trip_plan(
+    trip_id: str,
+    service: FromDishka[TripPlanService],
+) -> ResolvedTripPlanSchema:
+    plan = await service.get_resolved_trip_plan(trip_id)
+    return ResolvedTripPlanSchema.model_validate(plan, from_attributes=True)

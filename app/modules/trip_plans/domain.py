@@ -83,6 +83,31 @@ class TripSchedulePlan:
 
 
 @dataclass(frozen=True)
+class PlannedStopVisit:
+    position: int
+    visit_id: str
+    stop_id: str
+    stop_name: str
+    coordinates: Coordinate
+    event: ScheduleEventType
+    planned_at: datetime
+    source: ScheduleTimeSource
+
+
+@dataclass(frozen=True)
+class ResolvedTripPlan:
+    trip_id: str
+    route_id: str
+    direction_id: str
+    plan_version: str
+    timezone: str
+    departure_at: datetime
+    geometry: LineStringGeometry
+    stops: tuple[StopPoint, ...]
+    visits: tuple[PlannedStopVisit, ...]
+
+
+@dataclass(frozen=True)
 class RoadNodePoint:
     node_id: int
     coordinates: Coordinate
@@ -106,6 +131,21 @@ class DirectionRoadNetwork:
     plan_version: str
     nodes: tuple[RoadNodePoint, ...]
     edges: tuple[RoadSegment, ...]
+
+
+@dataclass(frozen=True)
+class DetourPath:
+    direction_id: str
+    plan_version: str
+    exit_node_id: int
+    rejoin_node_id: int
+    bypassed_edge_ids: tuple[str, ...]
+    detour_edge_ids: tuple[str, ...]
+    full_edge_ids: tuple[str, ...]
+    detour_geometry: LineStringGeometry
+    full_geometry: LineStringGeometry
+    detour_length_m: float
+    full_length_m: float
 
 
 @dataclass(frozen=True)

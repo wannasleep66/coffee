@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -17,6 +17,8 @@ from app.modules.trip_plans.domain import (
     DirectionSummary,
     DirectionVisit,
     LineStringGeometry,
+    PlannedStopVisit,
+    ResolvedTripPlan,
     RoadNodePoint,
     RoadSegment,
     RouteSummary,
@@ -165,6 +167,69 @@ class TripPlanRepository:
                 for entry in ordered_entries
             ),
         )
+
+    async def find_resolved_trip_plan(self, trip_id: str) -> ResolvedTripPlan | None:
+        stmt = (
+            select(Trip)
+            .where(Trip.trip_id == trip_id)
+            .options(
+                selectinload(Trip.direction)
+                .selectinload(Direction.visits)
+                .selectinload(Visit.stop),
+                selectinload(Trip.schedule_entries)
+                .selectinload(ScheduleEntry.visit)
+                .selectinload(Visit.stop),
+            )
+        )
+        row = await self.session.scalar(stmt)
+        if row is None:
+            return None
+
+        direction = row.direction
+        ordered_visits = sorted(direction.visits, key=lambda v: v.position)
+        unique_stops: list[StopPoint] = []
+        seen_stop_ids: set[str] = set()
+        for visit in ordered_visits:
+            if visit.stop_id not in seen_stop_ids:
+                seen_stop_ids.add(visit.stop_id)
+                unique_stops.append(_to_stop_point(visit.stop))
+
+        ordered_entries = sorted(
+            row.schedule_entries,
+            key=lambda entry: entry.visit.position,
+        )
+        planned_visits = tuple(
+            PlannedStopVisit(
+                position=entry.visit.position,
+                visit_id=entry.visit_id,
+                stop_id=entry.visit.stop_id,
+                stop_name=entry.visit.stop.name,
+                coordinates=(
+                    float(entry.visit.stop.longitude),
+                    float(entry.visit.stop.latitude),
+                ),
+                event=cast("ScheduleEventType", entry.event),
+                planned_at=_localize_datetime(entry.planned_at, direction.timezone),
+                source=cast("ScheduleTimeSource", entry.source),
+            )
+            for entry in ordered_entries
+        )
+
+        return ResolvedTripPlan(
+            trip_id=row.trip_id,
+            route_id=direction.route_id,
+            direction_id=direction.direction_id,
+            plan_version=direction.plan_version,
+            timezone=direction.timezone,
+            departure_at=_localize_datetime(row.departure_at, direction.timezone),
+            geometry=_parse_linestring(direction.geometry),
+            stops=tuple(unique_stops),
+            visits=planned_visits,
+        )
+
+    async def is_catalog_empty(self) -> bool:
+        count = await self.session.scalar(select(func.count(Route.id)))
+        return (count or 0) == 0
 
     async def find_direction_road_network(
         self, direction_id: str

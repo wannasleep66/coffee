@@ -23,6 +23,7 @@ from app.modules.trip_plans.models import (
 )
 from app.modules.trip_plans.repository import TripPlanRepository
 from app.modules.trip_plans.seed import build_urban_catalog
+from app.modules.trip_plans.service import TripPlanService
 
 TEST_SECRET = token_hex(32)
 AUTH_SECRET = token_hex(32)
@@ -226,29 +227,121 @@ def test_unknown_direction_and_trip_return_404_error_codes(
     assert dir_resp.status_code == 404
     assert dir_resp.json() == {"code": "direction_not_found"}
 
+    net_resp = empty_catalog_client.get("/api/directions/unknown-dir/road-network")
+    assert net_resp.status_code == 404
+    assert net_resp.json() == {"code": "direction_not_found"}
+
+    detour_resp = empty_catalog_client.get("/api/directions/unknown-dir/detour")
+    assert detour_resp.status_code == 404
+    assert detour_resp.json() == {"code": "direction_not_found"}
+
     trip_resp = empty_catalog_client.get("/api/trips/unknown-trip/plan")
     assert trip_resp.status_code == 404
     assert trip_resp.json() == {"code": "trip_not_found"}
 
+    resolved_resp = empty_catalog_client.get("/api/trips/unknown-trip/resolved-plan")
+    assert resolved_resp.status_code == 404
+    assert resolved_resp.json() == {"code": "trip_not_found"}
 
-@pytest.mark.usefixtures("seeded_catalog_client")
-def test_road_network_provides_urban_edges_and_detours() -> None:
-    async def _check_network() -> None:
+
+def test_road_network_api_and_detour_routing(
+    seeded_catalog_client: TestClient,
+) -> None:
+    net_resp = seeded_catalog_client.get("/api/directions/d7-loop/road-network")
+    assert net_resp.status_code == 200
+    net_data = net_resp.json()
+    assert net_data["direction_id"] == "d7-loop"
+    assert net_data["plan_version"] == "v1"
+    assert len(net_data["nodes"]) == 5
+    on_plan = [e for e in net_data["edges"] if e["on_plan"]]
+    off_plan = [e for e in net_data["edges"] if not e["on_plan"]]
+    assert len(on_plan) == 4
+    assert len(off_plan) == 2
+
+    detour_resp = seeded_catalog_client.get("/api/directions/d7-loop/detour")
+    assert detour_resp.status_code == 200
+    detour = detour_resp.json()
+    assert detour["direction_id"] == "d7-loop"
+    assert detour["exit_node_id"] == 101002
+    assert detour["rejoin_node_id"] == 101004
+    assert detour["bypassed_edge_ids"] == ["e7-plan-2", "e7-plan-3"]
+    assert detour["detour_edge_ids"] == ["e7-detour-1", "e7-detour-2"]
+    assert detour["full_edge_ids"] == [
+        "e7-plan-1",
+        "e7-detour-1",
+        "e7-detour-2",
+        "e7-plan-4",
+    ]
+    assert detour["detour_length_m"] > 0
+    assert detour["full_length_m"] > detour["detour_length_m"]
+
+    explicit_resp = seeded_catalog_client.get(
+        "/api/directions/d30-outbound/detour",
+        params={"exit_node_id": 101005, "rejoin_node_id": 101007},
+    )
+    assert explicit_resp.status_code == 200
+    explicit = explicit_resp.json()
+    assert explicit["bypassed_edge_ids"] == ["e30-out-plan-2", "e30-out-plan-3"]
+    assert explicit["detour_edge_ids"] == [
+        "e30-out-detour-1",
+        "e30-out-detour-2",
+    ]
+
+    invalid_resp = seeded_catalog_client.get(
+        "/api/directions/d7-loop/detour",
+        params={"exit_node_id": 999999, "rejoin_node_id": 101004},
+    )
+    assert invalid_resp.status_code == 422
+    assert invalid_resp.json() == {"code": "invalid_detour_nodes"}
+
+
+def test_resolved_trip_plan_for_control_modules(
+    seeded_catalog_client: TestClient,
+) -> None:
+    resp = seeded_catalog_client.get("/api/trips/t101/resolved-plan")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["trip_id"] == "t101"
+    assert data["route_id"] == "r7"
+    assert data["direction_id"] == "d7-loop"
+    assert data["plan_version"] == "v1"
+    assert data["timezone"] == "Asia/Yekaterinburg"
+    assert len(data["stops"]) == 4
+    assert len(data["visits"]) == 5
+    first_visit = data["visits"][0]
+    last_visit = data["visits"][-1]
+    assert first_visit["position"] == 1
+    assert first_visit["stop_id"] == "station"
+    assert first_visit["stop_name"] == "Вокзал"
+    assert first_visit["event"] == "departure"
+    assert last_visit["position"] == 5
+    assert last_visit["stop_id"] == "station"
+    assert last_visit["event"] == "arrival"
+    assert first_visit["visit_id"] != last_visit["visit_id"]
+
+
+def test_ensure_default_catalog_is_idempotent(
+    empty_catalog_client: TestClient,
+) -> None:
+    async def _run_ensure() -> tuple[bool, bool]:
         engine = make_engine(DatabaseSettings())
         try:
             factory = make_session_factory(engine)
             async with open_session(factory) as session:
-                repo = TripPlanRepository(session=session)
-                net = await repo.find_direction_road_network("d7-loop")
-                assert net is not None
-                assert net.direction_id == "d7-loop"
-                assert len(net.nodes) == 5
-                on_plan_edges = [e for e in net.edges if e.on_plan]
-                detour_edges = [e for e in net.edges if not e.on_plan]
-                assert len(on_plan_edges) == 4
-                assert len(detour_edges) == 2
-                assert all(e.highway == "tertiary" for e in detour_edges)
+                service = TripPlanService(TripPlanRepository(session))
+                first = await service.ensure_default_catalog()
+            async with open_session(factory) as session:
+                service = TripPlanService(TripPlanRepository(session))
+                second = await service.ensure_default_catalog()
+            return first, second
         finally:
             await engine.dispose()
 
-    asyncio.run(_check_network())
+    seeded_first, seeded_second = asyncio.run(_run_ensure())
+    assert seeded_first is True
+    assert seeded_second is False
+
+    routes_resp = empty_catalog_client.get("/api/routes")
+    assert routes_resp.status_code == 200
+    assert len(routes_resp.json()) == 2
+    asyncio.run(_clear_catalog())

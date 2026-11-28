@@ -72,6 +72,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/directions/{direction_id}/road-network": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Direction Road Network */
+    get: operations["get_direction_road_network_api_directions__direction_id__road_network_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/directions/{direction_id}/detour": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Direction Detour */
+    get: operations["get_direction_detour_api_directions__direction_id__detour_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/trips/{trip_id}/plan": {
     parameters: {
       query?: never;
@@ -89,10 +123,50 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/trips/{trip_id}/resolved-plan": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Resolved Trip Plan */
+    get: operations["get_resolved_trip_plan_api_trips__trip_id__resolved_plan_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** DetourPathSchema */
+    DetourPathSchema: {
+      /** Direction Id */
+      direction_id: string;
+      /** Plan Version */
+      plan_version: string;
+      /** Exit Node Id */
+      exit_node_id: number;
+      /** Rejoin Node Id */
+      rejoin_node_id: number;
+      /** Bypassed Edge Ids */
+      bypassed_edge_ids: string[];
+      /** Detour Edge Ids */
+      detour_edge_ids: string[];
+      /** Full Edge Ids */
+      full_edge_ids: string[];
+      detour_geometry: components["schemas"]["LineStringGeometrySchema"];
+      full_geometry: components["schemas"]["LineStringGeometrySchema"];
+      /** Detour Length M */
+      detour_length_m: number;
+      /** Full Length M */
+      full_length_m: number;
+    };
     /** DirectionPlanSchema */
     DirectionPlanSchema: {
       /** Route Id */
@@ -110,6 +184,17 @@ export interface components {
       visits: components["schemas"]["VisitSchema"][];
       /** Trips */
       trips: components["schemas"]["TripSummarySchema"][];
+    };
+    /** DirectionRoadNetworkSchema */
+    DirectionRoadNetworkSchema: {
+      /** Direction Id */
+      direction_id: string;
+      /** Plan Version */
+      plan_version: string;
+      /** Nodes */
+      nodes: components["schemas"]["RoadNodeSchema"][];
+      /** Edges */
+      edges: components["schemas"]["RoadSegmentSchema"][];
     };
     /** DirectionSummarySchema */
     DirectionSummarySchema: {
@@ -148,6 +233,73 @@ export interface components {
       type: "LineString";
       /** Coordinates */
       coordinates: [number, number][];
+    };
+    /** PlannedStopVisitSchema */
+    PlannedStopVisitSchema: {
+      /** Position */
+      position: number;
+      /** Visit Id */
+      visit_id: string;
+      /** Stop Id */
+      stop_id: string;
+      /** Stop Name */
+      stop_name: string;
+      /** Coordinates */
+      coordinates: [number, number];
+      event: components["schemas"]["ScheduleEventType"];
+      /**
+       * Planned At
+       * Format: date-time
+       */
+      planned_at: string;
+      source: components["schemas"]["ScheduleTimeSource"];
+    };
+    /** ResolvedTripPlanSchema */
+    ResolvedTripPlanSchema: {
+      /** Trip Id */
+      trip_id: string;
+      /** Route Id */
+      route_id: string;
+      /** Direction Id */
+      direction_id: string;
+      /** Plan Version */
+      plan_version: string;
+      /** Timezone */
+      timezone: string;
+      /**
+       * Departure At
+       * Format: date-time
+       */
+      departure_at: string;
+      geometry: components["schemas"]["LineStringGeometrySchema"];
+      /** Stops */
+      stops: components["schemas"]["StopSchema"][];
+      /** Visits */
+      visits: components["schemas"]["PlannedStopVisitSchema"][];
+    };
+    /** RoadNodeSchema */
+    RoadNodeSchema: {
+      /** Node Id */
+      node_id: number;
+      /** Coordinates */
+      coordinates: [number, number];
+    };
+    /** RoadSegmentSchema */
+    RoadSegmentSchema: {
+      /** Edge Id */
+      edge_id: string;
+      /** Direction Id */
+      direction_id: string;
+      /** Way Id */
+      way_id: number;
+      /** From Node Id */
+      from_node_id: number;
+      /** To Node Id */
+      to_node_id: number;
+      highway: components["schemas"]["UrbanHighwayType"];
+      geometry: components["schemas"]["LineStringGeometrySchema"];
+      /** On Plan */
+      on_plan: boolean;
     };
     /** RouteSummarySchema */
     RouteSummarySchema: {
@@ -209,6 +361,14 @@ export interface components {
        */
       departure_at: string;
     };
+    /** @enum {string} */
+    UrbanHighwayType:
+      | "primary"
+      | "secondary"
+      | "tertiary"
+      | "residential"
+      | "busway"
+      | "service";
     /** ValidationError */
     ValidationError: {
       /** Location */
@@ -338,6 +498,89 @@ export interface operations {
       };
     };
   };
+  get_direction_road_network_api_directions__direction_id__road_network_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        direction_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DirectionRoadNetworkSchema"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_direction_detour_api_directions__direction_id__detour_get: {
+    parameters: {
+      query?: {
+        exit_node_id?: number | null;
+        rejoin_node_id?: number | null;
+      };
+      header?: never;
+      path: {
+        direction_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DetourPathSchema"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+    };
+  };
   get_trip_plan_api_trips__trip_id__plan_get: {
     parameters: {
       query?: never;
@@ -356,6 +599,46 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["TripPlanSchema"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_resolved_trip_plan_api_trips__trip_id__resolved_plan_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        trip_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ResolvedTripPlanSchema"];
         };
       };
       /** @description Not Found */

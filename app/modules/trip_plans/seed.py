@@ -299,6 +299,37 @@ def build_urban_catalog() -> CatalogSeed:
             on_plan=True,
         ),
         RoadSegment(
+            edge_id="e30-out-detour-1",
+            direction_id="d30-outbound",
+            way_id=50298,
+            from_node_id=101005,
+            to_node_id=101006,
+            highway="residential",
+            geometry=LineStringGeometry(
+                coordinates=(
+                    (65.538210, 57.150890),
+                    (65.540950, 57.154180),
+                )
+            ),
+            on_plan=False,
+        ),
+        RoadSegment(
+            edge_id="e30-out-detour-2",
+            direction_id="d30-outbound",
+            way_id=50299,
+            from_node_id=101006,
+            to_node_id=101007,
+            highway="secondary",
+            geometry=LineStringGeometry(
+                coordinates=(
+                    (65.540950, 57.154180),
+                    (65.548900, 57.146200),
+                    (65.562140, 57.139820),
+                )
+            ),
+            on_plan=False,
+        ),
+        RoadSegment(
             edge_id="e30-in-plan-1",
             direction_id="d30-inbound",
             way_id=50301,
@@ -343,6 +374,37 @@ def build_urban_catalog() -> CatalogSeed:
                 )
             ),
             on_plan=True,
+        ),
+        RoadSegment(
+            edge_id="e30-in-detour-1",
+            direction_id="d30-inbound",
+            way_id=50398,
+            from_node_id=101007,
+            to_node_id=101003,
+            highway="secondary",
+            geometry=LineStringGeometry(
+                coordinates=(
+                    (65.562140, 57.139820),
+                    (65.548900, 57.146200),
+                    (65.534410, 57.155320),
+                )
+            ),
+            on_plan=False,
+        ),
+        RoadSegment(
+            edge_id="e30-in-detour-2",
+            direction_id="d30-inbound",
+            way_id=50399,
+            from_node_id=101003,
+            to_node_id=101005,
+            highway="residential",
+            geometry=LineStringGeometry(
+                coordinates=(
+                    (65.534410, 57.155320),
+                    (65.538210, 57.150890),
+                )
+            ),
+            on_plan=False,
         ),
     )
 

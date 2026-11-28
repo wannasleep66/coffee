@@ -5,6 +5,7 @@ from pydantic import AwareDatetime, BaseModel
 from app.modules.trip_plans.domain import (
     ScheduleEventType,
     ScheduleTimeSource,
+    UrbanHighwayType,
 )
 
 
@@ -64,3 +65,63 @@ class TripPlanSchema(BaseModel):
     direction_id: str
     plan_version: str
     schedule: list[ScheduleEntrySchema]
+
+
+class RoadNodeSchema(BaseModel):
+    node_id: int
+    coordinates: tuple[float, float]
+
+
+class RoadSegmentSchema(BaseModel):
+    edge_id: str
+    direction_id: str
+    way_id: int
+    from_node_id: int
+    to_node_id: int
+    highway: UrbanHighwayType
+    geometry: LineStringGeometrySchema
+    on_plan: bool
+
+
+class DirectionRoadNetworkSchema(BaseModel):
+    direction_id: str
+    plan_version: str
+    nodes: list[RoadNodeSchema]
+    edges: list[RoadSegmentSchema]
+
+
+class DetourPathSchema(BaseModel):
+    direction_id: str
+    plan_version: str
+    exit_node_id: int
+    rejoin_node_id: int
+    bypassed_edge_ids: list[str]
+    detour_edge_ids: list[str]
+    full_edge_ids: list[str]
+    detour_geometry: LineStringGeometrySchema
+    full_geometry: LineStringGeometrySchema
+    detour_length_m: float
+    full_length_m: float
+
+
+class PlannedStopVisitSchema(BaseModel):
+    position: int
+    visit_id: str
+    stop_id: str
+    stop_name: str
+    coordinates: tuple[float, float]
+    event: ScheduleEventType
+    planned_at: AwareDatetime
+    source: ScheduleTimeSource
+
+
+class ResolvedTripPlanSchema(BaseModel):
+    trip_id: str
+    route_id: str
+    direction_id: str
+    plan_version: str
+    timezone: str
+    departure_at: AwareDatetime
+    geometry: LineStringGeometrySchema
+    stops: list[StopSchema]
+    visits: list[PlannedStopVisitSchema]
