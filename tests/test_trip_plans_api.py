@@ -22,11 +22,13 @@ from fastapi.testclient import TestClient
 from httpx import ConnectError
 from httpx2 import Response
 from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 from websockets.sync.client import ClientConnection, connect
 
 from app.core.config import DatabaseSettings
 from app.core.server import setup_server
-from app.db.seeds import SEEDS, apply_seed
+from app.db.seeds import SEEDS, Seed, apply_seed
+from app.db.seeds.trip_plans import _insert_catalog, build_urban_catalog
 from app.db.session import make_engine, make_session_factory, open_session
 from app.modules.realtime.events import RealtimeEvent, RunUpdated
 from app.modules.realtime.transport import RealtimeTransport
@@ -1324,12 +1326,18 @@ def seeded_catalog_client(
     monkeypatch.setenv("AUTH_SECRET", AUTH_SECRET)
     monkeypatch.setenv("CENTRIFUGO_API_KEY", getenv("CENTRIFUGO_API_KEY", "test"))
     asyncio.run(_clear_catalog())
-    assert asyncio.run(apply_seed(SEEDS["trip-plans"]))
+    assert asyncio.run(
+        apply_seed(Seed("Каталог v1 для сценариев тестов", _legacy_seed))
+    )
     app = setup_server().config.app
     assert isinstance(app, FastAPI)
     with TestClient(app) as client:
         yield client
     asyncio.run(_clear_catalog())
+
+
+async def _legacy_seed(session: AsyncSession) -> bool:
+    return await _insert_catalog(session, build_urban_catalog())
 
 
 def test_empty_route_catalog(empty_catalog_client: TestClient) -> None:
@@ -1623,6 +1631,99 @@ def test_seed_preserves_partial_catalog(empty_catalog_client: TestClient) -> Non
         assert empty_catalog_client.get("/api/routes").json() == []
     finally:
         asyncio.run(_clear_catalog())
+
+
+@pytest.mark.parametrize(
+    ("direction_id", "trip_id", "closed"),
+    [
+        ("d7-loop", "t101", True),
+        ("d30-outbound", "t301", False),
+        ("d30-inbound", "t302", False),
+    ],
+)
+def test_osm_catalog_keeps_stops_on_the_road_in_visit_order(
+    empty_catalog_client: TestClient, direction_id: str, trip_id: str, *, closed: bool
+) -> None:
+    client = empty_catalog_client
+    try:
+        assert asyncio.run(apply_seed(SEEDS["trip-plans"]))
+        response = client.get(f"/api/trips/{trip_id}/resolved-plan")
+        assert response.status_code == 200, response.text
+        plan = response.json()
+        points = plan["geometry"]["coordinates"]
+        visits = plan["visits"]
+        assert plan["plan_version"] == "osm-tyumen-v1"
+        assert points[0] == visits[0]["coordinates"]
+        assert points[-1] == visits[-1]["coordinates"]
+        assert (points[0] == points[-1]) is closed
+        position = -1
+        for visit in visits:
+            assert visit["stop_id"].startswith("osm-")
+            position = points.index(visit["coordinates"], position + 1)
+
+        direction = f"/api/directions/{direction_id}"
+        network = client.get(f"{direction}/road-network").json()
+        road_points: list[list[float]] = []
+        for edge in network["edges"]:
+            if edge["on_plan"]:
+                for point in edge["geometry"]["coordinates"]:
+                    if not road_points or road_points[-1] != point:
+                        road_points.append(point)
+        assert points == road_points
+        assert len(points) > len(visits)
+        detour = client.get(f"{direction}/detour")
+        assert detour.status_code == 200, detour.text
+    finally:
+        asyncio.run(_clear_catalog())
+
+
+def test_osm_seed_upgrades_only_original_demo_and_keeps_run_snapshot(
+    simulation_client: SimulationClient, simulation_settings: dict[str, object]
+) -> None:
+    client = simulation_client.http
+    simulation_settings["assignments"] = [
+        {"bus_id": "b1", "trip_id": "t101", "plan_version": "v1"}
+    ]
+    simulation_settings["scenario"] = []
+    created = simulation_client.start(simulation_settings)
+    assert created.status_code == 201, created.text
+    location = created.headers["Location"]
+    (assignment,) = created.json()["assignments"]
+    saved_plan_url = f"{location}/trips/{assignment['run_trip_id']}/plan"
+    snapshot = client.get(saved_plan_url).json()
+    assert client.patch(location, json={"state": "stopped"}).status_code == 200
+
+    async def customize_direction() -> None:
+        engine = make_engine(DatabaseSettings())
+        try:
+            async with open_session(make_session_factory(engine)) as session:
+                await session.execute(
+                    update(Direction)
+                    .where(Direction.direction_id == "d30-inbound")
+                    .values(from_stop_name="Своя остановка")
+                )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(customize_direction())
+    assert asyncio.run(apply_seed(SEEDS["trip-plans"]))
+    assert not asyncio.run(apply_seed(SEEDS["trip-plans"]))
+    current = client.get("/api/trips/t101/resolved-plan").json()
+    assert current["geometry"] != snapshot["geometry"]
+    assert current["plan_version"] == "osm-tyumen-v1"
+    assert [visit["planned_at"] for visit in current["visits"]] == [
+        visit["planned_at"] for visit in snapshot["visits"]
+    ]
+    assert client.get(saved_plan_url).json() == snapshot
+    untouched = client.get("/api/directions/d30-inbound").json()
+    assert untouched["plan_version"] == "v1"
+    directions = [
+        direction
+        for route in client.get("/api/routes").json()
+        for direction in route["directions"]
+    ]
+    inbound = next(d for d in directions if d["direction_id"] == "d30-inbound")
+    assert inbound["from_stop_name"] == "Своя остановка"
 
 
 IMPORT_RULES: dict[str, int | float | bool] = {

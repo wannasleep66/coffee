@@ -1,18 +1,24 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import exists, or_, select, text
+from pydantic import TypeAdapter
+from sqlalchemy import delete, exists, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.modules.trip_plans.domain import (
+    Coordinate,
     DirectionVisit,
     LineStringGeometry,
     RoadNodePoint,
     RoadSegment,
     ScheduleItem,
     StopPoint,
+    UrbanHighwayType,
 )
+from app.modules.trip_plans.graph import merge_edge_geometries
 from app.modules.trip_plans.models import (
     Direction,
     RoadEdge,
@@ -64,6 +70,26 @@ class CatalogSeed:
     road_edges: tuple[RoadSegment, ...]
 
 
+type OsmEdge = tuple[int, UrbanHighwayType, tuple[int, ...]]
+
+
+@dataclass(frozen=True)
+class OsmDirection:
+    stops: tuple[int, ...]
+    plan: tuple[OsmEdge, ...]
+    detour: tuple[OsmEdge, ...]
+
+
+@dataclass(frozen=True)
+class OsmCatalog:
+    nodes: dict[int, Coordinate]
+    stops: dict[int, str]
+    directions: dict[str, OsmDirection]
+
+
+_osm_catalog = TypeAdapter(OsmCatalog)
+
+
 def _dt(
     year: int,
     month: int,
@@ -75,6 +101,7 @@ def _dt(
 
 
 def build_urban_catalog() -> CatalogSeed:
+    # The original demo identifies the v1 directions that can be upgraded safely.
     routes = (
         RouteSeed(route_id="r7", name="№ 7"),
         RouteSeed(route_id="r30", name="№ 30"),
@@ -635,6 +662,94 @@ def _dump_linestring(geometry: LineStringGeometry) -> dict[str, object]:
     }
 
 
+def _osm_edges(
+    direction_id: str, source: OsmDirection, nodes: dict[int, Coordinate]
+) -> tuple[RoadSegment, ...]:
+    return tuple(
+        RoadSegment(
+            edge_id=f"{direction_id}-osm-{kind}-{index}",
+            direction_id=direction_id,
+            way_id=way_id,
+            from_node_id=node_ids[0],
+            to_node_id=node_ids[-1],
+            highway=highway,
+            geometry=LineStringGeometry(tuple(nodes[node_id] for node_id in node_ids)),
+            on_plan=kind == "plan",
+        )
+        for kind, edges in (("plan", source.plan), ("detour", source.detour))
+        for index, (way_id, highway, node_ids) in enumerate(edges, start=1)
+    )
+
+
+def build_tyumen_catalog() -> CatalogSeed:
+    source = _osm_catalog.validate_json(
+        Path(__file__).with_name("tyumen_routes.json").read_bytes()
+    )
+    legacy = build_urban_catalog()
+    directions: list[DirectionSeed] = []
+    road_edges: list[RoadSegment] = []
+    for old in legacy.directions:
+        route = source.directions[old.direction_id]
+        edges = _osm_edges(old.direction_id, route, source.nodes)
+        road_edges.extend(edges)
+        directions.append(
+            replace(
+                old,
+                plan_version="osm-tyumen-v1",
+                from_stop_name=source.stops[route.stops[0]],
+                to_stop_name=source.stops[route.stops[-1]],
+                geometry=merge_edge_geometries(tuple(e for e in edges if e.on_plan)),
+                visits=tuple(
+                    replace(visit, stop_id=f"osm-{node_id}")
+                    for visit, node_id in zip(old.visits, route.stops, strict=True)
+                ),
+            )
+        )
+    endpoints = sorted(
+        {node for edge in road_edges for node in (edge.from_node_id, edge.to_node_id)}
+    )
+    return replace(
+        legacy,
+        directions=tuple(directions),
+        stops=tuple(
+            StopPoint(f"osm-{node_id}", name, source.nodes[node_id])
+            for node_id, name in source.stops.items()
+        ),
+        road_nodes=tuple(RoadNodePoint(node, source.nodes[node]) for node in endpoints),
+        road_edges=tuple(road_edges),
+    )
+
+
+def _road_edge_row(edge: RoadSegment) -> RoadEdge:
+    return RoadEdge(
+        edge_id=edge.edge_id,
+        direction_id=edge.direction_id,
+        way_id=edge.way_id,
+        from_node_id=edge.from_node_id,
+        to_node_id=edge.to_node_id,
+        highway=edge.highway,
+        geometry=_dump_linestring(edge.geometry),
+        on_plan=edge.on_plan,
+    )
+
+
+def _stop_row(stop: StopPoint) -> Stop:
+    return Stop(
+        stop_id=stop.stop_id,
+        name=stop.name,
+        longitude=stop.coordinates[0],
+        latitude=stop.coordinates[1],
+    )
+
+
+def _road_node_row(node: RoadNodePoint) -> RoadNode:
+    return RoadNode(
+        node_id=node.node_id,
+        longitude=node.coordinates[0],
+        latitude=node.coordinates[1],
+    )
+
+
 async def seed_trip_plans(session: AsyncSession) -> bool:
     # Every other catalog table references one of these three roots.
     await session.execute(
@@ -649,30 +764,17 @@ async def seed_trip_plans(session: AsyncSession) -> bool:
             )
         )
     )
+    catalog = build_tyumen_catalog()
     if occupied:
-        return False
-    catalog = build_urban_catalog()
+        return await _update_demo_directions(session, catalog)
+    return await _insert_catalog(session, catalog)
+
+
+async def _insert_catalog(session: AsyncSession, catalog: CatalogSeed) -> bool:
     routes = [Route(route_id=r.route_id, name=r.name) for r in catalog.routes]
-    stops = [
-        Stop(
-            stop_id=s.stop_id,
-            name=s.name,
-            longitude=s.coordinates[0],
-            latitude=s.coordinates[1],
-        )
-        for s in catalog.stops
-    ]
-    road_nodes = [
-        RoadNode(
-            node_id=n.node_id,
-            longitude=n.coordinates[0],
-            latitude=n.coordinates[1],
-        )
-        for n in catalog.road_nodes
-    ]
     session.add_all(routes)
-    session.add_all(stops)
-    session.add_all(road_nodes)
+    session.add_all(_stop_row(stop) for stop in catalog.stops)
+    session.add_all(_road_node_row(node) for node in catalog.road_nodes)
     await session.flush()
 
     directions: list[Direction] = []
@@ -703,20 +805,7 @@ async def seed_trip_plans(session: AsyncSession) -> bool:
     await session.flush()
     session.add_all(visits)
 
-    road_edges = [
-        RoadEdge(
-            edge_id=e.edge_id,
-            direction_id=e.direction_id,
-            way_id=e.way_id,
-            from_node_id=e.from_node_id,
-            to_node_id=e.to_node_id,
-            highway=e.highway,
-            geometry=_dump_linestring(e.geometry),
-            on_plan=e.on_plan,
-        )
-        for e in catalog.road_edges
-    ]
-    session.add_all(road_edges)
+    session.add_all(_road_edge_row(edge) for edge in catalog.road_edges)
     await session.flush()
 
     trips: list[Trip] = []
@@ -744,4 +833,146 @@ async def seed_trip_plans(session: AsyncSession) -> bool:
     await session.flush()
     session.add_all(entries)
     await session.flush()
+    return True
+
+
+def _matches_legacy(
+    row: Direction,
+    plan: DirectionSeed,
+    edges: tuple[RoadSegment, ...],
+    stops: dict[str, StopPoint],
+) -> bool:
+    if (
+        row.plan_version != plan.plan_version
+        or row.route_id != plan.route_id
+        or row.geometry != _dump_linestring(plan.geometry)
+        or row.from_stop_name != plan.from_stop_name
+        or row.to_stop_name != plan.to_stop_name
+        or row.timezone != plan.timezone
+    ):
+        return False
+    visits = sorted(row.visits, key=lambda visit: visit.position)
+    if tuple(
+        (visit.position, visit.visit_id, visit.stop_id) for visit in visits
+    ) != tuple(
+        (position, visit.visit_id, visit.stop_id)
+        for position, visit in enumerate(plan.visits, start=1)
+    ):
+        return False
+    if any(_stored_stop(visit.stop) != stops[visit.stop_id] for visit in visits):
+        return False
+    return len(row.road_edges) == len(edges) and all(
+        (
+            stored.edge_id,
+            stored.way_id,
+            stored.from_node_id,
+            stored.to_node_id,
+            stored.highway,
+            stored.geometry,
+            stored.on_plan,
+        )
+        == (
+            expected.edge_id,
+            expected.way_id,
+            expected.from_node_id,
+            expected.to_node_id,
+            expected.highway,
+            _dump_linestring(expected.geometry),
+            expected.on_plan,
+        )
+        for stored, expected in zip(row.road_edges, edges, strict=True)
+    )
+
+
+def _stored_stop(stop: Stop) -> StopPoint:
+    return StopPoint(
+        stop.stop_id, stop.name, (float(stop.longitude), float(stop.latitude))
+    )
+
+
+async def _insert_osm_references(
+    session: AsyncSession,
+    stops: tuple[StopPoint, ...],
+    nodes: tuple[RoadNodePoint, ...],
+) -> None:
+    existing_stops = {
+        row.stop_id: row
+        for row in await session.scalars(
+            select(Stop).where(Stop.stop_id.in_(stop.stop_id for stop in stops))
+        )
+    }
+    for stop in stops:
+        found = existing_stops.get(stop.stop_id)
+        if found is None:
+            session.add(_stop_row(stop))
+        elif (float(found.longitude), float(found.latitude)) != stop.coordinates:
+            msg = f"Conflicting coordinates for OSM stop {stop.stop_id}"
+            raise ValueError(msg)
+    existing_nodes = {
+        row.node_id: row
+        for row in await session.scalars(
+            select(RoadNode).where(RoadNode.node_id.in_(node.node_id for node in nodes))
+        )
+    }
+    for node in nodes:
+        found_node = existing_nodes.get(node.node_id)
+        if found_node is None:
+            session.add(_road_node_row(node))
+        elif (
+            float(found_node.longitude),
+            float(found_node.latitude),
+        ) != node.coordinates:
+            msg = f"Conflicting coordinates for OSM road node {node.node_id}"
+            raise ValueError(msg)
+    await session.flush()
+
+
+async def _update_demo_directions(session: AsyncSession, catalog: CatalogSeed) -> bool:
+    legacy = build_urban_catalog()
+    old_plans = {plan.direction_id: plan for plan in legacy.directions}
+    old_stops = {stop.stop_id: stop for stop in legacy.stops}
+    new_plans = {plan.direction_id: plan for plan in catalog.directions}
+    rows = await session.scalars(
+        select(Direction)
+        .where(Direction.direction_id.in_(old_plans))
+        .options(
+            selectinload(Direction.visits).selectinload(Visit.stop),
+            selectinload(Direction.road_edges),
+        )
+        .with_for_update()
+    )
+    eligible = {
+        row.direction_id: row
+        for row in rows
+        if _matches_legacy(
+            row,
+            old_plans[row.direction_id],
+            tuple(e for e in legacy.road_edges if e.direction_id == row.direction_id),
+            old_stops,
+        )
+    }
+    if not eligible:
+        return False
+
+    edges = tuple(e for e in catalog.road_edges if e.direction_id in eligible)
+    node_ids = {node for e in edges for node in (e.from_node_id, e.to_node_id)}
+    stop_ids = {
+        visit.stop_id for direction in eligible for visit in new_plans[direction].visits
+    }
+    await _insert_osm_references(
+        session,
+        tuple(stop for stop in catalog.stops if stop.stop_id in stop_ids),
+        tuple(node for node in catalog.road_nodes if node.node_id in node_ids),
+    )
+    for direction_id, direction in eligible.items():
+        plan = new_plans[direction_id]
+        direction.plan_version = plan.plan_version
+        direction.from_stop_name = plan.from_stop_name
+        direction.to_stop_name = plan.to_stop_name
+        direction.geometry = _dump_linestring(plan.geometry)
+        new_stops = {visit.visit_id: visit.stop_id for visit in plan.visits}
+        for visit in direction.visits:
+            visit.stop_id = new_stops[visit.visit_id]
+    await session.execute(delete(RoadEdge).where(RoadEdge.direction_id.in_(eligible)))
+    session.add_all(_road_edge_row(edge) for edge in edges)
     return True
