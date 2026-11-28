@@ -1,7 +1,18 @@
 import { Alert, Anchor, Button, Stack, Text, Title } from "@mantine/core";
 import { Link, useParams } from "react-router-dom";
 import { rqClient } from "@/shared/api/instance";
+import type { RunSchemas } from "@/shared/api/schema";
 import { routes } from "@/shared/model/routes";
+
+const measure = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
+
+function episodeDuration(episode: RunSchemas["Episode"]) {
+  if (episode.ended_at === null) return "Продолжается";
+  const seconds =
+    episode.duration_s ??
+    (Date.parse(episode.ended_at) - Date.parse(episode.started_at)) / 1000;
+  return `Длительность ${measure.format(seconds)} с`;
+}
 
 export function Component() {
   const { runId = "", runTripId = "" } = useParams();
@@ -51,8 +62,12 @@ export function Component() {
               component={Link}
               to={routes.eventOnMap(runId, runTripId, episode)}
             >
-              Сход {new Date(episode.started_at).toLocaleString("ru-RU")} ·{" "}
-              {episode.max_distance_m} м · Открыть начало на карте
+              <time dateTime={episode.started_at}>
+                {new Date(episode.started_at).toLocaleString("ru-RU")}
+              </time>{" "}
+              · Максимальное удаление {measure.format(episode.max_distance_m)} м
+              {" · "}
+              {episodeDuration(episode)} · Открыть начало на карте
             </Anchor>
           ))}
         </>

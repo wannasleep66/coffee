@@ -444,6 +444,9 @@ def test_series_keeps_episode_id_when_simulation_records_return(
         assert during_recording["ended_at"] is None
         assert during_recording["duration_s"] is None
         assert during_recording["end_reason"] is None
+        report = client.get(f"{trip_url}/report")
+        assert report.status_code == 200
+        assert report.json()["episodes"] == [during_recording]
     finally:
         release_start.set()
         release_return.set()
