@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from app.modules.runs.domain import (
@@ -127,6 +127,20 @@ class SimulationAssignment:
     network: DirectionRoadNetwork
     detours: dict[str, DetourPath]
 
+    def departure_at(self, scenario: tuple[ScenarioEvent, ...]) -> datetime:
+        departure = self.plan.departure_at.astimezone(UTC)
+        if not self.plan.visits:
+            return departure
+        first_visit_id = self.plan.visits[0].visit_id
+        offset = sum(
+            event.delay_s if isinstance(event, Late) else -event.advance_s
+            for event in scenario
+            if isinstance(event, (Early, Late))
+            and event.bus_id == self.bus_id
+            and event.visit_id == first_visit_id
+        )
+        return departure + timedelta(seconds=offset)
+
 
 @dataclass(frozen=True)
 class TripResults:
@@ -163,7 +177,7 @@ class SimulationRun:
     @property
     def simulation_at(self) -> datetime:
         return self.recorded_to or min(
-            trip.assignment.plan.departure_at for trip in self.trips
+            trip.assignment.departure_at(self.settings.scenario) for trip in self.trips
         )
 
 

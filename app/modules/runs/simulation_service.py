@@ -87,7 +87,15 @@ async def _resolve_assignment(
                 raise DomainValidationError(code)
             bypassed_edges.update(path.bypassed_edge_ids)
             detours[event.scenario_id] = path
-    return SimulationAssignment(uuid4().hex, assignment.bus_id, plan, network, detours)
+    resolved = SimulationAssignment(
+        uuid4().hex, assignment.bus_id, plan, network, detours
+    )
+    try:
+        resolved.departure_at(tuple(scenario))
+    except OverflowError as exc:
+        code = "invalid_scenario"
+        raise DomainValidationError(code) from exc
+    return resolved
 
 
 class SimulationService:

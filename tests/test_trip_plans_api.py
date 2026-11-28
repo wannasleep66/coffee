@@ -612,9 +612,9 @@ def test_live_run_recovers_after_gps_gap_and_updates_the_same_episode(
 def test_simulation_records_reference_events_with_their_actual_bounds(
     simulation_client: SimulationClient, simulation_settings: dict[str, object]
 ) -> None:
-    simulation_settings["assignments"] = [
-        {"bus_id": "b1", "trip_id": "t101", "plan_version": "v1"}
-    ]
+    motion = simulation_settings["motion"]
+    assert isinstance(motion, dict)
+    motion["speed_variation_mps"] = 12
     simulation_settings["scenario"] = [
         {
             "scenario_id": "bypass",
@@ -631,44 +631,108 @@ def test_simulation_records_reference_events_with_their_actual_bounds(
             "duration_s": 0.2,
             "speed_factor": 0.5,
         },
+        {
+            "scenario_id": "slow-traffic",
+            "bus_id": "b1",
+            "kind": "traffic",
+            "offset_s": 20,
+            "duration_s": 30,
+            "speed_factor": 0.1,
+        },
+        {
+            "scenario_id": "early-departure",
+            "bus_id": "b1",
+            "kind": "early",
+            "visit_id": "v7-start",
+            "advance_s": 30,
+        },
+        {
+            "scenario_id": "outlier",
+            "bus_id": "b2",
+            "kind": "gps_outlier",
+            "offset_s": 250,
+            "offset_m": 300,
+        },
     ]
     created = simulation_client.start(simulation_settings)
     assert created.status_code == 201, created.text
-    (assignment,) = created.json()["assignments"]
+    assignment, other_assignment = created.json()["assignments"]
     run_trip_id = assignment["run_trip_id"]
     location = created.headers["Location"]
     client = simulation_client.http
     _wait_for_run(client, location, "completed")
     trip_url = f"{location}/trips/{run_trip_id}"
     data = client.get(f"{trip_url}/report").json()
+    assert datetime.fromisoformat(data["actual_start"]) == (
+        datetime.fromisoformat(data["planned_start"]) - timedelta(seconds=30)
+    )
     assert data["reference_verdict"] == "fail"
     assert data["decision"]["verdict"] == "fail"
     assert data["episodes"]
+    other_trip_id = other_assignment["run_trip_id"]
+    other_report = client.get(f"{location}/trips/{other_trip_id}/report")
+    assert other_report.status_code == 200
+    assert other_report.json()["reference_verdict"] == "pass"
+    assert other_report.json()["decision"]["verdict"] == "pass"
+    assert not other_report.json()["episodes"]
     series = client.get(f"{trip_url}/series")
     assert series.status_code == 200
     assert series.json()["episodes"] == data["episodes"]
     assert series.json()["visits"] == data["stops"]["visits"]
 
-    async def read_reference() -> tuple[ReferenceSample, ...]:
+    async def read_reference(trip_id: str) -> tuple[ReferenceSample, ...]:
         engine = make_engine(DatabaseSettings())
         try:
             async with open_session(make_session_factory(engine)) as session:
-                return await SimulationRepository(session).read_reference(run_trip_id)
+                return await SimulationRepository(session).read_reference(trip_id)
         finally:
             await engine.dispose()
 
+    samples = asyncio.run(read_reference(run_trip_id))
+    assert any(
+        event.kind == "gps_outlier"
+        for sample in asyncio.run(read_reference(other_trip_id))
+        for event in sample.events
+    )
     events = {
         event.kind: event
-        for sample in asyncio.run(read_reference())
+        for sample in samples
         for event in sample.events
+        if event.scenario_id != "slow-traffic"
     }
     assert events["detour"].scenario_id == "bypass"
     assert events["detour"].ended_at is not None
     assert events["detour"].started_at < events["detour"].ended_at
     assert events["missed_stop"].visit_id == "v7-square"
+    assert events["early"].started_at == samples[0].observation.observed_at
     traffic = events["traffic"]
     assert traffic.ended_at is not None
     assert traffic.ended_at - traffic.started_at == timedelta(seconds=0.2)
+    start = samples[0].observation.observed_at
+    speeds_in_traffic = [
+        sample.observation.speed_mps
+        for sample in samples
+        if 29 <= (sample.observation.observed_at - start).total_seconds() < 50
+    ]
+    assert speeds_in_traffic
+    assert 0 < max(speeds_in_traffic) <= 1.21
+
+
+def test_simulation_rejects_departure_outside_datetime_range(
+    simulation_client: SimulationClient, simulation_settings: dict[str, object]
+) -> None:
+    simulation_settings["scenario"] = [
+        {
+            "scenario_id": "early-departure",
+            "bus_id": "b1",
+            "kind": "early",
+            "visit_id": "v7-start",
+            "advance_s": 10**12,
+        },
+    ]
+    response = simulation_client.start(simulation_settings)
+    assert response.status_code == 422
+    assert response.json() == {"code": "invalid_scenario"}
 
 
 type GpsConflict = Literal["none", "before_complete", "after_complete"]

@@ -1,7 +1,7 @@
 from bisect import bisect_right
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import UTC, timedelta
+from datetime import UTC, datetime, timedelta
 from heapq import merge
 from itertools import accumulate, pairwise
 from math import atan2, cos, degrees, radians, sin, sqrt, tau
@@ -125,10 +125,10 @@ def _waypoints(
     path: Path,
     assignment: SimulationAssignment,
     scenario: tuple[ScenarioEvent, ...],
+    origin: datetime,
 ) -> Iterator[Waypoint]:
     progress = 0.0
-    origin = assignment.plan.departure_at
-    for visit in assignment.plan.visits:
+    for index, visit in enumerate(assignment.plan.visits):
         projection = path.geometry.project(visit.coordinates, from_progress=progress)
         progress = projection.progress_m
         timing = tuple(
@@ -143,7 +143,9 @@ def _waypoints(
         yield Waypoint(
             visit,
             progress,
-            max(0, (visit.planned_at - origin).total_seconds() + offset),
+            max(0, (visit.planned_at.astimezone(UTC) - origin).total_seconds() + offset)
+            if index
+            else 0,
             tuple(event.scenario_id for event in timing),
             projection.distance_m <= _STOP_APPROACH_M,
         )
@@ -172,10 +174,12 @@ class Bus:
             if event.bus_id == assignment.bus_id
         )
         self.path = Path(assignment)
-        waypoints = tuple(_waypoints(self.path, assignment, self.scenario))
+        self.started_at = assignment.departure_at(self.scenario)
+        waypoints = tuple(
+            _waypoints(self.path, assignment, self.scenario, self.started_at)
+        )
         self.waypoints = (waypoint for waypoint in waypoints if waypoint.reachable)
         self.next_stop = next(self.waypoints, None)
-        self.started_at = assignment.plan.departure_at.astimezone(UTC)
         self.motion_random = Random(f"{assignment.run_trip_id}:motion")  # noqa: S311
         self.gps_random = Random(f"{assignment.run_trip_id}:gps")  # noqa: S311
         self.reference = ReferenceEvents(
@@ -207,7 +211,7 @@ class Bus:
             time_left = self.next_stop.target_s - elapsed_s
             if time_left > 0:
                 limit = min(limit, remaining / time_left)
-        limit *= min(
+        traffic_factor = min(
             (event.speed_factor for event in active if isinstance(event, Traffic)),
             default=1.0,
         )
@@ -215,8 +219,8 @@ class Bus:
             -motion.speed_variation_mps, motion.speed_variation_mps
         )
         target = min(
-            motion.max_speed_mps,
-            max(limit * 0.1, limit + variation),
+            min(motion.max_speed_mps, max(limit * 0.1, limit + variation))
+            * traffic_factor,
             sqrt(2 * motion.braking_mps2 * remaining),
         )
         speed = max(
