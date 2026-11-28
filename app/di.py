@@ -13,6 +13,7 @@ from app.modules.runs.di import ModuleProvider as RunModuleProvider
 from app.modules.simulator.di import ModuleProvider as SimulatorModuleProvider
 from app.modules.stop_control.di import ModuleProvider as StopControlModuleProvider
 from app.modules.trip_plans.di import ModuleProvider as TripPlanModuleProvider
+from app.modules.trip_verdict.di import ModuleProvider as TripVerdictModuleProvider
 
 
 def make_container(*providers: Provider) -> AsyncContainer:
@@ -28,5 +29,6 @@ def make_container(*providers: Provider) -> AsyncContainer:
         SimulatorModuleProvider(),
         StopControlModuleProvider(),
         TripPlanModuleProvider(),
+        TripVerdictModuleProvider(),
         *providers,
     )
