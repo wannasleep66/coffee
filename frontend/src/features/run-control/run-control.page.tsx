@@ -1,5 +1,5 @@
 import { rqClient } from "@/shared/api/instance";
-import { QueryStatus } from "@/shared/ui/query-status";
+import { QueryStatus, SkeletonRows } from "@/shared/ui/query-status";
 import { routes } from "@/shared/model/routes";
 
 import { Alert, Button, Stack } from "@mantine/core";
@@ -26,6 +26,7 @@ export function Component() {
             query={detail}
             source="Исходный прогон"
             loading="Загружаем сохранённые настройки…"
+            skeleton={<SkeletonRows height={54} count={4} />}
             failure="Не удалось открыть исходный прогон."
           />
         )}

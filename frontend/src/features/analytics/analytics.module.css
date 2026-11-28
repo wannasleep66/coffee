@@ -4,7 +4,7 @@
   grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
   margin: 0;
 }
-.Metrics div,
+.Metrics > div,
 .Empty,
 .Charts > section,
 .Report,
@@ -60,7 +60,7 @@
   flex-wrap: wrap;
   gap: 6px;
 }
-.Metrics[data-filtered] div {
+.Metrics[data-filtered] > div {
   display: flex;
   align-items: baseline;
   gap: 5px;

@@ -3,6 +3,7 @@ import {
   Button,
   Group,
   Select,
+  Skeleton,
   Stack,
   Text,
   Title,
@@ -71,6 +72,31 @@ export function Component() {
     setParams(next);
   }
   const comparing = !!trip && params.get("view") === "comparison";
+  const totals = (
+    <dl
+      className={classes.Metrics}
+      data-filtered={
+        !!(
+          parsed.data?.run_id ||
+          parsed.data?.route_id ||
+          parsed.data?.bus_id
+        ) || undefined
+      }
+    >
+      {metrics.map(([key, label]) => (
+        <div key={key}>
+          <dt>{label}</dt>
+          <dd data-metric={key}>
+            {data ? (
+              data.totals[key]
+            ) : (
+              <Skeleton width="2ch" height="1em" my="0.25em" />
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
   return (
     <Stack gap="sm">
       <Group
@@ -119,31 +145,14 @@ export function Component() {
           query={result}
           source="Аналитика"
           loading="Загружаем сводку…"
+          skeleton={totals}
           failure="Не удалось загрузить сводку."
         />
       ) : (
         <Alert color="red">Проверьте параметры поиска.</Alert>
       )}
       {trip && comparing && <TripComparison trip={trip} />}
-      {data && !comparing && (
-        <dl
-          className={classes.Metrics}
-          data-filtered={
-            !!(
-              parsed.data?.run_id ||
-              parsed.data?.route_id ||
-              parsed.data?.bus_id
-            ) || undefined
-          }
-        >
-          {metrics.map(([key, label]) => (
-            <div key={key}>
-              <dt>{label}</dt>
-              <dd data-metric={key}>{data.totals[key]}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      {data && !comparing && totals}
       {data &&
         !comparing &&
         (trip ? (

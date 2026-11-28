@@ -13,7 +13,7 @@ import {
   useRunSnapshot,
   useDetectedEvents,
 } from "@/features/map";
-import { QueryStatus } from "@/shared/ui/query-status";
+import { QueryStatus, SkeletonRows } from "@/shared/ui/query-status";
 import { rqClient } from "@/shared/api/instance";
 import { routes } from "@/shared/model/routes";
 import { sources } from "../model/use-run-archive";
@@ -93,6 +93,7 @@ export function ArchiveEntry({ runId, back }: { runId: string; back: To }) {
         query={detail}
         source="Подробности прогона"
         loading="Загружаем подробности…"
+        skeleton={<SkeletonRows height={44} />}
         failure="Не удалось загрузить подробности."
       />
       {run && (
@@ -150,6 +151,7 @@ export function ArchiveEntry({ runId, back }: { runId: string; back: To }) {
             query={events}
             source="Обнаруженные события"
             loading="Загружаем события…"
+            skeleton={<SkeletonRows count={2} />}
             failure="Не удалось загрузить события."
           />
           {(allEvents ? sortedEvents : sortedEvents?.slice(0, 2))?.map((e) => (

@@ -685,12 +685,14 @@ def _osm_edges(
 
 
 def build_tyumen_catalog() -> CatalogSeed:
-    source = _osm_catalog.validate_json(
-        Path(__file__).with_name("tyumen_routes.json").read_bytes()
-    )
+    return _build_osm_catalog("tyumen_routes.json", "osm-tyumen-v3")
+
+
+def _build_osm_catalog(filename: str, version: str) -> CatalogSeed:
+    source = _osm_catalog.validate_json(Path(__file__).with_name(filename).read_bytes())
     legacy = build_urban_catalog()
     routes = list(legacy.routes)
-    trips = list(legacy.trips)
+    trips: list[TripSeed] = []
     original = {plan.direction_id: plan for plan in legacy.directions}
     directions: list[DirectionSeed] = []
     road_edges: list[RoadSegment] = []
@@ -701,39 +703,42 @@ def build_tyumen_catalog() -> CatalogSeed:
                 raise ValueError(msg)
         edges = _osm_edges(direction_id, route, source.nodes)
         road_edges.extend(edges)
+        visit_ids = tuple(f"{direction_id}-v{i}" for i in range(len(route.stops)))
         if route.number is None:
-            old = original[direction_id]
-            route_id = old.route_id
-            visit_ids = tuple(visit.visit_id for visit in old.visits)
+            route_id = original[direction_id].route_id
+            departures = [t for t in legacy.trips if t.direction_id == direction_id]
+            if not route.minutes:
+                visit_ids = tuple(v.visit_id for v in original[direction_id].visits)
         else:
             route_id = f"r{route.number}"
             routes.append(RouteSeed(route_id, f"№ {route.number}"))
-            visit_ids = tuple(f"{direction_id}-v{i}" for i in range(len(route.stops)))
-            departure = _dt(2026, 11, 28, 8, 0)
-            trips.append(
+            departures = [
                 TripSeed(
-                    f"{direction_id}-0800",
-                    direction_id,
-                    departure,
-                    tuple(
-                        ScheduleItem(
-                            visit_id,
-                            "departure" if i == 0 else "arrival",
-                            departure + timedelta(minutes=minutes),
-                            "estimated",
-                        )
-                        for i, (visit_id, minutes) in enumerate(
-                            zip(visit_ids, route.minutes, strict=True)
-                        )
-                    ),
+                    f"{direction_id}-0800", direction_id, _dt(2026, 11, 28, 8, 0), ()
                 )
-            )
+            ]
+        for trip in departures:
+            if route.minutes:
+                schedule = tuple(
+                    ScheduleItem(
+                        visit_id,
+                        "departure" if i == 0 else "arrival",
+                        trip.departure_at + timedelta(minutes=minutes),
+                        "estimated",
+                    )
+                    for i, (visit_id, minutes) in enumerate(
+                        zip(visit_ids, route.minutes, strict=True)
+                    )
+                )
+                trips.append(replace(trip, schedule=schedule))
+            else:
+                trips.append(trip)
         directions.append(
             DirectionSeed(
                 direction_id=direction_id,
                 route_id=route_id,
                 timezone=URBAN_TIMEZONE,
-                plan_version="osm-tyumen-v1",
+                plan_version=version,
                 from_stop_name=source.stops[route.stops[0]],
                 to_stop_name=source.stops[route.stops[-1]],
                 geometry=merge_edge_geometries(tuple(e for e in edges if e.on_plan)),
@@ -810,6 +815,16 @@ async def seed_trip_plans(session: AsyncSession) -> bool:
     return await _insert_catalog(session, catalog)
 
 
+def _schedule_entry(trip_id: str, item: ScheduleItem) -> ScheduleEntry:
+    return ScheduleEntry(
+        trip_id=trip_id,
+        visit_id=item.visit_id,
+        event=item.event,
+        planned_at=item.planned_at,
+        source=item.source,
+    )
+
+
 async def _insert_catalog(session: AsyncSession, catalog: CatalogSeed) -> bool:
     routes = [Route(route_id=r.route_id, name=r.name) for r in catalog.routes]
     session.add_all(routes)
@@ -856,16 +871,7 @@ async def _insert_catalog(session: AsyncSession, catalog: CatalogSeed) -> bool:
                 departure_at=t.departure_at,
             )
         )
-        entries.extend(
-            ScheduleEntry(
-                trip_id=t.trip_id,
-                visit_id=item.visit_id,
-                event=item.event,
-                planned_at=item.planned_at,
-                source=item.source,
-            )
-            for item in t.schedule
-        )
+        entries.extend(_schedule_entry(t.trip_id, item) for item in t.schedule)
 
     session.add_all(trips)
     await session.flush()
@@ -965,41 +971,63 @@ async def _insert_osm_references(
     await session.flush()
 
 
+def _matches_timetable(row: Direction, trips: tuple[TripSeed, ...]) -> bool:
+    expected = {t.trip_id: t for t in trips if t.direction_id == row.direction_id}
+    if len(row.trips) != len(expected):
+        return False
+    for trip in row.trips:
+        original = expected.get(trip.trip_id)
+        if original is None or trip.departure_at != original.departure_at:
+            return False
+        entries = {
+            (e.visit_id, e.event, e.planned_at, e.source) for e in trip.schedule_entries
+        }
+        if entries != {
+            (e.visit_id, e.event, e.planned_at, e.source) for e in original.schedule
+        }:
+            return False
+    return True
+
+
+def _matching_directions(
+    existing: dict[str, Direction], seed: CatalogSeed
+) -> dict[str, Direction]:
+    stops = {stop.stop_id: stop for stop in seed.stops}
+    matches = {}
+    for plan in seed.directions:
+        row = existing.get(plan.direction_id)
+        if row is None or row.plan_version != plan.plan_version:
+            continue
+        edges = tuple(e for e in seed.road_edges if e.direction_id == plan.direction_id)
+        if _matches_legacy(row, plan, edges, stops) and _matches_timetable(
+            row, seed.trips
+        ):
+            matches[row.direction_id] = row
+    return matches
+
+
 async def _update_demo_directions(session: AsyncSession, catalog: CatalogSeed) -> bool:
     legacy = build_urban_catalog()
-    old_plans = {plan.direction_id: plan for plan in legacy.directions}
-    old_stops = {stop.stop_id: stop for stop in legacy.stops}
+    previous = _build_osm_catalog("tyumen_routes_v1.json", "osm-tyumen-v1")
+    corridors = _build_osm_catalog("tyumen_routes_v2.json", "osm-tyumen-v2")
     new_plans = {plan.direction_id: plan for plan in catalog.directions}
     rows = await session.scalars(
         select(Direction)
-        .where(Direction.direction_id.in_(old_plans))
+        .where(Direction.direction_id.in_(new_plans))
         .options(
             selectinload(Direction.visits).selectinload(Visit.stop),
             selectinload(Direction.road_edges),
+            selectinload(Direction.trips).selectinload(Trip.schedule_entries),
         )
         .with_for_update()
     )
-    originals = list(rows)
-    eligible = {
-        row.direction_id: row
-        for row in originals
-        if _matches_legacy(
-            row,
-            old_plans[row.direction_id],
-            tuple(e for e in legacy.road_edges if e.direction_id == row.direction_id),
-            old_stops,
-        )
-    }
-    recognized = bool(eligible) or any(
-        _matches_legacy(
-            row,
-            new_plans[row.direction_id],
-            tuple(e for e in catalog.road_edges if e.direction_id == row.direction_id),
-            {stop.stop_id: stop for stop in catalog.stops},
-        )
-        for row in originals
+    existing = {row.direction_id: row for row in rows}
+    eligible = (
+        _matching_directions(existing, legacy)
+        | _matching_directions(existing, previous)
+        | _matching_directions(existing, corridors)
     )
-    if not recognized:
+    if not eligible and not _matching_directions(existing, catalog):
         return False
     existing_routes = set(await session.scalars(select(Route.route_id)))
     additions = tuple(
@@ -1044,9 +1072,27 @@ async def _update_demo_directions(session: AsyncSession, catalog: CatalogSeed) -
         direction.from_stop_name = plan.from_stop_name
         direction.to_stop_name = plan.to_stop_name
         direction.geometry = _dump_linestring(plan.geometry)
-        new_stops = {visit.visit_id: visit.stop_id for visit in plan.visits}
-        for visit in direction.visits:
-            visit.stop_id = new_stops[visit.visit_id]
+    # Schedule entries reference visits with ON DELETE CASCADE. Keep the trip
+    # rows and their public IDs while replacing the matched demo timetable.
+    await session.execute(delete(Visit).where(Visit.direction_id.in_(eligible)))
+    for plan in new_plans.values():
+        if plan.direction_id in eligible:
+            session.add_all(
+                Visit(
+                    direction_id=plan.direction_id,
+                    visit_id=v.visit_id,
+                    stop_id=v.stop_id,
+                    position=i,
+                )
+                for i, v in enumerate(plan.visits, 1)
+            )
+    await session.flush()
+    session.add_all(
+        _schedule_entry(trip.trip_id, item)
+        for trip in catalog.trips
+        if trip.direction_id in eligible
+        for item in trip.schedule
+    )
     await session.execute(delete(RoadEdge).where(RoadEdge.direction_id.in_(eligible)))
     session.add_all(_road_edge_row(edge) for edge in edges)
     return True

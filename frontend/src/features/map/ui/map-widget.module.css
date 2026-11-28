@@ -72,48 +72,28 @@
 }
 @media (max-width: 700px) {
   .Legend {
-    left: 12px;
-    top: clamp(70px, calc(50dvh - 124px), 260px);
+    left: max(12px, env(safe-area-inset-left));
+    top: calc(12px + env(safe-area-inset-top));
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+    gap: 3px 10px;
+    padding: 6px 8px;
     bottom: auto;
   }
   .Legend span {
     width: 11px;
   }
-  .Viewport :global(.maplibregl-ctrl-bottom-right) {
-    bottom: auto;
-    right: 72px;
-    top: 70px;
-    left: 12px;
-  }
-  .Viewport :global(.maplibregl-ctrl-attrib.maplibregl-compact) {
-    float: left;
-    margin: 0;
-    max-width: 100%;
-    box-sizing: border-box;
-    background: var(--mantine-color-body);
-    color: var(--mantine-color-dimmed);
-  }
-  .Viewport :global(.maplibregl-ctrl-attrib a) {
-    color: inherit;
-  }
   .Viewport :global(.maplibregl-ctrl-top-right) {
-    top: 60px;
+    top: calc(60px + env(safe-area-inset-top));
     bottom: auto;
     right: 6px;
   }
   .MapWidget .Error {
-    top: 68px;
+    top: calc(68px + env(safe-area-inset-top));
     left: 12px;
     right: auto;
     bottom: auto;
     max-width: calc(100% - 82px);
-  }
-}
-
-@media (max-width: 700px) {
-  .MapWidget[data-planning] .Viewport :global(.maplibregl-ctrl-bottom-right) {
-    top: auto;
-    bottom: calc(50dvh + 88px + env(safe-area-inset-bottom));
   }
 }
 

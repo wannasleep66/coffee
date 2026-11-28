@@ -1,4 +1,4 @@
-import { Button, Table } from "@mantine/core";
+import { Button, Skeleton, Table } from "@mantine/core";
 import { Link } from "react-router-dom";
 import { visitLabel } from "@/features/trip-report";
 import { routes } from "@/shared/model/routes";
@@ -45,12 +45,11 @@ export function StopVisits({
       <QueryStatus
         query={visits}
         source="Проезды остановки"
-        loading="Загружаем проезды…"
         failure="Не удалось загрузить проезды."
       />
       {visits.data?.length === 0 && <p>Проездов на этой остановке пока нет.</p>}
-      {!!visits.data?.length && (
-        <Table aria-label="Проезды за весь прогон">
+      {(visits.isLoading || !!visits.data?.length) && (
+        <Table aria-label="Проезды за весь прогон" aria-busy={visits.isLoading}>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Автобус · рейс</Table.Th>
@@ -58,7 +57,19 @@ export function StopVisits({
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {visits.data.map(({ bus_id, trip_id, run_trip_id, visit }) => (
+            {visits.isLoading &&
+              [0, 1, 2].map((row) => (
+                <Table.Tr key={row} aria-hidden="true">
+                  <Table.Td>
+                    <Skeleton height={14} />
+                    <Skeleton mt={4} height={12} width="60%" />
+                  </Table.Td>
+                  <Table.Td>
+                    <Skeleton height={16} />
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            {visits.data?.map(({ bus_id, trip_id, run_trip_id, visit }) => (
               <Table.Tr key={JSON.stringify([run_trip_id, visit.visit_id])}>
                 <Table.Td>
                   <Link to={routes.reportFor(runId, run_trip_id)}>

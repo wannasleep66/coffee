@@ -282,7 +282,6 @@ export function ScenarioFields({ model }: { model: Scenario }) {
               <QueryStatus
                 query={bus.plan}
                 source="Посещения рейса"
-                loading="Загружаем посещения…"
                 failure="Не удалось загрузить посещения."
               />
             )}

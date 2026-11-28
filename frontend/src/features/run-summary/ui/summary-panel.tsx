@@ -1,4 +1,4 @@
-import { Button } from "@mantine/core";
+import { Button, Skeleton } from "@mantine/core";
 import {
   Navigate,
   Link,
@@ -42,6 +42,24 @@ export function SummaryPanel({
   );
 }
 
+export function DashboardSkeleton() {
+  return (
+    <div className={classes.Dashboard} aria-hidden="true">
+      <Skeleton width={75} height={20} />
+      <div className={classes.Actions}>
+        <Skeleton height={36} />
+        <Skeleton height={36} />
+      </div>
+      <div className={classes.Metrics}>
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} height={62} />
+        ))}
+      </div>
+      <Skeleton height={47} />
+    </div>
+  );
+}
+
 export function Dashboard({
   runId,
   overview = false,
@@ -62,6 +80,7 @@ export function Dashboard({
         query={query}
         source="Сводка"
         loading="Загружаем сводку…"
+        skeleton={<DashboardSkeleton />}
         failure="Не удалось загрузить сводку."
       />
       {snapshot && summary && (

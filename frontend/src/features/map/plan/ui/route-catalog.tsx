@@ -1,5 +1,4 @@
 import { Chevron } from "@/shared/ui/chevron";
-import { SearchInput } from "@/shared/ui/search-input";
 import { UnstyledButton } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useQueries } from "@tanstack/react-query";
@@ -9,7 +8,7 @@ import { MapLayers } from "../../ui/map-layers";
 import { useMapColors } from "../../model/use-map-colors";
 import type { MethodResponse } from "openapi-fetch";
 import { rqClient, type fetchClient } from "@/shared/api/instance";
-import { QueryStatus } from "@/shared/ui/query-status";
+import { QueryStatus, SkeletonRows } from "@/shared/ui/query-status";
 import classes from "./route-plan.module.css";
 
 type Routes = MethodResponse<typeof fetchClient, "get", "/api/routes">;
@@ -39,12 +38,10 @@ function terminals(route: Routes[number]) {
 export function RouteCatalog({
   routes,
   search,
-  setSearch,
   open,
 }: {
   routes: Routes;
   search: string;
-  setSearch: (value: string) => void;
   open: (id: string, directionId?: string) => void;
 }) {
   const colors = useMapColors();
@@ -118,14 +115,6 @@ export function RouteCatalog({
           paint={{ "line-color": colors.timetable, "line-width": 5.2 }}
         />
       </MapLayers>
-      <SearchInput
-        aria-label="Поиск по номеру или остановке"
-        placeholder="Поиск по номеру или остановке"
-        value={search}
-        onChange={(event) => setSearch(event.currentTarget.value)}
-        classNames={{ input: classes.Search }}
-      />
-      <h2>Подготовленные маршруты</h2>
       {filtered.map((route) => (
         <UnstyledButton
           className={classes.Row}
@@ -150,10 +139,14 @@ export function RouteCatalog({
                 " → " +
                 directions[i].to_stop_name
               }
-              loading="Загружаем трассу и остановки…"
               failure="Не удалось загрузить трассу и остановки направления."
             />
           ),
+      )}
+      {!filtered.length && reads.some((read) => read.isLoading) && (
+        <div role="status" aria-label="Ищем остановку на маршрутах">
+          <SkeletonRows count={1} />
+        </div>
       )}
       {!filtered.length && reads.every((read) => read.data) && (
         <p>

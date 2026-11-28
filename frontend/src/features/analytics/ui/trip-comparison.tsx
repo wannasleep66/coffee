@@ -1,4 +1,5 @@
 import {
+  Skeleton,
   Alert,
   Anchor,
   Badge,
@@ -191,38 +192,48 @@ export function TripComparison({
         query={comparison}
         source="Сверка"
         loading="Загружаем сверку…"
+        skeleton={
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <Skeleton height={96} />
+            <Skeleton height={96} />
+          </SimpleGrid>
+        }
         failure="Не удалось загрузить сверку."
       />
+
+      {data && (
+        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          <section className={classes.Decision}>
+            <Title order={2} size="h5">
+              По GPS
+            </Title>
+            <TripVerdict decision={data.observed} />
+          </section>
+          <section className={classes.Decision}>
+            <Title order={2} size="h5">
+              По фактическому движению
+            </Title>
+            {data.available ? (
+              <TripVerdict decision={data.reference} />
+            ) : (
+              <Text size="sm">
+                {detail.data?.source === "import"
+                  ? "Эталон недоступен. Импортированный трек содержит только GPS-наблюдения."
+                  : "Эталон недоступен. Для этого рейса нет записи фактического движения."}
+              </Text>
+            )}
+          </section>
+        </SimpleGrid>
+      )}
       <QueryStatus
         query={detail}
         source="Правила прогона"
-        loading="Загружаем правила…"
+        loading={data ? "Загружаем правила…" : undefined}
+        skeleton={<Skeleton height={72} />}
         failure="Не удалось загрузить правила."
       />
       {data && (
         <>
-          <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <section className={classes.Decision}>
-              <Title order={2} size="h5">
-                По GPS
-              </Title>
-              <TripVerdict decision={data.observed} />
-            </section>
-            <section className={classes.Decision}>
-              <Title order={2} size="h5">
-                По фактическому движению
-              </Title>
-              {data.available ? (
-                <TripVerdict decision={data.reference} />
-              ) : (
-                <Text size="sm">
-                  {detail.data?.source === "import"
-                    ? "Эталон недоступен. Импортированный трек содержит только GPS-наблюдения."
-                    : "Эталон недоступен. Для этого рейса нет записи фактического движения."}
-                </Text>
-              )}
-            </section>
-          </SimpleGrid>
           {rules && (
             <Alert color="blue" title="Правила прогона">
               Допуск маршрута {rules.route_tolerance_m} м · опережение до{" "}

@@ -1,4 +1,4 @@
-import { Stack, Text } from "@mantine/core";
+import { Skeleton, Stack, Title, Text } from "@mantine/core";
 import { Link } from "react-router-dom";
 import { rqClient } from "@/shared/api/instance";
 import type { RunSchemas } from "@/shared/api/schema";
@@ -35,18 +35,33 @@ export function TripAnalytics({ trip }: { trip: RunSchemas["AnalyticsTrip"] }) {
         query={series}
         source="Графики"
         loading="Загружаем графики…"
+        skeleton={
+          <div className={classes.Charts}>
+            {["Расстояние до трассы", "Отклонения по расписанию"].map(
+              (title) => (
+                <section key={title}>
+                  <Stack gap="xs">
+                    <Title order={3} size="h5">
+                      {title}
+                    </Title>
+                    <Skeleton height={16} width="65%" />
+                    <Skeleton height={142} />
+                  </Stack>
+                </section>
+              ),
+            )}
+          </div>
+        }
         failure="Не удалось загрузить графики."
       />
       <QueryStatus
         query={report}
         source="Правила рейса"
-        loading="Загружаем правила…"
         failure="Не удалось загрузить допуски расписания."
       />
       <QueryStatus
         query={plan}
         source="План рейса"
-        loading="Загружаем остановки…"
         failure="Не удалось загрузить названия остановок."
       />
       {series.data && (

@@ -60,6 +60,10 @@ it("keeps the last successful read in its section during retry and recovery", as
   }
 
   const view = render(section("map"));
+  expect(
+    screen.getByRole("status", { name: "Загружаем маршруты…" }),
+  ).toBeDefined();
+  expect(screen.queryByText("Загружаем маршруты…")).toBeNull();
   await screen.findByText("№ 7");
   let completeRefresh!: (routes: string[]) => void;
   read.mockImplementationOnce(

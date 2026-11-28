@@ -23,7 +23,13 @@ export type LiveRun = {
   tracks: Map<string, Track>;
   maxGapMs: number;
   routeTolerance?: number;
+  gpsIntervalS?: number;
 };
+
+// Keep status changes visible even when GPS measurements are far apart.
+export function livePollInterval(gpsIntervalS?: number) {
+  return Math.max(1, Math.round(Math.min(gpsIntervalS ?? 5, 5) * 1000));
+}
 
 function mergePoints(points: Point[], additions: Point[]) {
   const bySeq = new Map(points.map((p) => [p.seq, p]));
@@ -38,7 +44,7 @@ export function readSnapshot(
   prior?: LiveRun,
   recording?: Pick<
     RunSchemas["RunDetail"],
-    "recorded_from" | "recorded_to" | "rules"
+    "recorded_from" | "recorded_to" | "rules" | "settings"
   >,
 ): LiveRun {
   const tracks = new Map(prior?.tracks);
@@ -88,6 +94,8 @@ export function readSnapshot(
     recordedTo: recording ? recording.recorded_to : (prior?.recordedTo ?? null),
     buses: live.buses,
     maxGapMs,
+    gpsIntervalS:
+      recording?.settings?.motion.gps_interval_s ?? prior?.gpsIntervalS,
     routeTolerance: recording?.rules.route_tolerance_m ?? prior?.routeTolerance,
     tracks,
   };

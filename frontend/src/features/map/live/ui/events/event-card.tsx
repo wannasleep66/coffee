@@ -48,7 +48,7 @@ export function EventCard({
           <strong data-tone="deviation">
             {episode.ended_at ? "Завершён" : "Продолжается"}
           </strong>
-          <dl>
+          <dl className={classes.Facts}>
             <dt>Участок</dt>
             <dd>
               {name(episode.from_visit_id)} → {name(episode.to_visit_id)}
@@ -85,7 +85,7 @@ export function EventCard({
       {gap && (
         <>
           <strong data-tone="gap">Нет достоверных наблюдений</strong>
-          <dl>
+          <dl className={classes.Facts}>
             <dt>Участок без GPS</dt>
             <dd>
               {time(gap.from)} – {time(gap.to)}

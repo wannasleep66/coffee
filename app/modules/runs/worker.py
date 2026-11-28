@@ -1,6 +1,8 @@
 import asyncio
+from collections.abc import AsyncIterator, Iterator
 from dataclasses import replace
-from itertools import batched, groupby, takewhile
+from datetime import datetime
+from itertools import takewhile
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -34,6 +36,34 @@ _PLAYBACK_RATE = 1
 
 class SimulationSourceError(Exception):
     pass
+
+
+async def _playback_batches(
+    ticks: Iterator[SimulationTick], origin: datetime
+) -> AsyncIterator[tuple[SimulationTick, ...]]:
+    loop = asyncio.get_running_loop()
+    started_at: float | None = None
+    tick = next(ticks, None)
+    while tick is not None:
+        delay = (tick.at - origin).total_seconds() / _PLAYBACK_RATE
+        # Recovery can replay the committed prefix before starting the clock.
+        if started_at is None and delay >= 0:
+            started_at = loop.time()
+        if started_at is not None and delay > 0:
+            await asyncio.sleep(max(0, started_at + delay - loop.time()))
+
+        # Commit due ticks together without waiting for a future GPS measurement.
+        elapsed = 0.0 if started_at is None else loop.time() - started_at
+        batch = [tick]
+        tick = next(ticks, None)
+        while (
+            tick is not None
+            and len(batch) < _BATCH_SIZE
+            and (tick.at - origin).total_seconds() <= elapsed * _PLAYBACK_RATE
+        ):
+            batch.append(tick)
+            tick = next(ticks, None)
+        yield tuple(batch)
 
 
 async def _record_point(
@@ -241,29 +271,9 @@ class SimulationRecorder:
         if run is None or run.state != "running":
             return
         prefixes: dict[str, list[Observation]] = {}
-        loop = asyncio.get_running_loop()
-        origin = run.simulation_at
-        started_at: float | None = None
-
-        def elapsed(tick: SimulationTick) -> float:
-            return (tick.at - origin).total_seconds() / _PLAYBACK_RATE
-
-        # Keep batches within one second of playback and retain the size limit.
-        windows = groupby(
-            self.simulator.ticks(run), key=lambda tick: elapsed(tick) // 1
-        )
-        batches = (
-            batch
-            for _, window in windows
-            for batch in batched(window, _BATCH_SIZE, strict=False)
-        )
-        for ticks in batches:
-            delay = elapsed(ticks[-1])
-            if delay > 0 and started_at is None:
-                # Recovery can replay the recorded prefix before starting the clock.
-                started_at = loop.time()
-            remaining = 0.0 if started_at is None else started_at + delay - loop.time()
-            await asyncio.sleep(max(0, remaining))
+        async for ticks in _playback_batches(
+            self.simulator.ticks(run), run.simulation_at
+        ):
             async with self.updates.transaction() as update:
                 repository = update.repository
                 previous = await repository.find_run(run_id, for_update=True)

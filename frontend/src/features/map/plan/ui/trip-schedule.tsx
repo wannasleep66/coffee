@@ -6,6 +6,7 @@ import {
   Button,
   Checkbox,
   SegmentedControl,
+  Skeleton,
   Stack,
 } from "@mantine/core";
 import type { Point } from "geojson";
@@ -78,7 +79,6 @@ export function TripSchedule({
         <QueryStatus
           query={query}
           source="Расписание"
-          loading="Загружаем расписание…"
           failure={
             missing
               ? "Рейс больше недоступен."
@@ -99,7 +99,7 @@ export function TripSchedule({
         </Alert>
       )}
       <h2>Посещения по порядку</h2>
-      <ol className={classes.Visits}>
+      <ol className={classes.Visits} aria-busy={query.isLoading}>
         {visits.map((visit) => (
           <li key={visit.id}>
             <button
@@ -112,7 +112,18 @@ export function TripSchedule({
                 <strong>
                   {visit.number}. {visit.name}
                 </strong>
-                {visit.time && <small>{visit.time}</small>}
+                {trip && query.isLoading ? (
+                  <Skeleton
+                    component="span"
+                    display="block"
+                    aria-hidden="true"
+                    width={110}
+                    mt={2}
+                    height={17}
+                  />
+                ) : (
+                  visit.time && <small>{visit.time}</small>
+                )}
               </span>
               {selection?.id === visit.stopId && <Chevron direction="right" />}
             </button>

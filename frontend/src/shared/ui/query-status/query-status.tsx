@@ -1,4 +1,5 @@
-import { Button, Group, Loader, Skeleton, Stack, Text } from "@mantine/core";
+import { Button, Skeleton, Stack, Text } from "@mantine/core";
+import type { ReactNode } from "react";
 import { useOnline } from "@/shared/model/use-online";
 
 type ReadState = {
@@ -18,13 +19,15 @@ export function QueryStatus({
   query,
   source,
   loading,
+  skeleton,
   failure,
   retry = query.refetch,
   retryLabel = "Повторить",
 }: {
   query: ReadState;
   source: string;
-  loading: string;
+  loading?: string;
+  skeleton?: ReactNode;
   failure: string;
   retry?: () => unknown;
   retryLabel?: string;
@@ -32,24 +35,11 @@ export function QueryStatus({
   const online = useOnline();
   const saved = query.data !== undefined;
   if (online && !saved && !query.isError)
-    return (
-      <Stack role="status" gap="sm" w="100%">
-        <Group gap="xs">
-          <Loader size="xs" />
-          <Text size="sm" fw={600}>
-            {loading}
-          </Text>
-        </Group>
-        {[0, 1].map((row) => (
-          <Stack gap="xs" key={row} aria-hidden="true">
-            <Skeleton circle height={40} />
-            <Skeleton height={8} />
-            <Skeleton height={8} />
-            <Skeleton height={8} width="78%" />
-          </Stack>
-        ))}
-      </Stack>
-    );
+    return loading ? (
+      <div role="status" aria-label={loading}>
+        {skeleton ?? <Skeleton height={18} width="65%" />}
+      </div>
+    ) : null;
   if (online && !query.isError) return null;
   return (
     <Stack gap={4}>

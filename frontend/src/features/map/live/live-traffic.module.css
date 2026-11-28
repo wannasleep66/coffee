@@ -125,16 +125,23 @@
 .Event {
   align-items: flex-start;
 }
-.Event dl {
+.UpcomingStops {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.Facts {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 12px 14px;
   margin: 6px 0;
 }
-.Event dt {
+.Facts dt {
   color: var(--mantine-color-dimmed);
 }
-.Event dd {
+.Facts dd {
   margin: 0;
   font-weight: 550;
 }

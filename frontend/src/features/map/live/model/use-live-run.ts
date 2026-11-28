@@ -7,13 +7,14 @@ import {
 } from "@tanstack/react-query";
 import { updateStopVisit } from "./use-stop-visits";
 import { loadRun } from "../api/load-run";
-import { applyEvent, type LiveRun } from "../domain/live-run";
+import { applyEvent, livePollInterval, type LiveRun } from "../domain/live-run";
 import { isLiveEvent, type LiveEvent } from "../domain/live-event";
 
 type Feed = {
   event: (event: LiveEvent) => void;
   connection: (connected: boolean) => void;
   refresh: () => void;
+  poll: () => void;
 };
 
 export function useLiveRun(runId: string) {
@@ -130,6 +131,16 @@ export function useLiveRun(runId: string) {
           else void refresh(true);
         }
       },
+      poll() {
+        // Quality samples and detector gaps arrive through history, even in realtime.
+        const pollingLiveRun = !socket && current?.state === "running";
+        const historyBehind =
+          current &&
+          historySnapshot &&
+          current.revision > historySnapshot.revision;
+        if (needsFullSync || pollingLiveRun || historyBehind)
+          void refresh(needsFullSync);
+      },
       refresh: () => {
         if (loading) retrySoon = true;
         else void refresh(true);
@@ -142,23 +153,22 @@ export function useLiveRun(runId: string) {
         else void refresh(true);
       }
     });
-    const timer = window.setInterval(() => {
-      // Quality samples and detector gaps arrive through history, even in realtime.
-      const pollingLiveRun = !socket && current?.state === "running";
-      const historyBehind =
-        current &&
-        historySnapshot &&
-        current.revision > historySnapshot.revision;
-      if (needsFullSync || pollingLiveRun || historyBehind)
-        void refresh(needsFullSync);
-    }, 5000);
     return () => {
       unsubscribe();
       controller.abort();
-      window.clearInterval(timer);
       feed.current = null;
     };
   }, [queries, runId]);
+
+  const interval = livePollInterval(
+    !connected && snapshot.data?.state === "running"
+      ? snapshot.data.gpsIntervalS
+      : undefined,
+  );
+  useEffect(() => {
+    const timer = window.setInterval(() => feed.current?.poll(), interval);
+    return () => window.clearInterval(timer);
+  }, [interval]);
 
   return {
     run: snapshot.data,

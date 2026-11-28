@@ -1,11 +1,13 @@
 import "@mantine/core/styles.css";
 import {
   createTheme,
+  localStorageColorSchemeManager,
+  type MantineColorSchemeManager,
   Modal,
   MantineProvider,
   type CSSVariablesResolver,
 } from "@mantine/core";
-import type { PropsWithChildren } from "react";
+import { type PropsWithChildren, useState } from "react";
 
 const mapTheme: CSSVariablesResolver = () => ({
   variables: {},
@@ -37,9 +39,38 @@ const theme = createTheme({
   },
 });
 
+function createColorSchemeManager(): MantineColorSchemeManager {
+  const storage = localStorageColorSchemeManager();
+  let receiving = false;
+
+  return {
+    ...storage,
+    subscribe(onUpdate) {
+      storage.subscribe(() => {
+        // Queued events can describe older choices. Apply the current preference.
+        receiving = true;
+        try {
+          onUpdate(storage.get("light"));
+        } finally {
+          receiving = false;
+        }
+      });
+    },
+    set(value) {
+      // Mantine calls set for both button clicks and subscription updates.
+      if (!receiving) storage.set(value);
+    },
+  };
+}
+
 export function UIProvider({ children }: PropsWithChildren) {
+  const [colorSchemeManager] = useState(createColorSchemeManager);
   return (
-    <MantineProvider theme={theme} cssVariablesResolver={mapTheme}>
+    <MantineProvider
+      theme={theme}
+      cssVariablesResolver={mapTheme}
+      colorSchemeManager={colorSchemeManager}
+    >
       {children}
     </MantineProvider>
   );

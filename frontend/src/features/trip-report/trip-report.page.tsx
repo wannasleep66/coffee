@@ -1,6 +1,14 @@
 import { RunExport } from "@/features/run-export";
-import { QueryStatus } from "@/shared/ui/query-status";
-import { Anchor, Button, Group, Stack, Text, Title } from "@mantine/core";
+import { QueryStatus, SkeletonRows } from "@/shared/ui/query-status";
+import {
+  Skeleton,
+  Anchor,
+  Button,
+  Group,
+  Stack,
+  Text,
+  Title,
+} from "@mantine/core";
 import { Link, useParams } from "react-router-dom";
 import { rqClient } from "@/shared/api/instance";
 import type { RunSchemas } from "@/shared/api/schema";
@@ -63,6 +71,14 @@ export function Component() {
         query={report}
         source="Отчёт"
         loading="Загружаем отчёт…"
+        skeleton={
+          <Stack gap="sm">
+            <Skeleton height={24} width="80%" />
+            <Skeleton width={126} height={36} />
+            <Skeleton height={96} />
+            <SkeletonRows count={3} height={36} />
+          </Stack>
+        }
         failure="Отчёт пока недоступен."
       />
       {data && (
@@ -103,7 +119,6 @@ export function Component() {
           <QueryStatus
             query={plan}
             source="План рейса"
-            loading="Загружаем остановки…"
             failure="Названия остановок недоступны."
           />
           <StopVisits

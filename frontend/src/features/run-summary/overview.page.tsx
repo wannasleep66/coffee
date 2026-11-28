@@ -4,7 +4,7 @@ import { rqClient } from "@/shared/api/instance";
 import { routes } from "@/shared/model/routes";
 import { QueryStatus } from "@/shared/ui/query-status";
 import { useOnline } from "@/shared/model/use-online";
-import { Dashboard, SummaryPanel } from "./ui/summary-panel";
+import { Dashboard, DashboardSkeleton, SummaryPanel } from "./ui/summary-panel";
 import classes from "./ui/summary-panel.module.css";
 import { info } from "./ui/assets";
 
@@ -25,6 +25,7 @@ export function Component() {
         query={runs}
         source="Активный прогон"
         loading="Ищем активный прогон…"
+        skeleton={<DashboardSkeleton />}
         failure="Не удалось загрузить активный прогон."
       />
       {active && (

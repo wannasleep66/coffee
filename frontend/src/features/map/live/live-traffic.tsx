@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Alert, Button } from "@mantine/core";
 import { Link, useOutletContext } from "react-router-dom";
-import { QueryStatus } from "@/shared/ui/query-status";
+import { QueryStatus, SkeletonRows } from "@/shared/ui/query-status";
 import { rqClient } from "@/shared/api/instance";
 import { routes, type MapLink } from "@/shared/model/routes";
 import { Focusable, Followable } from "@/shared/ui/map";
@@ -313,7 +313,7 @@ export function LiveTraffic({
             {title && <h2>{title}</h2>}
             {subtitle && <small>{subtitle}</small>}
           </div>
-          {detail && (
+          {(searching || event) && (
             <Button variant="default" size="xs" onClick={goBack}>
               Назад
             </Button>
@@ -348,6 +348,7 @@ export function LiveTraffic({
             query={detected}
             source="Эпизоды"
             loading="Загружаем эпизоды…"
+            skeleton={<SkeletonRows count={2} height={28} />}
             failure="Не удалось загрузить эпизоды."
           />
           {detected.data?.length === 0 && (
@@ -516,7 +517,8 @@ export function LiveTraffic({
           bus={selected}
           routeName={names.get(selected.route_id) ?? selected.route_id}
           timezone={timezone}
-          showTripState={run === recording}
+          replayAt={run === recording ? undefined : playback.at}
+          selectStop={selectStop}
           following={following}
           toggleFollowing={() => {
             setFollowing(!following);
@@ -587,7 +589,6 @@ export function LiveTraffic({
       <QueryStatus
         query={catalog}
         source="Названия маршрутов"
-        loading="Загружаем названия маршрутов…"
         failure="Названия маршрутов недоступны."
       />
       {reads.map((query, index) => (
@@ -595,7 +596,6 @@ export function LiveTraffic({
           key={index}
           query={query}
           source={query.data?.direction_id ?? "Плановая трасса"}
-          loading="Загружаем плановую трассу…"
           failure="Плановая трасса недоступна."
         />
       ))}

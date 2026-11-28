@@ -156,7 +156,6 @@ export function ManageRun({
       <QueryStatus
         query={model.activeRuns}
         source="Активные прогоны"
-        loading="Проверяем активные прогоны…"
         failure="Не удалось проверить активные прогоны."
       />
       {model.runId && (

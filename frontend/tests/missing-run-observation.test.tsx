@@ -22,15 +22,12 @@ vi.mock("../src/features/map/live/live-traffic", () => ({
 }));
 afterEach(cleanup);
 
-function open(liveOnly: boolean, status: number, code: string) {
+function mount(liveOnly: boolean) {
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
     addEventListener() {},
     removeEventListener() {},
   }));
-  request.mockImplementation(() =>
-    Promise.resolve(Response.json({ code }, { status })),
-  );
   render(
     <MantineProvider env="test">
       <QueryClientProvider client={new QueryClient()}>
@@ -55,19 +52,50 @@ function open(liveOnly: boolean, status: number, code: string) {
   );
 }
 
+it("refreshes the live map using the configured fractional GPS interval", async () => {
+  let snapshots = 0;
+  request.mockImplementation((req: Request) => {
+    if (new URL(req.url).pathname.endsWith("/live")) {
+      snapshots++;
+      return Response.json({
+        revision: snapshots,
+        buses: [],
+        open_episodes: [],
+        summary: { state: "running", simulation_at: "2026-11-28T18:00:00Z" },
+      });
+    }
+    return Response.json({
+      recorded_from: null,
+      recorded_to: null,
+      rules: { max_gps_gap_s: 30 },
+      settings: { motion: { gps_interval_s: 0.25 } },
+    });
+  });
+  mount(true);
+  await vi.waitFor(() => expect(snapshots).toBeGreaterThanOrEqual(3), {
+    timeout: 1600,
+  });
+});
+
 it.each([
   [true, "Сводка"],
   [false, "Архив"],
 ] as const)(
   "recovers the missing observation in its section (liveOnly=%s)",
   async (liveOnly, name) => {
-    open(liveOnly, 404, "run_not_found");
+    request.mockImplementation(() =>
+      Response.json({ code: "run_not_found" }, { status: 404 }),
+    );
+    mount(liveOnly);
     expect(await screen.findByRole("heading", { name })).toBeDefined();
   },
 );
 
 it("keeps temporary server failures retryable", async () => {
-  open(true, 503, "unavailable");
+  request.mockImplementation(() =>
+    Response.json({ code: "unavailable" }, { status: 503 }),
+  );
+  mount(true);
   expect(
     await screen.findByText("Эфир · Не удалось получить состояние прогона."),
   ).toBeDefined();

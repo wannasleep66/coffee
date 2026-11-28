@@ -1,6 +1,7 @@
+import { SearchInput } from "@/shared/ui/search-input";
 import { Button } from "@mantine/core";
 import { type ReactNode, useState } from "react";
-import { QueryStatus } from "@/shared/ui/query-status";
+import { QueryStatus, SkeletonRows } from "@/shared/ui/query-status";
 import { useRoutePlan } from "../model/use-route-plan";
 import { RouteCatalog } from "./route-catalog";
 import { TripSchedule } from "./trip-schedule";
@@ -43,17 +44,29 @@ export function RoutePlan({
           panelToggle
         )}
       </header>
+      {!route && (
+        <>
+          <SearchInput
+            aria-label="Поиск по номеру или остановке"
+            placeholder="Поиск по номеру или остановке"
+            value={search}
+            onChange={(event) => setSearch(event.currentTarget.value)}
+            classNames={{ input: classes.Search }}
+          />
+          <h2>Подготовленные маршруты</h2>
+        </>
+      )}
       <QueryStatus
         query={catalog}
         source="Каталог маршрутов"
         loading="Загружаем маршруты…"
+        skeleton={<SkeletonRows />}
         failure="Не удалось загрузить каталог."
       />
       {!route && catalog.data && (
         <RouteCatalog
           routes={catalog.data}
           search={search}
-          setSearch={setSearch}
           open={(id, directionId) => {
             state.selectRoute(id, directionId);
             expand();
@@ -96,6 +109,7 @@ export function RoutePlan({
               query={query}
               source="Направление"
               loading="Загружаем направление…"
+              skeleton={<SkeletonRows height={40} />}
               failure={
                 state.missingDirection
                   ? "Направление больше недоступно."

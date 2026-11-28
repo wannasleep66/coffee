@@ -1,3 +1,4 @@
+import { Skeleton, Stack } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import type { ComponentType } from "react";
 import { useMatches } from "react-router-dom";
@@ -25,6 +26,12 @@ export function SectionPage({
       query={page}
       source={name}
       loading="Открываем раздел…"
+      skeleton={
+        <Stack gap={6} aria-hidden="true">
+          <Skeleton height={28} width="48%" />
+          <Skeleton height={18} width="72%" />
+        </Stack>
+      }
       failure="Не удалось открыть раздел."
     />
   );

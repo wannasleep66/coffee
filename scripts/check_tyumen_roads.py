@@ -5,10 +5,12 @@ import argparse
 import json
 from collections.abc import Iterator, Sequence
 from itertools import batched, pairwise
+from math import cos, hypot, radians
 from pathlib import Path
 from typing import Any
 from urllib.request import urlopen
 
+MAX_PLATFORM_DISTANCE_M = 35
 CATALOG = Path(__file__).resolve().parents[1] / "app/db/seeds/tyumen_routes.json"
 
 
@@ -25,7 +27,8 @@ def osm_records(
         for kind in ("plan", "detour")
         for way, _, _ in direction[kind]
     }
-    for kind, ids in (("ways", ways), ("nodes", map(int, catalog["nodes"]))):
+    nodes = set(map(int, catalog["nodes"])) | set(catalog["stop_sources"].values())
+    for kind, ids in (("ways", ways), ("nodes", nodes)):
         for batch in batched(sorted(ids), 200, strict=False):
             query = ",".join(map(str, batch))
             url = f"https://api.openstreetmap.org/api/0.6/{kind}.json?{kind}={query}"
@@ -55,6 +58,28 @@ def check_way(way: dict[str, Any], highway: str, segment: list[int]) -> None:
         raise ValueError(msg)
 
 
+def check_stops(
+    catalog: dict[str, Any], osm: dict[tuple[str, int], dict[str, Any]]
+) -> None:
+    for key, name in catalog["stops"].items():
+        stop = osm["node", catalog["stop_sources"][key]]
+        tags = stop.get("tags", {})
+        lon, lat = catalog["nodes"][key]
+        distance_m = 111_200 * hypot(
+            (lon - stop["lon"]) * cos(radians(lat)), lat - stop["lat"]
+        )
+        if (
+            tags.get("name") != name
+            or (
+                tags.get("public_transport") not in {"platform", "stop_position"}
+                and tags.get("highway") != "bus_stop"
+            )
+            or distance_m > MAX_PLATFORM_DISTANCE_M
+        ):
+            msg = f"Invalid OSM stop reference at road node {key}"
+            raise ValueError(msg)
+
+
 def check_catalog(paths: Sequence[Path]) -> None:
     catalog = json.loads(CATALOG.read_bytes())
     osm = {(e["type"], e["id"]): e for e in osm_records(paths, catalog)}
@@ -64,6 +89,7 @@ def check_catalog(paths: Sequence[Path]) -> None:
             msg = f"OSM coordinates differ at node {key}"
             raise ValueError(msg)
 
+    check_stops(catalog, osm)
     for name, direction in catalog["directions"].items():
         for kind in ("plan", "detour"):
             edges = direction[kind]
@@ -72,6 +98,12 @@ def check_catalog(paths: Sequence[Path]) -> None:
                 raise ValueError(msg)
             for way_id, highway, segment in edges:
                 check_way(osm["way", way_id], highway, segment)
+        plan_nodes = [direction["plan"][0][2][0]]
+        for _, _, segment in direction["plan"]:
+            plan_nodes.extend(segment[1:])
+        position = -1
+        for node in direction["stops"]:
+            position = plan_nodes.index(node, position + 1)
         print(  # noqa: T201 -- CLI output
             f"{name}: {len(direction['plan'])} plan edges, "
             f"{len(direction['detour'])} detour edges"

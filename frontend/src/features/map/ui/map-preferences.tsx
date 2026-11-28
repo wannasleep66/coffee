@@ -77,6 +77,16 @@ export function MapPreferences({
               </Menu.RadioItem>
             ))}
           </Menu.RadioGroup>
+          <Menu.Divider />
+          <Menu.Label className={classes.Credits}>
+            <a href="https://openfreemap.org/">OpenFreeMap</a>
+            {" · "}
+            <a href="https://openmaptiles.org/">© OpenMapTiles</a>
+            {" · "}
+            <a href="https://www.openstreetmap.org/copyright">
+              © OpenStreetMap
+            </a>
+          </Menu.Label>
         </Menu.Dropdown>
       </Menu>
       <UnstyledButton
@@ -86,7 +96,9 @@ export function MapPreferences({
         onClick={() => setColorScheme(dark ? "light" : "dark")}
       >
         <img src={dark ? moon : sun} alt="" />
-        {dark ? "Тёмная" : "Светлая"}
+        <span className={classes.ThemeLabel}>
+          {dark ? "Тёмная" : "Светлая"}
+        </span>
       </UnstyledButton>
     </div>
   );

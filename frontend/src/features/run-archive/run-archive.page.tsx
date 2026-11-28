@@ -13,7 +13,7 @@ import { ImportTrack, StopRun } from "@/features/run-control";
 import { routes } from "@/shared/model/routes";
 import { rqClient } from "@/shared/api/instance";
 import type { RunSchemas } from "@/shared/api/schema";
-import { QueryStatus } from "@/shared/ui/query-status";
+import { QueryStatus, SkeletonRows } from "@/shared/ui/query-status";
 import { ArchiveEntry } from "./ui/archive-entry";
 import { ArchiveSearch } from "./ui/archive-search";
 import { useRunArchive, sources } from "./model/use-run-archive";
@@ -155,6 +155,7 @@ function ArchiveList() {
           query={archive.query}
           source="Прогоны"
           loading="Загружаем прогоны…"
+          skeleton={<SkeletonRows />}
           failure="Не удалось загрузить прогоны."
         />
       )}
@@ -163,6 +164,7 @@ function ArchiveList() {
           query={created}
           source="Новый прогон"
           loading="Загружаем созданный прогон…"
+          skeleton={<SkeletonRows count={1} />}
           failure="Не удалось загрузить созданный прогон."
         />
       )}

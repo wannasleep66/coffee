@@ -1,46 +1,59 @@
-import { Anchor, Button, Paper, Stack, Text } from "@mantine/core";
+import { Anchor, Button, Group, Stack } from "@mantine/core";
 import { Link } from "react-router-dom";
 import { routes } from "@/shared/model/routes";
 import type { Bus } from "../../domain/live-run";
 import { speed, connection, tripState } from "./bus-labels";
 
+import { BusStops } from "./bus-stops";
+import classes from "../../live-traffic.module.css";
+
 export function BusCard({
   bus,
   routeName,
-  showTripState,
+  replayAt,
+  selectStop,
   timezone,
   following,
   toggleFollowing,
 }: {
   bus: Bus;
   routeName: string;
-  showTripState: boolean;
+  replayAt?: number;
+  selectStop: (id: string) => void;
   timezone?: string;
   following: boolean;
   toggleFollowing: () => void;
 }) {
   return (
-    <Paper withBorder p="sm" component="section" aria-label="Карточка автобуса">
-      <Stack gap={4}>
-        <Text>
-          Маршрут {routeName} · рейс {bus.trip_id}
-        </Text>
-        <Text>
-          {showTripState && tripState[bus.state] + " · "}
-          {connection[bus.connection]}
-        </Text>
-        <Text>
-          {bus.connection === "lost" ? "Последняя скорость" : "Скорость"} ·{" "}
-          {speed(bus)}
-        </Text>
-        {bus.last_point && (
-          <Text size="sm">
-            Последняя точка ·{" "}
-            {new Date(bus.last_point.observed_at).toLocaleTimeString("ru-RU", {
-              timeZone: timezone,
-            })}
-          </Text>
+    <Stack component="section" aria-label="Карточка автобуса" gap="sm">
+      <dl className={classes.Facts}>
+        <dt>Маршрут</dt>
+        <dd>{routeName}</dd>
+        {replayAt === undefined && (
+          <>
+            <dt>Состояние рейса</dt>
+            <dd>{tripState[bus.state]}</dd>
+          </>
         )}
+        <dt>Связь</dt>
+        <dd>{connection[bus.connection]}</dd>
+        <dt>{bus.connection === "lost" ? "Последняя скорость" : "Скорость"}</dt>
+        <dd>{speed(bus)}</dd>
+        {bus.last_point && (
+          <>
+            <dt>Последняя точка</dt>
+            <dd>
+              <time dateTime={bus.last_point.observed_at}>
+                {new Date(bus.last_point.observed_at).toLocaleTimeString(
+                  "ru-RU",
+                  { timeZone: timezone },
+                )}
+              </time>
+            </dd>
+          </>
+        )}
+      </dl>
+      <Group gap="sm">
         <Button
           size="compact-sm"
           variant={following ? "light" : "default"}
@@ -54,7 +67,8 @@ export function BusCard({
         >
           Открыть отчёт по рейсу
         </Anchor>
-      </Stack>
-    </Paper>
+      </Group>
+      <BusStops bus={bus} replayAt={replayAt} selectStop={selectStop} />
+    </Stack>
   );
 }

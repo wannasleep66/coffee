@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from io import StringIO
+from itertools import pairwise
 from math import cos, hypot, radians
 from os import getenv
 from secrets import token_hex
@@ -28,7 +29,11 @@ from websockets.sync.client import ClientConnection, connect
 from app.core.config import DatabaseSettings
 from app.core.server import setup_server
 from app.db.seeds import SEEDS, Seed, apply_seed
-from app.db.seeds.trip_plans import _insert_catalog, build_urban_catalog
+from app.db.seeds.trip_plans import (
+    _build_osm_catalog,
+    _insert_catalog,
+    build_urban_catalog,
+)
 from app.db.session import make_engine, make_session_factory, open_session
 from app.modules.realtime.events import RealtimeEvent, RunUpdated
 from app.modules.realtime.transport import RealtimeTransport
@@ -266,6 +271,36 @@ def test_live_simulation_records_eleven_seconds_in_realtime(
         datetime.fromisoformat(completed["recorded_to"])
         - datetime.fromisoformat(completed["recorded_from"])
     ) == timedelta(seconds=11)
+
+
+@pytest.mark.parametrize("simulation_client", [True], indirect=True)
+def test_live_gps_points_are_visible_between_seconds(
+    simulation_client: SimulationClient, simulation_settings: dict[str, object]
+) -> None:
+    motion = simulation_settings["motion"]
+    assert isinstance(motion, dict)
+    motion["gps_interval_s"] = 0.25
+    simulation_settings["assignments"] = [
+        {"bus_id": "b1", "trip_id": "t101", "plan_version": "v1"}
+    ]
+    simulation_settings["scenario"] = []
+    created = simulation_client.start(simulation_settings)
+    assert created.status_code == 201, created.text
+    location = created.headers["Location"]
+
+    observed: dict[int, datetime] = {}
+    deadline = monotonic() + 5
+    while monotonic() < deadline:
+        bus = _get_live(simulation_client.http, location)["buses"][0]
+        if point := bus["last_point"]:
+            observed[point["seq"]] = datetime.fromisoformat(point["observed_at"])
+            if point["seq"] >= 5:
+                break
+        sleep(0.02)
+    assert list(observed) == [1, 2, 3, 4, 5]
+    assert all(
+        b - a == timedelta(milliseconds=250) for a, b in pairwise(observed.values())
+    )
 
 
 def test_simulation_records_two_buses_and_completes_without_gps_for_one(
@@ -1681,7 +1716,7 @@ def test_osm_catalog_keeps_stops_on_the_road_in_visit_order(
         plan = response.json()
         points = plan["geometry"]["coordinates"]
         visits = plan["visits"]
-        assert plan["plan_version"] == "osm-tyumen-v1"
+        assert plan["plan_version"] == "osm-tyumen-v3"
         assert points[0] == visits[0]["coordinates"]
         assert points[-1] == visits[-1]["coordinates"]
         assert (points[0] == points[-1]) is closed
@@ -1699,9 +1734,46 @@ def test_osm_catalog_keeps_stops_on_the_road_in_visit_order(
                     if not road_points or road_points[-1] != point:
                         road_points.append(point)
         assert points == road_points
-        assert len(points) > len(visits)
+        assert len(points) > len(visits) >= 12
+        assert (
+            sum(
+                hypot((x2 - x1) * 60_500, (y2 - y1) * 111_200)
+                for (x1, y1), (x2, y2) in pairwise(points)
+            )
+            > 9000
+        )
+        assert all(a["planned_at"] < b["planned_at"] for a, b in pairwise(visits))
         detour = client.get(f"{direction}/detour")
         assert detour.status_code == 200, detour.text
+    finally:
+        asyncio.run(_clear_catalog())
+
+
+@pytest.mark.parametrize("version", ["v1", "v2"])
+def test_existing_osm_catalog_upgrades_to_city_routes(
+    empty_catalog_client: TestClient,
+    version: str,
+) -> None:
+    async def original_osm(session: AsyncSession) -> bool:
+        return await _insert_catalog(
+            session,
+            _build_osm_catalog(
+                f"tyumen_routes_{version}.json", f"osm-tyumen-{version}"
+            ),
+        )
+
+    client = empty_catalog_client
+    try:
+        assert asyncio.run(apply_seed(Seed("Старый каталог", original_osm)))
+        assert asyncio.run(apply_seed(SEEDS["trip-plans"]))
+        assert not asyncio.run(apply_seed(SEEDS["trip-plans"]))
+        routes = client.get("/api/routes").json()
+        assert len(routes) == 8
+        for route in routes:
+            for direction in route["directions"]:
+                plan = client.get(f"/api/directions/{direction['direction_id']}").json()
+                assert plan["plan_version"] == "osm-tyumen-v3"
+                assert len(plan["visits"]) >= 12
     finally:
         asyncio.run(_clear_catalog())
 
@@ -1739,10 +1811,9 @@ def test_osm_seed_upgrades_only_original_demo_and_keeps_run_snapshot(
     assert not asyncio.run(apply_seed(SEEDS["trip-plans"]))
     current = client.get("/api/trips/t101/resolved-plan").json()
     assert current["geometry"] != snapshot["geometry"]
-    assert current["plan_version"] == "osm-tyumen-v1"
-    assert [visit["planned_at"] for visit in current["visits"]] == [
-        visit["planned_at"] for visit in snapshot["visits"]
-    ]
+    assert current["plan_version"] == "osm-tyumen-v3"
+    assert current["departure_at"] == snapshot["departure_at"]
+    assert len(current["visits"]) > len(snapshot["visits"])
     assert client.get(saved_plan_url).json() == snapshot
     untouched = client.get("/api/directions/d30-inbound").json()
     assert untouched["plan_version"] == "v1"

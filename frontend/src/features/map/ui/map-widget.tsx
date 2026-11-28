@@ -82,12 +82,12 @@ export function MapWidget({
     return () => window.removeEventListener("online", handleOnline);
   }, []);
   return (
-    <main className={classes.MapWidget} data-planning={planning || undefined}>
+    <main className={classes.MapWidget}>
       <section className={classes.Viewport} aria-label="Карта">
         <BaseMap
           {...layers}
           focusInsets={focusInsets}
-          attributionControl={{ compact: true }}
+          attributionControl={false}
           initialViewState={cityView}
           mapStyle={
             failed && !tiles.retrying ? neutral : basemapStyles[theme][basemap]

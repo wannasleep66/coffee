@@ -10,7 +10,6 @@ export function CatalogStatus({ catalog }: { catalog: Catalog }) {
       <QueryStatus
         query={catalog.catalog}
         source="Каталог рейсов"
-        loading="Загружаем рейсы…"
         failure="Не удалось загрузить каталог рейсов."
       />
       {catalog.plans.map((query, i) => (
@@ -22,7 +21,6 @@ export function CatalogStatus({ catalog }: { catalog: Catalog }) {
             catalog.directions[i].to_stop_name
           }
           query={query}
-          loading="Загружаем направление…"
           failure="Не удалось загрузить направление."
         />
       ))}

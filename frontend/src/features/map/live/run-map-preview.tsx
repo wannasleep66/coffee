@@ -4,7 +4,11 @@ import { fetchClient, rqClient } from "@/shared/api/instance";
 import type { RunSchemas } from "@/shared/api/schema";
 import { Focusable } from "@/shared/ui/map";
 import { MapLayers } from "../ui/map-layers";
-import { type LiveRun, readSnapshot } from "./domain/live-run";
+import {
+  type LiveRun,
+  livePollInterval,
+  readSnapshot,
+} from "./domain/live-run";
 import { mapPlans } from "./model/use-live-plans";
 import { MapMarkers } from "./ui/events/map-markers";
 import { LiveLayers, stopLayer, busLayer } from "./ui/live-layers";
@@ -59,7 +63,9 @@ export function RunMapPreview({
     structuralSharing: false,
     queryKey: ["run-preview-tracks", id, running],
     enabled: end >= startAt,
-    refetchInterval: running ? 5000 : false,
+    refetchInterval: running
+      ? livePollInterval(detail.data?.settings?.motion.gps_interval_s)
+      : false,
     queryFn: async ({ signal, client, queryKey }) => {
       const prior = client.getQueryData<LiveRun>(queryKey);
       const start = prior ? Math.min(end, Date.parse(prior.at)) : startAt;
