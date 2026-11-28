@@ -56,6 +56,9 @@ export function ArchiveEntry({ runId, back }: { runId: string; back: To }) {
       t.verdict === "pass" ? "Зачёт" : t.verdict === "fail" ? "Незачёт" : null,
     ]),
   );
+  const laps = new Map(
+    run?.assignments.map((trip) => [trip.run_trip_id, trip.lap]),
+  );
   const trips = results.data?.trips.length
     ? results.data.trips
     : (run?.assignments ?? []);
@@ -223,7 +226,11 @@ export function ArchiveEntry({ runId, back }: { runId: string; back: To }) {
                 component={Link}
                 to={routes.reportFor(runId, t.run_trip_id)}
               >
-                Рейс {t.trip_id} · {t.bus_id} ·{" "}
+                Рейс {t.trip_id} · {t.bus_id}
+                {laps.get(t.run_trip_id)
+                  ? ` · круг ${laps.get(t.run_trip_id)}`
+                  : ""}{" "}
+                ·{" "}
                 {verdicts.get(t.run_trip_id) ??
                   ("state" in t ? tripStates[t.state] : "Без вердикта")}
               </Button>

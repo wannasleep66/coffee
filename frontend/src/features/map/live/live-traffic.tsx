@@ -51,7 +51,8 @@ export function LiveTraffic({
   const run = playback.frame;
   const [routeId, setRouteId] = useState<string | null>(null);
   const [busFilter, setBusFilter] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState(link.tripId);
+  const [requestedTripId, setRequestedTripId] = useState(link.tripId);
+  const [selectedBusId, setSelectedBusId] = useState<string | null>(null);
   const [stopId, setStopId] = useState<string | null>(null);
   const [event, setEvent] = useState<EventSelection | null>(() => {
     if (link.eventId) return { kind: "episode", id: link.eventId };
@@ -70,8 +71,29 @@ export function LiveTraffic({
   const names = new Map(
     catalog.data?.map((route) => [route.route_id, route.name]),
   );
-  const selected = run.buses.find((bus) => bus.run_trip_id === selectedId);
-  const filter = run.buses.find((bus) => bus.run_trip_id === busFilter);
+  const currentByBus = useMemo(() => {
+    const byBus = new Map<string, Bus>();
+    for (const bus of run.buses) {
+      if (run === recording || bus.last_point || !byBus.has(bus.bus_id))
+        byBus.set(bus.bus_id, bus);
+    }
+    return byBus;
+  }, [run, recording]);
+  const requested = run.buses.find(
+    (bus) => bus.run_trip_id === requestedTripId,
+  );
+  const selected = selectedBusId
+    ? currentByBus.get(selectedBusId)
+    : requested && playback.live && !event
+      ? currentByBus.get(requested.bus_id)
+      : requested;
+  const selectedId = selected?.run_trip_id ?? requestedTripId;
+  const busesOnMap = useMemo(() => {
+    const buses = new Map(currentByBus);
+    if (selected) buses.set(selected.bus_id, selected);
+    return [...buses.values()];
+  }, [currentByBus, selected]);
+  const filter = busFilter ? currentByBus.get(busFilter) : undefined;
   const filterDirection = filter?.direction_id;
   const filterVersion = filter?.plan_version;
   const layout = useMemo(
@@ -106,11 +128,10 @@ export function LiveTraffic({
     )?.timezone ?? layout.plans[0]?.timezone;
   const stop = layout.stops.find((s) => s.stop_id === stopId);
   const visible = useMemo(() => {
-    if (!routeId && !busFilter) return run;
-    const buses = run.buses.filter(
+    const buses = busesOnMap.filter(
       (bus) =>
         (!routeId || bus.route_id === routeId) &&
-        (!busFilter || bus.run_trip_id === busFilter),
+        (!busFilter || bus.bus_id === busFilter),
     );
     const ids = new Set(buses.map((bus) => bus.run_trip_id));
     return {
@@ -118,7 +139,7 @@ export function LiveTraffic({
       buses,
       tracks: new Map([...run.tracks].filter(([id]) => ids.has(id))),
     };
-  }, [run, routeId, busFilter]);
+  }, [run, routeId, busFilter, busesOnMap]);
   // An explicitly opened archived event describes the full detector result, including its return.
   const eventSource = recording.state === "running" ? run : recording;
   const tripTrack = selectedId ? eventSource.tracks.get(selectedId) : undefined;
@@ -205,7 +226,8 @@ export function LiveTraffic({
           : null);
   function clear() {
     setEvent(null);
-    setSelectedId(null);
+    setSelectedBusId(null);
+    setRequestedTripId(null);
     setStopId(null);
     setFollowing(false);
     setSearching(false);
@@ -214,10 +236,10 @@ export function LiveTraffic({
     clear();
     expand();
     setFitRoutes(false);
-    setSelectedId(bus.run_trip_id);
+    setSelectedBusId(bus.bus_id);
     setFollowing(true);
     if (routeId && bus.route_id !== routeId) setRouteId(null);
-    if (busFilter && bus.run_trip_id !== busFilter) setBusFilter(null);
+    if (busFilter && bus.bus_id !== busFilter) setBusFilter(null);
   }
   function selectStop(id: string, fromSearch = false) {
     clear();
@@ -232,7 +254,7 @@ export function LiveTraffic({
   function selectEvent(id: string, next: EventSelection) {
     clear();
     expand();
-    setSelectedId(id);
+    setRequestedTripId(id);
     setEvent(next);
     setFitRoutes(false);
   }
@@ -488,11 +510,11 @@ export function LiveTraffic({
       ) : (
         !archiveReplay && (
           <BusList
-            buses={run.buses}
+            buses={busesOnMap}
             plans={plans}
             names={names}
             routeId={routeId}
-            busFilter={busFilter}
+            busFilter={filter?.run_trip_id ?? null}
             searching={searching}
             setSearching={setSearching}
             select={selectBus}
@@ -517,7 +539,10 @@ export function LiveTraffic({
                 const bus = run.buses.find((b) => b.run_trip_id === id);
                 if (bus) selectBus(bus);
               }
-              setBusFilter(id);
+              setBusFilter(
+                busesOnMap.find((bus) => bus.run_trip_id === id)?.bus_id ??
+                  null,
+              );
             }}
           />
         )

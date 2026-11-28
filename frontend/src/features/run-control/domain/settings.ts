@@ -34,7 +34,12 @@ export const defaultMotion: Motion = {
 };
 
 export function emptyAssignment(busId: string): Assignment {
-  return { bus_id: busId, trip_id: "", plan_version: "" };
+  return {
+    bus_id: busId,
+    trip_id: "",
+    plan_version: "",
+    repeat_forever: false,
+  };
 }
 
 export function assignmentReady(assignment: Assignment) {

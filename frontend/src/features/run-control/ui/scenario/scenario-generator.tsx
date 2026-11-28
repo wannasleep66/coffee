@@ -128,6 +128,7 @@ export function ScenarioGenerator({
             id: busId,
             assignment: {
               bus_id: busId,
+              repeat_forever: false,
               trip_id: trip.trip_id,
               plan_version: trip.plan_version,
             },

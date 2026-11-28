@@ -1,11 +1,12 @@
 from bisect import bisect_right
-from collections.abc import Iterator
-from dataclasses import dataclass
+from collections.abc import Generator, Iterator
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from heapq import merge
 from itertools import accumulate, pairwise
 from math import atan2, cos, degrees, radians, sin, sqrt, tau
 from random import Random
+from uuid import NAMESPACE_URL, uuid5
 
 from app.modules.route_deviations.control import RouteGeometry
 from app.modules.runs.domain import Observation
@@ -23,6 +24,7 @@ from app.modules.runs.simulation import (
     SimulationEvent,
     SimulationRun,
     SimulationTick,
+    SimulationTrip,
     Traffic,
     TripFinished,
     TripStarted,
@@ -65,6 +67,12 @@ class Path:
         self.geometry = RouteGeometry(self.coordinates)
         self.distances = tuple(accumulate(self.geometry.segment_lengths_m, initial=0.0))
         self.length_m = self.distances[-1]
+
+    @property
+    def closed(self) -> bool:
+        return self.length_m > 0 and _same_position(
+            self.coordinates[0], self.coordinates[-1]
+        )
 
     def position(self, distance_m: float) -> tuple[Coordinate, float | None]:
         if not self.length_m:
@@ -129,6 +137,13 @@ def _waypoints(
 ) -> Iterator[Waypoint]:
     progress = 0.0
     for index, visit in enumerate(assignment.plan.visits):
+        if (
+            assignment.repeat_forever
+            and index == len(assignment.plan.visits) - 1
+            and index > 0
+            and visit.stop_id == assignment.plan.visits[0].stop_id
+        ):
+            progress = path.length_m
         projection = path.geometry.project(visit.coordinates, from_progress=progress)
         progress = projection.progress_m
         timing = tuple(
@@ -294,7 +309,7 @@ class Bus:
             ),
         ), tuple(facts)
 
-    def ticks(self) -> Iterator[SimulationTick]:
+    def ticks(self) -> Generator[SimulationTick, None, datetime]:
         trip_id = self.assignment.run_trip_id
         gps_interval = max(
             timedelta(microseconds=1), timedelta(seconds=self.motion.gps_interval_s)
@@ -317,7 +332,8 @@ class Bus:
             )
             events: list[SimulationEvent] = []
             if elapsed_s == 0:
-                events.append(TripStarted(trip_id, at))
+                assignment = self.assignment if self.assignment.lap > 1 else None
+                events.append(TripStarted(trip_id, at, assignment))
             visits, facts = self._visit(elapsed_s)
             coordinates, heading = self.path.position(self.distance_m)
             actual = Observation(at, coordinates, self.speed_mps, heading)
@@ -336,7 +352,7 @@ class Bus:
                 events.append(TripFinished(trip_id, at, self.seq))
             yield SimulationTick(at, tuple(events))
             if finished:
-                return
+                return at
             dt = min(_STEP_S, (next_gps_at - at).total_seconds())
             edge_index = bisect_right(traffic_edges, elapsed_s)
             if edge_index < len(traffic_edges):
@@ -346,9 +362,48 @@ class Bus:
             at += step
 
 
+def _next_lap(
+    assignment: SimulationAssignment, started_at: datetime, finished_at: datetime
+) -> SimulationAssignment:
+    offset = finished_at - started_at
+    plan = assignment.plan
+    # Recovery derives the same execution ID if it replays the lap boundary.
+    return replace(
+        assignment,
+        run_trip_id=uuid5(NAMESPACE_URL, f"{assignment.run_trip_id}/next-lap").hex,
+        lap=assignment.lap + 1,
+        plan=replace(
+            plan,
+            departure_at=plan.departure_at.astimezone(UTC) + offset,
+            visits=tuple(
+                replace(visit, planned_at=visit.planned_at.astimezone(UTC) + offset)
+                for visit in plan.visits
+            ),
+        ),
+    )
+
+
+def _bus_ticks(run: SimulationRun, trip: SimulationTrip) -> Iterator[SimulationTick]:
+    assignment = trip.assignment
+    if not assignment.repeat_forever:
+        yield from Bus(run, assignment).ticks()
+        return
+    if (
+        trip.state == "completed"
+        and trip.actual_start is not None
+        and trip.actual_end is not None
+    ):
+        assignment = _next_lap(assignment, trip.actual_start, trip.actual_end)
+    while True:
+        bus = Bus(run, assignment)
+        finished_at = yield from bus.ticks()
+        assignment = _next_lap(assignment, bus.started_at, finished_at)
+
+
 class Simulator:
     def ticks(self, run: SimulationRun) -> Iterator[SimulationTick]:
+        latest = {trip.assignment.bus_id: trip for trip in run.trips}
         return merge(
-            *(Bus(run, trip.assignment).ticks() for trip in run.trips),
+            *(_bus_ticks(run, trip) for trip in latest.values()),
             key=lambda tick: tick.at,
         )

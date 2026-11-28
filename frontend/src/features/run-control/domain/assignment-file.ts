@@ -49,7 +49,12 @@ export function importAssignments(
           (plan_version ? " версии " + plan_version : "") +
           ".",
       );
-    return { bus_id, trip_id, plan_version: trip.plan_version };
+    return {
+      bus_id,
+      trip_id,
+      plan_version: trip.plan_version,
+      repeat_forever: false,
+    };
   });
   const problem = assignmentProblem([...existing, ...imported]);
   if (problem) throw new Error(problem);

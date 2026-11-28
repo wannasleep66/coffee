@@ -151,6 +151,7 @@ def _simulation_assignment(
         direction_id=plan.direction_id,
         plan_version=plan.plan_version,
         state=trip.state,
+        lap=trip.assignment.lap if trip.assignment.repeat_forever else None,
     )
 
 
@@ -164,7 +165,7 @@ def _simulation_detail(run: SimulationRun) -> RunDetailSchema:
         route_ids=list(
             dict.fromkeys(trip.assignment.plan.route_id for trip in run.trips)
         ),
-        bus_count=len(run.trips),
+        bus_count=len(run.settings.assignments),
         rules=RulesSchema.model_validate(run.settings.rules, from_attributes=True),
         settings=RunRequestSchema.model_validate(
             {
@@ -271,6 +272,7 @@ async def start_run(
         assignments=[
             _simulation_assignment(run, trip).model_copy(update={"state": "scheduled"})
             for trip in run.trips
+            if trip.assignment.lap == 1
         ],
     )
 

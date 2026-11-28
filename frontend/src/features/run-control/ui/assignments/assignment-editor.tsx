@@ -6,6 +6,7 @@ import {
   Modal,
   Select,
   Stack,
+  Switch,
   Text,
   TextInput,
 } from "@mantine/core";
@@ -172,6 +173,20 @@ export function AssignmentEditor({
                     })
                   }
                 />
+                {catalog.selectedTrip(row.assignment)?.closed && (
+                  <Switch
+                    label="Повторять круги до остановки прогона"
+                    checked={row.assignment.repeat_forever}
+                    onChange={(event) =>
+                      update({
+                        assignment: {
+                          ...row.assignment,
+                          repeat_forever: event.currentTarget.checked,
+                        },
+                      })
+                    }
+                  />
+                )}
                 <TextInput
                   label="ID автобуса"
                   value={row.assignment.bus_id}

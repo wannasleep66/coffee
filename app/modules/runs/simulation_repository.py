@@ -148,10 +148,9 @@ class SimulationRepository:
                 run.trips.any(trip.assignment["bus_id"].as_string() == flt.bus_id)
             )
         if flt.bus_count is not None:
-            count = (
-                select(func.count()).where(trip.run_id == run.run_id).scalar_subquery()
+            stmt = stmt.where(
+                func.jsonb_array_length(run.settings["assignments"]) == flt.bus_count
             )
-            stmt = stmt.where(count == flt.bus_count)
         if flt.scenario_kind is not None:
             event = [{"kind": flt.scenario_kind}]
             stmt = stmt.where(
@@ -202,6 +201,19 @@ class SimulationRepository:
         await self.session.flush()
         return _to_run(row)
 
+    async def add_trip(
+        self, run_id: str, assignment: SimulationAssignment
+    ) -> SimulationTrip:
+        row = SimulationTripRow(
+            run_id=run_id,
+            run_trip_id=assignment.run_trip_id,
+            state="scheduled",
+            assignment=_assignment.dump_python(assignment, mode="json"),
+        )
+        self.session.add(row)
+        await self.session.flush()
+        return _to_trip(row)
+
     async def save_state(self, run: SimulationRun, previous: SimulationRun) -> None:
         await self.session.execute(
             update(SimulationRunRow)
@@ -213,8 +225,9 @@ class SimulationRepository:
                 revision=run.revision,
             )
         )
-        for trip, old in zip(run.trips, previous.trips, strict=True):
-            if trip == old:
+        old_trips = {trip.assignment.run_trip_id: trip for trip in previous.trips}
+        for trip in run.trips:
+            if trip == old_trips.get(trip.assignment.run_trip_id):
                 continue
             await self.session.execute(
                 update(SimulationTripRow)

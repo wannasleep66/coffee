@@ -71,6 +71,11 @@ class AssignmentSchema(BaseModel):
     bus_id: Id
     trip_id: Id
     plan_version: Id
+    repeat_forever: StrictBool = Field(
+        default=False,
+        exclude_if=lambda enabled: not enabled,
+        description="Repeat this assignment until stopped, for a closed route only.",
+    )
 
 
 class MotionSchema(BaseModel):
@@ -279,6 +284,9 @@ class RecordedAssignmentSchema(BaseModel):
 
 class AssignedTripSchema(RecordedAssignmentSchema):
     state: TripState
+    lap: Annotated[int, Field(ge=1)] | None = Field(
+        default=None, exclude_if=lambda lap: lap is None
+    )
 
 
 class RunCreatedSchema(BaseModel):

@@ -2209,6 +2209,11 @@
           },
           "plan_version": {
             "type": "string"
+          },
+          "repeat_forever": {
+            "type": "boolean",
+            "default": false,
+            "description": "Повторять кольцевой рейс до остановки прогона."
           }
         },
         "required": [
@@ -2676,6 +2681,11 @@
           },
           "state": {
             "$ref": "#/components/schemas/TripState"
+          },
+          "lap": {
+            "type": ["integer", "null"],
+            "minimum": 1,
+            "description": "Номер круга при бесконечном повторе."
           }
         },
         "required": [

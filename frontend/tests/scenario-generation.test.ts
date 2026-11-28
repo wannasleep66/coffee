@@ -43,7 +43,7 @@ it("generates only enabled events with valid stops, unique IDs and bounded inter
 it("resolves imported assignments against the catalog and rejects conflicts atomically", () => {
   const trips = [{ trip_id: "t101", plan_version: "v1" }];
   const input = [{ bus_id: "b1", trip_id: "t101" }];
-  const expected = [{ ...trips[0], bus_id: "b1" }];
+  const expected = [{ ...trips[0], bus_id: "b1", repeat_forever: false }];
   expect(importAssignments(JSON.stringify(input), trips, [])).toEqual(expected);
   expect(
     importAssignments(JSON.stringify({ assignments: input }), trips, []),

@@ -49,7 +49,9 @@ def _events(
                 revision=next(revisions),
             ),
         )
-    for trip, old in zip(run.trips, previous.trips, strict=True):
+    old_trips = {trip.assignment.run_trip_id: trip for trip in previous.trips}
+    for trip in run.trips:
+        old = old_trips.get(trip.assignment.run_trip_id)
         if trip == old:
             continue
         yield from _trip_events(run.run_id, trip, old, revisions)
@@ -66,11 +68,15 @@ def _events(
 
 
 def _trip_events(
-    run_id: str, trip: SimulationTrip, old: SimulationTrip, revisions: Iterator[int]
+    run_id: str,
+    trip: SimulationTrip,
+    old: SimulationTrip | None,
+    revisions: Iterator[int],
 ) -> Iterator[RealtimeEvent]:
     trip_id = trip.assignment.run_trip_id
     previous_episodes = {
-        episode.event_id: episode for episode in simulation_episodes(old)
+        episode.event_id: episode
+        for episode in (simulation_episodes(old) if old is not None else ())
     }
     for episode in simulation_episodes(trip):
         if episode != previous_episodes.get(episode.event_id):
@@ -88,7 +94,7 @@ def _trip_events(
     if trip.results is not None:
         previous_visits = (
             {visit.visit_id: visit for visit in old.results.stops.visits}
-            if old.results is not None
+            if old is not None and old.results is not None
             else {}
         )
         for visit in trip.results.stops.visits:
@@ -102,7 +108,7 @@ def _trip_events(
                         visit=RealtimeVisit.model_validate(visit, from_attributes=True),
                     ),
                 )
-    if trip.state != old.state:
+    if old is None or trip.state != old.state:
         yield TripUpdated(
             type="trip_updated",
             payload=TripUpdatedPayload(

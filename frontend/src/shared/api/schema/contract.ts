@@ -675,6 +675,11 @@ export interface components {
       bus_id: string;
       trip_id: string;
       plan_version: string;
+      /**
+       * @description Повторять кольцевой рейс до остановки прогона.
+       * @default false
+       */
+      repeat_forever: boolean;
     };
     Motion: {
       gps_interval_s: number;
@@ -818,6 +823,8 @@ export interface components {
       direction_id: string;
       plan_version: string;
       state: components["schemas"]["TripState"];
+      /** @description Номер круга при бесконечном повторе. */
+      lap?: number | null;
     };
     /**
      * @example {
