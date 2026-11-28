@@ -6,6 +6,7 @@ from app.core.di import SettingsProvider
 from app.core.encryptor import SecurityProvider
 from app.db.di import DatabaseProvider
 from app.modules.realtime.di import ModuleProvider as RealtimeModuleProvider
+from app.modules.trip_plans.di import ModuleProvider as TripPlanModuleProvider
 
 
 def make_container(*providers: Provider) -> AsyncContainer:
@@ -16,5 +17,6 @@ def make_container(*providers: Provider) -> AsyncContainer:
         CacheProvider(),
         DatabaseProvider(),
         RealtimeModuleProvider(),
+        TripPlanModuleProvider(),
         *providers,
     )
