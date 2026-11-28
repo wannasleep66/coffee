@@ -1,0 +1,20 @@
+from dishka import AsyncContainer, Provider, make_async_container
+from dishka.integrations.fastapi import FastapiProvider
+
+from app.core.cache import CacheProvider
+from app.core.di import SettingsProvider
+from app.core.encryptor import SecurityProvider
+from app.db.di import DatabaseProvider
+from app.modules.realtime.di import ModuleProvider as RealtimeModuleProvider
+
+
+def make_container(*providers: Provider) -> AsyncContainer:
+    return make_async_container(
+        FastapiProvider(),
+        SettingsProvider(),
+        SecurityProvider(),
+        CacheProvider(),
+        DatabaseProvider(),
+        RealtimeModuleProvider(),
+        *providers,
+    )

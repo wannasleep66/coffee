@@ -1,4 +1,4 @@
-# Graph Report - AppTemplate  (2026-11-28)
+# Graph Report - coffee  (2026-11-28)
 
 ## Corpus Check
 - Corpus is ~6,094 words - fits in a single context window. You may not need a graph.

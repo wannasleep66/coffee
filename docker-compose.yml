@@ -1,1 +1,73 @@
+name: coffee
 services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-coffee}
+      POSTGRES_USER: ${POSTGRES_USER:-coffee}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-coffee}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - coffee-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:56379:6379"
+  centrifugo:
+    image: centrifugo/centrifugo:v6
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.coffee-realtime.rule=Path(`/connection/websocket`)
+      - traefik.http.services.coffee-realtime.loadbalancer.server.port=8000
+    command: centrifugo -c /centrifugo/config.json
+    volumes:
+      - ./configs/centrifugo.json:/centrifugo/config.json:ro
+    environment:
+      CENTRIFUGO_HTTP_API_KEY: ${CENTRIFUGO_API_KEY:?Set CENTRIFUGO_API_KEY}
+      CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_TOKEN_SECRET:?Set CENTRIFUGO_TOKEN_SECRET}
+    ports:
+      - "127.0.0.1:18001:8000"
+  api:
+    build: .
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.coffee-api.rule=PathPrefix(`/api/`) || PathPrefix(`/docs`) || Path(`/openapi.json`) || Path(`/redoc`)
+      - traefik.http.services.coffee-api.loadbalancer.server.port=8000
+    environment:
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET}
+      APP_HOST: 0.0.0.0
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-coffee}
+      POSTGRES_USER: ${POSTGRES_USER:-coffee}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-coffee}
+      REDIS_URL: redis://redis:6379/0
+      CENTRIFUGO_API_URL: http://centrifugo:8000/api/
+      CENTRIFUGO_API_KEY: ${CENTRIFUGO_API_KEY}
+      CENTRIFUGO_TOKEN_SECRET: ${CENTRIFUGO_TOKEN_SECRET}
+    depends_on:
+      db:
+        condition: service_healthy
+  web:
+    build: ./frontend
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.coffee-web.rule=PathPrefix(`/`)
+      - traefik.http.routers.coffee-web.priority=1
+      - traefik.http.services.coffee-web.loadbalancer.server.port=80
+  proxy:
+    image: traefik:v3
+    command: ["--entrypoints.web.address=:80", "--providers.docker=true", "--providers.docker.exposedbydefault=false"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - "127.0.0.1:8000:80"
+    depends_on: [web, api, centrifugo]
+volumes:
+  coffee-data:
