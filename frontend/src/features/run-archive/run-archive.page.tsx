@@ -1,3 +1,4 @@
+import { QueryStatus } from "@/shared/ui/query-status";
 import { Alert, Button, Stack, Text, Title } from "@mantine/core";
 import { ArchiveEntry } from "./archive-entry";
 import { ArchiveSearch } from "./archive-search";
@@ -18,14 +19,13 @@ export function Component() {
           Проверьте параметры поиска и повторите запрос.
         </Alert>
       )}
-      {archive.pending && <Text role="status">Загружаем прогоны…</Text>}
-      {archive.error && (
-        <Alert color="red">
-          Не удалось загрузить архив.{" "}
-          <Button variant="subtle" onClick={() => void archive.reload()}>
-            Повторить
-          </Button>
-        </Alert>
+      {!archive.invalid && (
+        <QueryStatus
+          query={archive.query}
+          source="Архив"
+          loading="Загружаем прогоны…"
+          failure="Не удалось загрузить архив."
+        />
       )}
       {archive.items?.map((run) => (
         <ArchiveEntry key={run.run_id} run={run} />

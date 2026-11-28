@@ -1,3 +1,4 @@
+import { QueryStatus } from "@/shared/ui/query-status";
 import { Alert, Anchor, Button, Card, Stack, Text, Title } from "@mantine/core";
 import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -50,16 +51,13 @@ export function Component() {
       {!parsed.success && (
         <Alert color="red">Проверьте параметры поиска.</Alert>
       )}
-      {parsed.success && result.isPending && (
-        <Text role="status">Загружаем сводку…</Text>
-      )}
-      {parsed.success && result.isError && (
-        <Alert color="red">
-          Не удалось загрузить сводку.{" "}
-          <Button variant="subtle" onClick={() => void result.refetch()}>
-            Повторить
-          </Button>
-        </Alert>
+      {parsed.success && (
+        <QueryStatus
+          query={result}
+          source="Аналитика"
+          loading="Загружаем сводку…"
+          failure="Не удалось загрузить сводку."
+        />
       )}
       {selected && (
         <TripAnalytics

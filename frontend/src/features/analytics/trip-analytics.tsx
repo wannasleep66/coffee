@@ -1,4 +1,5 @@
-import { Alert, Anchor, Button, Modal, Stack, Text } from "@mantine/core";
+import { QueryStatus } from "@/shared/ui/query-status";
+import { Anchor, Modal, Stack, Text } from "@mantine/core";
 import { Link } from "react-router-dom";
 import { rqClient } from "@/shared/api/instance";
 import type { RunSchemas } from "@/shared/api/schema";
@@ -46,25 +47,19 @@ export function TripAnalytics({
         >
           Открыть отчёт по рейсу
         </Anchor>
-        {comparison.isPending && <Text role="status">Загружаем сверку…</Text>}
-        {comparison.isError && (
-          <Alert color="red">
-            Не удалось загрузить сверку.{" "}
-            <Button variant="subtle" onClick={() => void comparison.refetch()}>
-              Повторить
-            </Button>
-          </Alert>
-        )}
+        <QueryStatus
+          query={comparison}
+          source="Сверка"
+          loading="Загружаем сверку…"
+          failure="Не удалось загрузить сверку."
+        />
         {comparison.data && <TripComparison data={comparison.data} />}
-        {series.isPending && <Text role="status">Загружаем графики…</Text>}
-        {series.isError && (
-          <Alert color="red">
-            Не удалось загрузить графики.{" "}
-            <Button variant="subtle" onClick={() => void series.refetch()}>
-              Повторить
-            </Button>
-          </Alert>
-        )}
+        <QueryStatus
+          query={series}
+          source="Графики"
+          loading="Загружаем графики…"
+          failure="Не удалось загрузить графики."
+        />
         {series.data && (
           <>
             <DistanceChart chart={series.data} />

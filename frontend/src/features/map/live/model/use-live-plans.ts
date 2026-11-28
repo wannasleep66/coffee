@@ -6,9 +6,7 @@ import type { RunSchemas } from "@/shared/api/schema";
 import type { Bus } from "../domain/live-run";
 
 type Plan = RunSchemas["PlanSnapshot"];
-function collectPlans(
-  results: Pick<UseQueryResult<Plan>, "data" | "isError">[],
-) {
+function collectPlans(results: UseQueryResult<Plan, unknown>[]) {
   const plans = results.flatMap(({ data }) => (data ? [data] : []));
   const geometry: MultiLineString = {
     type: "MultiLineString",
@@ -36,7 +34,15 @@ function collectPlans(
     geometry,
     stops,
     markers,
-    failed: results.some((result) => result.isError),
+    reads: results.map(
+      ({ data, dataUpdatedAt, isFetching, isError, refetch }) => ({
+        data,
+        dataUpdatedAt,
+        isFetching,
+        isError,
+        refetch,
+      }),
+    ),
   };
 }
 

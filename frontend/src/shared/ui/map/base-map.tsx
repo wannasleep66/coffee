@@ -14,6 +14,8 @@ type BaseMapProps = Pick<
   | "interactiveLayerIds"
   | "onClick"
   | "onMoveEnd"
+  | "styleDiffing"
+  | "onRender"
   | "onError"
 > & {
   mapStyle: NonNullable<MapProps["mapStyle"]>;
@@ -23,7 +25,7 @@ type BaseMapProps = Pick<
 
 export function BaseMap({ children, ...props }: BaseMapProps) {
   return (
-    <Map {...props} styleDiffing={false}>
+    <Map styleDiffing={false} {...props}>
       <NavigationControl position="top-right" showCompass={false} />
       {children}
     </Map>

@@ -2,6 +2,9 @@ import { useState } from "react";
 import { Link, matchPath, Outlet, useLocation } from "react-router-dom";
 import { MapWidget } from "@/features/map";
 import { routes } from "@/shared/model/routes";
+import { QueryClientProvider } from "./providers/query";
+import { useOnline } from "@/shared/model/use-online";
+import { offlineIcon } from "@/shared/ui/query-status";
 import classes from "./map-shell.module.css";
 
 const sections = [
@@ -40,6 +43,7 @@ const sections = [
 ];
 
 export function MapShell() {
+  const online = useOnline();
   const { pathname, search } = useLocation();
   const active = sections.find((section) =>
     section.paths.some((path) => matchPath(path, pathname)),
@@ -70,6 +74,15 @@ export function MapShell() {
         ))}
       </nav>
       <aside className={classes.Panel} aria-label={active.label}>
+        {!online && (
+          <div role="status" className={classes.Offline}>
+            <img src={offlineIcon} alt="" />
+            <div>
+              <strong>Нет интернета</strong>
+              <small>Автообновление при подключении</small>
+            </div>
+          </div>
+        )}
         <header className={classes.Header}>
           <h1>{active.label}</h1>
           <button
@@ -106,7 +119,9 @@ export function MapShell() {
               ))}
             </nav>
           )}
-          <Outlet />
+          <QueryClientProvider section={active.path}>
+            <Outlet />
+          </QueryClientProvider>
           <a className={classes.Docs} href="/docs">
             Документация API
           </a>

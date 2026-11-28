@@ -1,4 +1,5 @@
-import { Alert, Anchor, Button, Stack, Text, Title } from "@mantine/core";
+import { QueryStatus } from "@/shared/ui/query-status";
+import { Anchor, Stack, Text, Title } from "@mantine/core";
 import { Link, useParams } from "react-router-dom";
 import { rqClient } from "@/shared/api/instance";
 import type { RunSchemas } from "@/shared/api/schema";
@@ -35,15 +36,12 @@ export function Component() {
         К автобусу на карте
       </Anchor>
       <Title order={2}>Отчёт по рейсу {data?.trip_id}</Title>
-      {report.isPending && <Text role="status">Загружаем отчёт…</Text>}
-      {report.isError && (
-        <Alert color="red" role="alert">
-          Отчёт пока недоступен.{" "}
-          <Button variant="subtle" onClick={() => void report.refetch()}>
-            Повторить
-          </Button>
-        </Alert>
-      )}
+      <QueryStatus
+        query={report}
+        source="Отчёт"
+        loading="Загружаем отчёт…"
+        failure="Отчёт пока недоступен."
+      />
       {data && (
         <>
           <Text>

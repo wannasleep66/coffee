@@ -84,8 +84,10 @@ export function useRunScenario() {
         ? plan.data.visits
         : [];
     let visitProblem: string | undefined;
-    if (plan?.isPending) visitProblem = "Загружаем посещения рейса…";
-    else if (plan?.isError)
+    if (plan?.isPaused && !plan.data)
+      visitProblem = "Нет снимка посещений рейса.";
+    else if (plan?.isPending) visitProblem = "Загружаем посещения рейса…";
+    else if (plan?.isError && !plan.data)
       visitProblem = "Не удалось загрузить посещения рейса.";
     else if (
       plan?.data &&
@@ -103,8 +105,11 @@ export function useRunScenario() {
       ...bus,
       visits,
       events,
-      retryVisits:
-        plan && visitProblem && !plan.isPending ? plan.refetch : undefined,
+      plan,
+      refreshVersion:
+        plan?.data && plan.data.plan_version !== bus.assignment.plan_version
+          ? plan.refetch
+          : undefined,
     };
   });
   const assignments = buses.map(({ assignment }) => ({

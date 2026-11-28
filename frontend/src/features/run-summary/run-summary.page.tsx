@@ -1,13 +1,5 @@
-import {
-  Alert,
-  Anchor,
-  Button,
-  Paper,
-  SimpleGrid,
-  Stack,
-  Text,
-  Title,
-} from "@mantine/core";
+import { QueryStatus } from "@/shared/ui/query-status";
+import { Anchor, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
 import { Link, useParams } from "react-router-dom";
 import { RunExport } from "@/features/run-export";
 import { rqClient } from "@/shared/api/instance";
@@ -63,15 +55,12 @@ export function Component() {
       <Anchor component={Link} to={routes.liveFor(runId)}>
         Карта прогона
       </Anchor>
-      {live.isPending && <Text role="status">Загружаем сводку…</Text>}
-      {live.isError && (
-        <Alert color="red" role="alert">
-          Не удалось загрузить сводку.{" "}
-          <Button variant="subtle" onClick={() => void live.refetch()}>
-            Повторить
-          </Button>
-        </Alert>
-      )}
+      <QueryStatus
+        query={live}
+        source="Сводка"
+        loading="Загружаем сводку…"
+        failure="Не удалось загрузить сводку."
+      />
       {snapshot && (
         <>
           <Text>

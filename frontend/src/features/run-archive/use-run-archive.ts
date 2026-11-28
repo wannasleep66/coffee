@@ -66,10 +66,8 @@ export function useRunArchive() {
     filters,
     cursor,
     items: parsed.success ? result.data?.items : undefined,
-    pending: parsed.success && result.isPending,
+    query: result,
     invalid: !parsed.success,
-    error: result.isError,
-    reload: result.refetch,
     search,
     hasNext: parsed.success && Boolean(result.data?.next_cursor),
     next() {

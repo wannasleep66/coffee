@@ -27,8 +27,7 @@ export function useRoutePlan() {
     query.error &&
     "code" in query.error &&
     query.error.code === "direction_not_found";
-  const plan =
-    directionId !== undefined && !missingDirection ? query.data : undefined;
+  const plan = directionId !== undefined ? query.data : undefined;
   const { selection, select, mapProps } = useMapSelection(
     plan && showStops ? { [stopLayerId]: plan.markers.features } : {},
   );
@@ -59,7 +58,6 @@ export function useRoutePlan() {
   }
 
   function refreshCatalog() {
-    selectRoute(null);
     void catalog.refetch();
   }
 

@@ -1,3 +1,4 @@
+import { QueryStatus } from "@/shared/ui/query-status";
 import {
   Alert,
   Anchor,
@@ -54,6 +55,7 @@ export function ManageRun({
             )}
             {model.canStop || model.stopping ? (
               <Button
+                disabled={!model.online}
                 color="red"
                 loading={model.stopping}
                 onClick={() => void model.finishRun()}
@@ -61,14 +63,14 @@ export function ManageRun({
                 Остановить прогон
               </Button>
             ) : null}
-            {model.statusError && (
-              <Alert color="red" role="alert">
-                {model.statusError}{" "}
-                <Button variant="subtle" onClick={() => void model.refresh()}>
-                  Обновить состояние
-                </Button>
-              </Alert>
-            )}
+            <QueryStatus
+              query={model.status}
+              source="Текущий прогон"
+              loading="Загружаем состояние прогона…"
+              failure={
+                model.statusError ?? "Не удалось загрузить состояние прогона."
+              }
+            />
           </Stack>
         </Fieldset>
       )}

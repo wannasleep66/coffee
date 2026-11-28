@@ -1,3 +1,4 @@
+import { QueryStatus } from "@/shared/ui/query-status";
 import { Alert, Anchor, Button, Card, Stack, Text } from "@mantine/core";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -87,17 +88,12 @@ export function ArchiveEntry({ run }: { run: RunSchemas["RunSummary"] }) {
         </Button>
         {open && (
           <>
-            {detail.isPending && (
-              <Text role="status">Загружаем подробности…</Text>
-            )}
-            {detail.isError && (
-              <Alert color="red">
-                Не удалось загрузить подробности.{" "}
-                <Button variant="subtle" onClick={() => void detail.refetch()}>
-                  Повторить
-                </Button>
-              </Alert>
-            )}
+            <QueryStatus
+              query={detail}
+              source="Подробности прогона"
+              loading="Загружаем подробности…"
+              failure="Не удалось загрузить подробности."
+            />
             {detail.data && (
               <>
                 <Text fw={600}>Правила проверки</Text>
@@ -146,7 +142,11 @@ export function ArchiveEntry({ run }: { run: RunSchemas["RunSummary"] }) {
         {repeat.unavailable ? (
           <Text size="sm">{repeat.unavailable}</Text>
         ) : (
-          <Button loading={repeat.pending} onClick={repeat.repeat}>
+          <Button
+            disabled={!repeat.online}
+            loading={repeat.pending}
+            onClick={repeat.repeat}
+          >
             Повторить симуляцию
           </Button>
         )}

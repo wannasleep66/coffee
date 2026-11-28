@@ -1,5 +1,6 @@
+import { QueryStatus } from "@/shared/ui/query-status";
 import { useState } from "react";
-import { Alert, Anchor, Button, Stack, Text } from "@mantine/core";
+import { Alert, Anchor, Stack, Text } from "@mantine/core";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { FeedConnection, LiveTraffic, RunPicker, useLiveRun } from "./live";
 import { readMapLink, routes, type MapLink } from "@/shared/model/routes";
@@ -21,7 +22,15 @@ function RunFeed({
   connect: (token: string) => void;
 }) {
   const location = useLocation();
-  const { run, error, connected, refresh, subscription } = useLiveRun(runId);
+  const {
+    run,
+    dataUpdatedAt,
+    fetching,
+    error,
+    connected,
+    refresh,
+    subscription,
+  } = useLiveRun(runId);
   // Recorded datasets remain available when the live feed or map history is offline.
   const detail = rqClient.useQuery(
     "get",
@@ -46,13 +55,25 @@ function RunFeed({
       {run?.state === "running" && (
         <FeedConnection connected={connected} connect={connect} />
       )}
-      {error && (
-        <Alert color="red" role="alert">
-          {error}{" "}
-          <Button variant="subtle" onClick={refresh}>
-            Повторить
-          </Button>
-        </Alert>
+      <QueryStatus
+        source="Эфир"
+        loading="Загружаем эфир…"
+        failure={error ?? "Не удалось обновить эфир."}
+        query={{
+          data: run,
+          dataUpdatedAt,
+          isFetching: fetching,
+          isError: Boolean(error),
+          refetch: refresh,
+        }}
+      />
+      {error && !run && (
+        <QueryStatus
+          query={detail}
+          source="Назначения прогона"
+          loading="Загружаем назначения…"
+          failure="Не удалось загрузить назначения."
+        />
       )}
       {assignments && (
         <RunExport
@@ -65,7 +86,7 @@ function RunFeed({
           }
         />
       )}
-      {!run && !error && <Text role="status">Загружаем эфир…</Text>}
+
       {run && (
         <>
           {run.state !== "running" && (

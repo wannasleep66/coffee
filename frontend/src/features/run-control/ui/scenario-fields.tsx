@@ -1,3 +1,4 @@
+import { QueryStatus } from "@/shared/ui/query-status";
 import {
   Button,
   Checkbox,
@@ -193,8 +194,16 @@ export function ScenarioFields({ bus, model }: { bus: Bus; model: Scenario }) {
           </Stack>
         </Fieldset>
       ))}
-      {bus.retryVisits && (
-        <Button variant="subtle" onClick={() => void bus.retryVisits?.()}>
+      {bus.plan && (
+        <QueryStatus
+          query={bus.plan}
+          source="Посещения рейса"
+          loading="Загружаем посещения рейса…"
+          failure="Не удалось загрузить посещения рейса."
+        />
+      )}
+      {bus.refreshVersion && (
+        <Button variant="subtle" onClick={() => void bus.refreshVersion?.()}>
           Загрузить посещения ещё раз
         </Button>
       )}

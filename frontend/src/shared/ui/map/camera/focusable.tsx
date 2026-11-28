@@ -9,9 +9,9 @@ export function Focusable({
   children,
 }: PropsWithChildren<{ target: FocusTarget | null }>) {
   const { current: map } = useMap();
+  const geometry = target?.geometry;
   useEffect(() => {
-    if (!map || !target) return;
-    const geometry = target.geometry;
+    if (!map || !geometry) return;
     if (geometry.type === "Point") {
       const [lng, lat] = geometry.coordinates;
       map.flyTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 15) });
@@ -40,6 +40,6 @@ export function Focusable({
       canvas.clientHeight / 8,
     );
     map.fitBounds([southwest, northeast], { padding, maxZoom: 16 });
-  }, [map, target]);
+  }, [map, geometry]);
   return children;
 }

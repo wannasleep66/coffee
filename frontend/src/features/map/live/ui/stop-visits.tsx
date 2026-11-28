@@ -1,3 +1,4 @@
+import { QueryStatus } from "@/shared/ui/query-status";
 import {
   Badge,
   Button,
@@ -58,15 +59,12 @@ export function StopVisits({
           </Button>
         </Group>
         <Text size="sm">Проезды за весь прогон · {stop.timezone}</Text>
-        {visits.isPending && <Text role="status">Загружаем проезды…</Text>}
-        {visits.isError && (
-          <Group>
-            <Text role="alert">Не удалось загрузить проезды.</Text>
-            <Button variant="subtle" onClick={() => void visits.refetch()}>
-              Повторить
-            </Button>
-          </Group>
-        )}
+        <QueryStatus
+          query={visits}
+          source="Проезды остановки"
+          loading="Загружаем проезды…"
+          failure="Не удалось загрузить проезды."
+        />
         {visits.data?.length === 0 && (
           <Text>Проездов на этой остановке пока нет.</Text>
         )}

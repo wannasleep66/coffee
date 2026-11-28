@@ -1,3 +1,4 @@
+import { QueryStatus } from "@/shared/ui/query-status";
 import { Button, Group, Select, Text } from "@mantine/core";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { fetchClient } from "@/shared/api/instance";
@@ -47,18 +48,13 @@ export function RunPicker({
           Ещё прогоны
         </Button>
       )}
-      {runs.isPending && <Text role="status">Загружаем прогоны…</Text>}
-      {runs.isError && (
-        <Group>
-          <Text role="alert">Список прогонов недоступен.</Text>
-          <Button variant="subtle" onClick={() => void runs.refetch()}>
-            Повторить
-          </Button>
-        </Group>
-      )}
-      {runs.isSuccess && !ids.size && (
-        <Text>Сейчас нет активных прогонов.</Text>
-      )}
+      <QueryStatus
+        query={runs}
+        source="Активные прогоны"
+        loading="Загружаем прогоны…"
+        failure="Список прогонов недоступен."
+      />
+      {runs.data && !ids.size && <Text>Сейчас нет активных прогонов.</Text>}
     </Group>
   );
 }

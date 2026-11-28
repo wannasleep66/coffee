@@ -1,8 +1,15 @@
 import { Alert, Button, Menu } from "@mantine/core";
 import { useViewportSize } from "@mantine/hooks";
-import { type PropsWithChildren, useState } from "react";
+import {
+  type PropsWithChildren,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+} from "react";
 import { BaseMap } from "@/shared/ui/map";
 import { MapLayerContext, type MapLayerProps } from "../model/map-layers";
+import { neutralStyle } from "../model/basemaps";
 import classes from "./map-widget.module.css";
 
 const basemaps = [
@@ -32,10 +39,28 @@ export function MapWidget({ children }: PropsWithChildren) {
   const { width, height } = useViewportSize();
   const mobile = width <= 700;
   const [basemap, setBasemap] = useState<Basemap>(basemaps[0]);
-  const [error, setError] = useState<string>();
+  const [mapError, setMapError] = useState<string>();
+  const [tiles, setTiles] = useState<{ style: string; retrying: boolean }>();
+  const styleKey = basemap.id;
+  const failed = tiles?.style === styleKey;
+  const neutral = useMemo(
+    () => neutralStyle(basemap.id === "dark"),
+    [basemap.id],
+  );
+  function retryTiles() {
+    setTiles({ style: styleKey, retrying: true });
+  }
+  const reconnect = useEffectEvent(() => {
+    if (failed) retryTiles();
+  });
+  useEffect(() => {
+    const handleOnline = () => reconnect();
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
+  }, []);
   function selectBasemap(next: Basemap) {
     if (basemap.id === next.id) return;
-    setError(undefined);
+    setTiles(undefined);
     setBasemap(next);
   }
   return (
@@ -51,14 +76,44 @@ export function MapWidget({ children }: PropsWithChildren) {
           }}
           attributionControl={false}
           initialViewState={initialView}
-          mapStyle={basemap.style}
-          onError={(event) =>
-            setError(
-              event.target
-                ? "Не удалось загрузить данные карты. Попробуйте другую подложку."
-                : "Не удалось запустить карту. Проверьте поддержку WebGL в браузере.",
-            )
+          mapStyle={failed && !tiles.retrying ? neutral : basemap.style}
+          styleDiffing={failed && tiles.retrying}
+          onRender={
+            failed && tiles.retrying
+              ? ({ target }) => {
+                  if (
+                    target.isStyleLoaded() &&
+                    target.areTilesLoaded() &&
+                    !target.getLayer("offline-background")
+                  )
+                    setTiles(undefined);
+                }
+              : undefined
           }
+          onError={(event) => {
+            if (!event.target) {
+              setMapError(
+                "Не удалось запустить карту. Проверьте поддержку WebGL в браузере.",
+              );
+              return;
+            }
+            const source =
+              "sourceId" in event && typeof event.sourceId === "string"
+                ? event.target.getSource(event.sourceId)
+                : undefined;
+            if (source?.type === "geojson" || (failed && !tiles.retrying))
+              return;
+            // Style and glyph requests may fail before MapLibre has a source ID.
+            if (
+              source ||
+              !event.target.getStyle()?.layers.length ||
+              /fetch|network|load failed|ajax|https?:/i.test(
+                event.error.message,
+              )
+            ) {
+              setTiles({ style: styleKey, retrying: false });
+            }
+          }}
         />
       </section>
       <div className={classes.Basemap}>
@@ -93,16 +148,24 @@ export function MapWidget({ children }: PropsWithChildren) {
           </Menu.Dropdown>
         </Menu>
       </div>
-      {error && (
+      {(mapError || failed) && (
         <Alert
           className={classes.Error}
-          color="red"
-          role="alert"
-          withCloseButton
-          closeButtonLabel="Закрыть"
-          onClose={() => setError(undefined)}
+          color={mapError ? "red" : "gray"}
+          role="status"
         >
-          {error}
+          {mapError ?? "Картографическая подложка недоступна."}
+          {!mapError && (
+            <Button
+              ms="xs"
+              size="compact-xs"
+              variant="subtle"
+              loading={tiles?.retrying}
+              onClick={retryTiles}
+            >
+              Повторить загрузку подложки
+            </Button>
+          )}
         </Alert>
       )}
       <MapLayerContext.Provider value={setLayers}>

@@ -1,3 +1,4 @@
+import { useOnline } from "@/shared/model/use-online";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { rqClient } from "@/shared/api/instance";
@@ -13,6 +14,7 @@ import { useRunScenario } from "./use-run-scenario";
 
 const storageKey = "coffee.managed-run";
 export function useManageRun() {
+  const online = useOnline();
   const scenario = useRunScenario();
   const [rules, setRules] = useState(defaultRules);
   const [motion, setMotion] = useState(defaultMotion);
@@ -50,9 +52,10 @@ export function useManageRun() {
     status.error &&
     "code" in status.error &&
     status.error.code === "run_not_found";
-  const run = missing ? undefined : (status.data ?? accepted);
+  const run = status.data ?? (missing ? undefined : accepted);
   const active = run?.state === "running" || Boolean(runId && !run && !missing);
-  const canStart = !active && !problem && !create.pending && !stop.isPending;
+  const canStart =
+    online && !active && !problem && !create.pending && !stop.isPending;
   const canStop = run?.state === "running" && !stop.isPending;
   async function startRun() {
     if (!canStart) return;
@@ -64,7 +67,7 @@ export function useManageRun() {
     }
   }
   async function finishRun() {
-    if (!runId || !canStop || stopping.current) return;
+    if (!online || !runId || !canStop || stopping.current) return;
     stopping.current = true;
     try {
       const stopped = await stop.mutateAsync({
@@ -82,6 +85,8 @@ export function useManageRun() {
   }
   const error = stop.error ?? create.error;
   return {
+    online,
+    status,
     scenario,
     rules,
     setRules,
@@ -100,6 +105,5 @@ export function useManageRun() {
     finishRun,
     error: error && commandError(error),
     statusError: status.error && commandError(status.error),
-    refresh: status.refetch,
   };
 }

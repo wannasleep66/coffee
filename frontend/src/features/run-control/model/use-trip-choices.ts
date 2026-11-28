@@ -52,6 +52,9 @@ export function useTripChoices() {
     ]);
   }
   return {
+    catalog,
+    directions,
+    plans,
     trips,
     selectedTrip,
     assignTrip,

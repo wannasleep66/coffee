@@ -1,3 +1,4 @@
+import { useOnline } from "@/shared/model/use-online";
 import { useState } from "react";
 import {
   assignmentReady,
@@ -12,7 +13,9 @@ export function useTrackImport() {
   const [rules, setRules] = useState(defaultRules);
   const [file, setFile] = useState<File | null>(null);
   const create = useCreateRun();
-  const ready = assignmentReady(assignment) && file !== null && !create.pending;
+  const online = useOnline();
+  const ready =
+    online && assignmentReady(assignment) && file !== null && !create.pending;
   async function importTrack() {
     if (!ready) return;
     const run = await create.submit({

@@ -1,3 +1,4 @@
+import { QueryStatus } from "@/shared/ui/query-status";
 import { useState } from "react";
 import {
   Anchor,
@@ -58,6 +59,12 @@ export function BusList({
   }
   return (
     <>
+      <QueryStatus
+        query={catalog}
+        source="Названия маршрутов"
+        loading="Загружаем названия маршрутов…"
+        failure="Названия маршрутов недоступны."
+      />
       <TextInput
         type="search"
         label="Найти автобус, маршрут или рейс"

@@ -12,7 +12,7 @@ export function useTripSchedule(
     plan.trips.length === 1
       ? plan.trips[0]
       : plan.trips.find((item) => item.id === choice);
-  const { data, error, isError, isPending, refetch } = rqClient.useQuery(
+  const query = rqClient.useQuery(
     "get",
     "/api/trips/{trip_id}/plan",
     {
@@ -20,6 +20,7 @@ export function useTripSchedule(
     },
     { enabled: Boolean(trip) },
   );
+  const { data, error, refetch } = query;
   const missing = error && "code" in error && error.code === "trip_not_found";
   const mismatch =
     !!data &&
@@ -32,23 +33,21 @@ export function useTripSchedule(
   }, [missing, mismatch, refreshDirection, refetch, trip?.id, plan.version]);
 
   const times = useMemo(() => {
-    if (trip && data && !mismatch && !isError)
+    if (trip && data && !mismatch)
       return readSchedule(data.schedule, trip.departure, plan.timezone);
-  }, [trip, data, mismatch, isError, plan.timezone]);
+  }, [trip, data, mismatch, plan.timezone]);
 
   function refresh() {
-    if (missing) selectTrip(null);
-    void refreshDirection();
+    if (missing || mismatch) void refreshDirection();
     void refetch();
   }
   return {
     trip,
     selectTrip,
     times,
-    loading: !!trip && isPending,
+    query,
     missing,
     mismatch,
-    isError,
     refresh,
   };
 }

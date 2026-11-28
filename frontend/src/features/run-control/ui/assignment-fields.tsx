@@ -1,3 +1,4 @@
+import { QueryStatus } from "@/shared/ui/query-status";
 import { Button, Select, Stack, Text, TextInput } from "@mantine/core";
 import type { Assignment } from "../domain/settings";
 import type { useTripChoices } from "../model/use-trip-choices";
@@ -6,12 +7,25 @@ type Catalog = ReturnType<typeof useTripChoices>;
 export function CatalogStatus({ catalog }: { catalog: Catalog }) {
   return (
     <>
-      {catalog.loading && <Text role="status">Загружаем рейсы…</Text>}
-      {catalog.failed && (
-        <Text role="alert" c="red">
-          Не удалось загрузить каталог рейсов полностью.
-        </Text>
-      )}
+      <QueryStatus
+        query={catalog.catalog}
+        source="Каталог рейсов"
+        loading="Загружаем рейсы…"
+        failure="Не удалось загрузить каталог рейсов."
+      />
+      {catalog.plans.map((query, i) => (
+        <QueryStatus
+          key={catalog.directions[i].direction_id}
+          source={
+            catalog.directions[i].routeName +
+            " · " +
+            catalog.directions[i].to_stop_name
+          }
+          query={query}
+          loading="Загружаем направление…"
+          failure="Не удалось загрузить направление."
+        />
+      ))}
       {!catalog.failed && !catalog.loading && !catalog.trips.length && (
         <Text>В каталоге пока нет рейсов.</Text>
       )}

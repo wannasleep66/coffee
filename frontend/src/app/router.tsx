@@ -1,6 +1,7 @@
+import { SectionPage } from "./section-page";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
-import { RoutePlan } from "@/features/map";
 import { routes } from "@/shared/model/routes";
+import { RoutePlan } from "@/features/map";
 import App from "./app";
 import { MapShell } from "./map-shell";
 
@@ -15,28 +16,66 @@ const router = createBrowserRouter([
           { index: true, element: <RoutePlan /> },
           {
             path: routes.overview,
-            lazy: () => import("@/features/run-summary/overview.page"),
+            element: (
+              <SectionPage
+                name="Сводка"
+                load={() => import("@/features/run-summary/overview.page")}
+              />
+            ),
           },
-          { path: routes.live, lazy: () => import("@/features/map/live.page") },
+          {
+            path: routes.live,
+            element: (
+              <SectionPage
+                name="Эфир"
+                load={() => import("@/features/map/live.page")}
+              />
+            ),
+          },
           {
             path: routes.runControl,
-            lazy: () => import("@/features/run-control/run-control.page"),
+            element: (
+              <SectionPage
+                name="Управление прогонами"
+                load={() => import("@/features/run-control/run-control.page")}
+              />
+            ),
           },
           {
             path: routes.archive,
-            lazy: () => import("@/features/run-archive/run-archive.page"),
+            element: (
+              <SectionPage
+                name="Архив"
+                load={() => import("@/features/run-archive/run-archive.page")}
+              />
+            ),
           },
           {
             path: routes.analytics,
-            lazy: () => import("@/features/analytics/analytics.page"),
+            element: (
+              <SectionPage
+                name="Аналитика"
+                load={() => import("@/features/analytics/analytics.page")}
+              />
+            ),
           },
           {
             path: routes.summary,
-            lazy: () => import("@/features/run-summary/run-summary.page"),
+            element: (
+              <SectionPage
+                name="Сводка прогона"
+                load={() => import("@/features/run-summary/run-summary.page")}
+              />
+            ),
           },
           {
             path: routes.tripReport,
-            lazy: () => import("@/features/trip-report/trip-report.page"),
+            element: (
+              <SectionPage
+                name="Отчёт"
+                load={() => import("@/features/trip-report/trip-report.page")}
+              />
+            ),
           },
         ],
       },

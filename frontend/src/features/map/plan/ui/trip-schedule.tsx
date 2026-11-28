@@ -1,3 +1,4 @@
+import { QueryStatus } from "@/shared/ui/query-status";
 import {
   Alert,
   Button,
@@ -30,16 +31,8 @@ export function TripSchedule({
   toggleStops,
   selectVisit,
 }: TripScheduleProps) {
-  const {
-    trip,
-    selectTrip,
-    times,
-    loading,
-    missing,
-    mismatch,
-    isError,
-    refresh,
-  } = useTripSchedule(plan, refreshDirection);
+  const { trip, selectTrip, times, query, missing, mismatch, refresh } =
+    useTripSchedule(plan, refreshDirection);
   return (
     <Stack
       gap="sm"
@@ -61,16 +54,27 @@ export function TripSchedule({
       ) : (
         <Text>У направления нет рейсов.</Text>
       )}
-      {loading && <Text role="status">Загружаем расписание…</Text>}
-      {(isError || mismatch) && (
+      {trip && (
+        <QueryStatus
+          query={query}
+          source="Расписание"
+          loading="Загружаем расписание…"
+          failure={
+            missing
+              ? "Рейс больше недоступен."
+              : "Не удалось загрузить расписание."
+          }
+          retry={refresh}
+          retryLabel={
+            missing ? "Обновить список рейсов" : "Обновить расписание"
+          }
+        />
+      )}
+      {mismatch && (
         <Alert color="orange" role="alert">
-          {missing
-            ? "Рейс больше недоступен."
-            : mismatch
-              ? "Версии расписания и направления расходятся."
-              : "Не удалось загрузить расписание."}
+          Версии расписания и направления расходятся.
           <Button variant="subtle" onClick={refresh}>
-            {missing ? "Обновить список рейсов" : "Обновить расписание"}
+            Обновить расписание
           </Button>
         </Alert>
       )}

@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import {
+  onlineManager,
+  skipToken,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { updateStopVisit } from "./use-stop-visits";
 import { loadRun } from "../api/load-run";
 import { applyEvent, type LiveRun } from "../domain/live-run";
@@ -13,14 +18,20 @@ type Feed = {
 
 export function useLiveRun(runId: string) {
   const queries = useQueryClient();
-  const [run, setRun] = useState<LiveRun>();
+  const snapshot = useQuery<LiveRun>({
+    queryKey: ["live-recording", runId],
+    queryFn: skipToken,
+    structuralSharing: false,
+  });
+  const [fetching, setFetching] = useState(false);
   const [error, setError] = useState<string>();
   const [connected, setConnected] = useState(false);
   const feed = useRef<Feed | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    let current: LiveRun | undefined;
+    const key = ["live-recording", runId];
+    let current = queries.getQueryData<LiveRun>(key);
     let pending: LiveEvent[] = [];
     let historySnapshot: Pick<LiveRun, "at" | "revision"> | undefined;
     let loading = false;
@@ -30,8 +41,10 @@ export function useLiveRun(runId: string) {
 
     async function refresh(full: boolean) {
       if (full) needsFullSync = true;
-      if (loading || controller.signal.aborted) return;
+      if (loading || controller.signal.aborted || !onlineManager.isOnline())
+        return;
       loading = true;
+      setFetching(true);
       const baseline = needsFullSync ? undefined : current;
       needsFullSync = false;
       try {
@@ -59,7 +72,7 @@ export function useLiveRun(runId: string) {
           }
           current = updated;
         }
-        setRun(current);
+        queries.setQueryData(key, current);
         setError(undefined);
       } catch (failure) {
         if (controller.signal.aborted) return;
@@ -71,6 +84,7 @@ export function useLiveRun(runId: string) {
         );
       } finally {
         loading = false;
+        if (!controller.signal.aborted) setFetching(false);
         if (retrySoon) {
           retrySoon = false;
           void refresh(true);
@@ -95,7 +109,7 @@ export function useLiveRun(runId: string) {
         const updated = applyEvent(baseline, message);
         if (updated) {
           current = updated;
-          setRun(updated);
+          queries.setQueryData(key, updated);
           return;
         }
       }
@@ -115,6 +129,12 @@ export function useLiveRun(runId: string) {
       refresh: () => void refresh(true),
     };
     void refresh(true);
+    const unsubscribe = onlineManager.subscribe((online) => {
+      if (online) {
+        if (loading) retrySoon = true;
+        else void refresh(true);
+      }
+    });
     const timer = window.setInterval(() => {
       // Quality samples and detector gaps arrive through history, even in realtime.
       const pollingLiveRun = !socket && current?.state === "running";
@@ -126,6 +146,7 @@ export function useLiveRun(runId: string) {
         void refresh(needsFullSync);
     }, 5000);
     return () => {
+      unsubscribe();
       controller.abort();
       window.clearInterval(timer);
       feed.current = null;
@@ -133,7 +154,9 @@ export function useLiveRun(runId: string) {
   }, [queries, runId]);
 
   return {
-    run,
+    run: snapshot.data,
+    dataUpdatedAt: snapshot.dataUpdatedAt,
+    fetching,
     error,
     connected,
     refresh: () => feed.current?.refresh(),

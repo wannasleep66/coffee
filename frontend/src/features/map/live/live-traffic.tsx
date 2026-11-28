@@ -1,5 +1,6 @@
+import { QueryStatus } from "@/shared/ui/query-status";
 import { useState } from "react";
-import { Alert, Stack, Select, Text } from "@mantine/core";
+import { Alert, Stack, Select } from "@mantine/core";
 import { BusList } from "./ui/buses";
 import { MapLayers } from "../ui/map-layers";
 import type { MapLink } from "@/shared/model/routes";
@@ -150,9 +151,15 @@ export function LiveTraffic({
           timezone={timezone}
         />
       </Stack>
-      {plans.failed && (
-        <Text role="alert">Часть плановых трасс недоступна.</Text>
-      )}
+      {plans.reads.map((query, index) => (
+        <QueryStatus
+          key={index}
+          query={query}
+          source={query.data?.direction_id ?? "Плановая трасса"}
+          loading="Загружаем плановую трассу…"
+          failure="Плановая трасса недоступна."
+        />
+      ))}
     </Stack>
   );
 }
