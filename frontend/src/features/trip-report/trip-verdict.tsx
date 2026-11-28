@@ -20,8 +20,12 @@ function ruleValue(value: number | boolean) {
 export function TripVerdict({
   decision,
   state,
-}: Pick<RunSchemas["Report"], "decision" | "state">) {
+}: {
+  decision: RunSchemas["Decision"] | null;
+  state?: RunSchemas["TripState"];
+}) {
   if (!decision) {
+    if (!state) return <Text>Вердикт пока недоступен.</Text>;
     if (state === "interrupted")
       return <Text>Рейс прерван. Вердикт не вынесен.</Text>;
     if (state === "failed")

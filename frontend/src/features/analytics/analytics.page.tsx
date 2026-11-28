@@ -1,9 +1,12 @@
 import { Alert, Anchor, Button, Card, Stack, Text, Title } from "@mantine/core";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { rqClient } from "@/shared/api/instance";
+import type { RunSchemas } from "@/shared/api/schema";
 import { routes } from "@/shared/model/routes";
 import { AnalyticsFilters } from "./analytics-filters";
+import { TripAnalytics } from "./trip-analytics";
 
 const identifier = z
   .string()
@@ -18,6 +21,9 @@ const filters = z.object({
 const verdicts = { pass: "Зачёт", fail: "Незачёт" };
 
 export function Component() {
+  const [selected, setSelected] = useState<RunSchemas["AnalyticsTrip"] | null>(
+    null,
+  );
   const [params, setParams] = useSearchParams();
   const values: Record<string, string> = {};
   params.forEach((value, key) => {
@@ -54,6 +60,9 @@ export function Component() {
           </Button>
         </Alert>
       )}
+      {selected && (
+        <TripAnalytics trip={selected} close={() => setSelected(null)} />
+      )}
       {data && (
         <>
           <Title order={3}>Сводка</Title>
@@ -88,6 +97,9 @@ export function Component() {
               <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
                 Прогон {trip.run_id}
               </Text>
+              <Button variant="light" mt="xs" onClick={() => setSelected(trip)}>
+                Сверка и графики
+              </Button>
             </Card>
           ))}
           {nextCursor && (

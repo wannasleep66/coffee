@@ -1582,7 +1582,7 @@ def diverted_track(catalog_plan: Response) -> str:
     return json.dumps(points)
 
 
-def test_analytics_links_each_execution_of_same_plan_to_its_report(
+def test_analytics_links_each_execution_to_its_report_comparison_and_charts(
     import_client: ImportClient, scheduled_track: str, diverted_track: str
 ) -> None:
     client = import_client.http
@@ -1601,9 +1601,20 @@ def test_analytics_links_each_execution_of_same_plan_to_its_report(
         run_id, run_trip_id = trip["run_id"], trip["run_trip_id"]
         filtered = client.get("/api/analytics", params={**filters, "run_id": run_id})
         assert filtered.json()["trips"] == [trip]
-        report = client.get(f"/api/runs/{run_id}/trips/{run_trip_id}/report")
-        assert report.status_code == 200
-        assert report.json()["decision"]["verdict"] == trip["verdict"]
+        trip_url = f"/api/runs/{run_id}/trips/{run_trip_id}"
+        report = client.get(f"{trip_url}/report")
+        comparison = client.get(f"{trip_url}/comparison")
+        series = client.get(f"{trip_url}/series")
+        assert report.status_code == comparison.status_code == series.status_code == 200
+        decision = report.json()["decision"]
+        assert decision["verdict"] == trip["verdict"]
+        assert comparison.json()["observed"] == decision
+        assert comparison.json()["available"] is False
+        chart = series.json()
+        assert chart["route_tolerance_m"] == report.json()["rules"]["route_tolerance_m"]
+        assert chart["visits"] == report.json()["stops"]["visits"]
+        assert len(chart["episodes"]) == trip["deviations"]
+        assert chart["distances"]
 
 
 def test_import_explains_deviations_schedule_violation_and_stop_coverage(
