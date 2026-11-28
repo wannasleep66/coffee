@@ -2,6 +2,7 @@ import { Alert, Anchor, Button, Stack, Text, Title } from "@mantine/core";
 import { Link, useParams } from "react-router-dom";
 import { rqClient } from "@/shared/api/instance";
 import { routes } from "@/shared/model/routes";
+import { StopVisits } from "./stop-visits";
 
 export function Component() {
   const { runId = "", runTripId = "" } = useParams();
@@ -43,6 +44,7 @@ export function Component() {
                 : "Рейс не зачтён"
               : "Вердикт ещё не вынесен"}
           </Text>
+          <StopVisits stops={data.stops} />
           <Title order={3}>Сходы с маршрута</Title>
           {data.episodes.length === 0 && <Text>Сходов не обнаружено.</Text>}
           {data.episodes.map((episode) => (
