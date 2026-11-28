@@ -1,131 +1,217 @@
-import { QueryStatus } from "@/shared/ui/query-status";
 import { useState } from "react";
-import {
-  Anchor,
-  Badge,
-  Button,
-  Group,
-  Paper,
-  Stack,
-  Text,
-  TextInput,
-  Title,
-} from "@mantine/core";
+import { Button, NativeSelect, TextInput } from "@mantine/core";
 import { Link } from "react-router-dom";
 import { routes } from "@/shared/model/routes";
-import { rqClient } from "@/shared/api/instance";
 import type { Bus } from "../../domain/live-run";
-import { speed, connection } from "./bus-labels";
-import { BusCard } from "./bus-card";
+import type { RunSchemas } from "@/shared/api/schema";
+import { connection } from "./bus-labels";
+import { rightIcon } from "../assets";
+import classes from "../../live-traffic.module.css";
 
 export function BusList({
   buses,
-  selected,
+  plans,
+  names,
+  routeId,
+  busFilter,
+  filterRoute,
+  filterBus,
   select,
-  showTripState,
-  timezone,
-  following,
-  toggleFollowing,
+  selectStop,
+  searching,
+  setSearching,
+  eventTrips,
 }: {
   buses: Bus[];
-  selected?: Bus;
+  plans: RunSchemas["PlanSnapshot"][];
+  names: Map<string, string>;
+  routeId: string | null;
+  busFilter: string | null;
+  filterRoute: (id: string | null) => void;
+  filterBus: (id: string | null) => void;
   select: (bus: Bus) => void;
-  showTripState: boolean;
-  timezone?: string;
-  following: boolean;
-  toggleFollowing: () => void;
+  selectStop: (id: string) => void;
+  searching: boolean;
+  setSearching: (value: boolean) => void;
+  eventTrips: Set<string>;
 }) {
-  const [search, setSearch] = useState("");
-  const catalog = rqClient.useQuery("get", "/api/routes");
-  const names = new Map(
-    catalog.data?.map((route) => [route.route_id, route.name]),
-  );
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLocaleLowerCase("ru");
+  const match = (...values: string[]) =>
+    values.some((value) => value.toLocaleLowerCase("ru").includes(needle));
   const routeName = (id: string) => names.get(id) ?? id;
-  const needle = search.trim().toLocaleLowerCase();
-  const groups = new Map<string, Bus[]>();
-  for (const bus of buses) {
-    const fields = [
-      bus.bus_id,
-      bus.route_id,
-      routeName(bus.route_id),
-      bus.trip_id,
-      bus.run_trip_id,
-    ];
-    if (!fields.some((field) => field.toLocaleLowerCase().includes(needle)))
-      continue;
-    const group = groups.get(bus.route_id);
-    if (group) group.push(bus);
-    else groups.set(bus.route_id, [bus]);
+  const routeIds = [...new Set(buses.map((bus) => bus.route_id))];
+  const routeBuses = buses.filter(
+    (bus) => !routeId || bus.route_id === routeId,
+  );
+  const endpoints = (id: string) => {
+    const plan = plans.find((p) => p.route_id === id);
+    const first = plan?.visits[0],
+      last = plan?.visits.at(-1);
+    if (!first || !last) return "";
+    return first.stop_id === last.stop_id
+      ? first.stop_name + " · кольцевой"
+      : first.stop_name + " → " + last.stop_name;
+  };
+  const matchingRoutes = routeIds.filter((id) =>
+    match("Маршрут " + routeName(id), id, endpoints(id)),
+  );
+  const matchingBuses = searching
+    ? buses.filter((bus) =>
+        match(
+          bus.bus_id,
+          bus.run_trip_id,
+          bus.trip_id,
+          routeName(bus.route_id),
+        ),
+      )
+    : routeBuses.filter((bus) => !busFilter || bus.run_trip_id === busFilter);
+  const stops = new Map<string, { name: string; routes: Set<string> }>();
+  for (const plan of plans)
+    for (const stop of plan.stops) {
+      const entry = stops.get(stop.stop_id) ?? {
+        name: stop.name,
+        routes: new Set<string>(),
+      };
+      entry.routes.add(plan.route_id);
+      stops.set(stop.stop_id, entry);
+    }
+  const matchingStops = [...stops].filter(([id, stop]) =>
+    match(stop.name, id, ...[...stop.routes].map(routeName)),
+  );
+  function finish(action: () => void) {
+    setQuery("");
+    setSearching(false);
+    action();
+  }
+  function row(
+    label: string,
+    detail: string,
+    action: () => void,
+    tone?: string,
+  ) {
+    return (
+      <button type="button" className={classes.Row} onClick={action}>
+        {tone && <i data-tone={tone} />}
+        <span>
+          <strong>{label}</strong>
+          <small>{detail}</small>
+        </span>
+        <img alt="" src={rightIcon} />
+      </button>
+    );
   }
   return (
     <>
-      <QueryStatus
-        query={catalog}
-        source="Названия маршрутов"
-        loading="Загружаем названия маршрутов…"
-        failure="Названия маршрутов недоступны."
-      />
       <TextInput
         type="search"
-        label="Найти автобус, маршрут или рейс"
-        value={search}
-        onChange={(event) => setSearch(event.currentTarget.value)}
+        aria-label="Поиск на карте"
+        placeholder="Поиск автобуса или остановки"
+        value={searching ? query : ""}
+        onFocus={() => setSearching(true)}
+        onChange={(event) => setQuery(event.currentTarget.value)}
+        classNames={{ input: classes.Search }}
       />
-      {buses.length === 0 && <Text>В прогоне пока нет автобусов.</Text>}
-      {buses.length > 0 && groups.size === 0 && (
-        <Text>По вашему запросу ничего не найдено.</Text>
+      {searching ? (
+        <>
+          <h2>Маршруты · {matchingRoutes.length}</h2>
+          {matchingRoutes.map((id) => (
+            <div key={id}>
+              {row(
+                "Маршрут " + routeName(id),
+                (endpoints(id) ? endpoints(id) + " · " : "") +
+                  "Автобусов на маршруте · " +
+                  buses.filter((bus) => bus.route_id === id).length,
+                () => finish(() => filterRoute(id)),
+              )}
+            </div>
+          ))}
+        </>
+      ) : (
+        <div className={classes.Filters}>
+          <NativeSelect
+            aria-label="Фильтр маршрута"
+            value={routeId ?? ""}
+            onChange={(e) => filterRoute(e.currentTarget.value || null)}
+            data={[
+              { value: "", label: "Все маршруты" },
+              ...routeIds.map((id) => ({
+                value: id,
+                label: "Маршрут " + routeName(id),
+              })),
+            ]}
+          />
+          <NativeSelect
+            aria-label="Фильтр автобуса"
+            value={busFilter ?? ""}
+            onChange={(e) => filterBus(e.currentTarget.value || null)}
+            data={[
+              { value: "", label: "Все автобусы" },
+              ...routeBuses.map((bus) => ({
+                value: bus.run_trip_id,
+                label: bus.bus_id + " · " + bus.trip_id,
+              })),
+            ]}
+          />
+        </div>
       )}
-      {selected && (
-        <BusCard
-          bus={selected}
-          routeName={routeName(selected.route_id)}
-          timezone={timezone}
-          showTripState={showTripState}
-          following={following}
-          toggleFollowing={toggleFollowing}
-        />
+      <h2>
+        {searching
+          ? "Автобусы · " + matchingBuses.length
+          : routeId
+            ? "Маршрут " + routeName(routeId)
+            : "На карте"}
+      </h2>
+      {matchingBuses.map((bus) => {
+        const deviation = eventTrips.has(bus.run_trip_id);
+        const label = deviation ? "Сход с трассы" : connection[bus.connection];
+        return (
+          <div key={bus.run_trip_id}>
+            {row(
+              "Автобус " + bus.bus_id,
+              label + " · маршрут " + routeName(bus.route_id),
+              () => finish(() => select(bus)),
+              deviation
+                ? "deviation"
+                : bus.connection === "lost"
+                  ? "gap"
+                  : "normal",
+            )}
+            {!searching && routeId && (
+              <Button
+                component={Link}
+                to={routes.reportFor(bus.run_id, bus.run_trip_id)}
+                variant="subtle"
+                size="compact-xs"
+              >
+                Отчёт по рейсу {bus.trip_id}
+              </Button>
+            )}
+          </div>
+        );
+      })}
+      {!searching && !matchingBuses.length && (
+        <p>Автобусов на карте пока нет.</p>
       )}
-      {[...groups].map(([routeId, buses]) => (
-        <Paper
-          withBorder
-          p="sm"
-          component="section"
-          key={routeId}
-          aria-label={"Маршрут " + routeName(routeId)}
-        >
-          <Stack gap="xs">
-            <Title order={3}>Маршрут {routeName(routeId)}</Title>
-            {buses.map((bus) => (
-              <Group key={bus.run_trip_id} gap="xs">
-                <Button
-                  variant={
-                    selected?.run_trip_id === bus.run_trip_id
-                      ? "light"
-                      : "subtle"
-                  }
-                  aria-pressed={selected?.run_trip_id === bus.run_trip_id}
-                  onClick={() => select(bus)}
-                >
-                  {bus.bus_id} · {bus.trip_id}
-                </Button>
-                <Badge color={bus.connection === "lost" ? "yellow" : "gray"}>
-                  {connection[bus.connection]}
-                </Badge>
-                <Text size="sm">{speed(bus)}</Text>
-                <Anchor
-                  component={Link}
-                  aria-label={
-                    "Отчёт по рейсу " + bus.trip_id + " автобуса " + bus.bus_id
-                  }
-                  to={routes.reportFor(bus.run_id, bus.run_trip_id)}
-                >
-                  Отчёт
-                </Anchor>
-              </Group>
-            ))}
-          </Stack>
-        </Paper>
-      ))}
+      {searching && (
+        <>
+          <h2>Остановки · {matchingStops.length}</h2>
+          {matchingStops.map(([id, stop]) => (
+            <div key={id}>
+              {row(
+                stop.name,
+                "На маршруте " + [...stop.routes].map(routeName).join(", "),
+                () => finish(() => selectStop(id)),
+              )}
+            </div>
+          ))}
+          {!matchingBuses.length &&
+            !matchingRoutes.length &&
+            !matchingStops.length && (
+              <p>По вашему запросу ничего не найдено.</p>
+            )}
+        </>
+      )}
     </>
   );
 }

@@ -9,6 +9,7 @@ export function useTripChoices() {
       route.directions.map((direction) => ({
         ...direction,
         routeName: route.name,
+        routeId: route.route_id,
       })),
     ) ?? [];
   const plans = useQueries({

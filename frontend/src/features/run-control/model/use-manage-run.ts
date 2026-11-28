@@ -1,29 +1,31 @@
 import { useOnline } from "@/shared/model/use-online";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { rqClient } from "@/shared/api/instance";
-import {
-  defaultMotion,
-  defaultRules,
-  settingsProblem,
-  type Simulation,
-} from "../domain/settings";
+import { settingsProblem } from "../domain/settings";
 import { commandError } from "./command-error";
 import { useCreateRun } from "./use-create-run";
-import { useRunScenario } from "./use-run-scenario";
+import { useRunScenario, type RepeatSource } from "./use-run-scenario";
 
 const storageKey = "coffee.managed-run";
-export function useManageRun() {
+export function useManageRun(source?: RepeatSource) {
   const online = useOnline();
-  const scenario = useRunScenario();
-  const [rules, setRules] = useState(defaultRules);
-  const [motion, setMotion] = useState(defaultMotion);
-  const [randomEvents, setRandomEvents] = useState(true);
-  const [runId, setRunId] = useState(
+  const scenario = useRunScenario(source);
+  const [knownId, setRunId] = useState(
     () => sessionStorage.getItem(storageKey)?.trim() || null,
   );
+  const activeRuns = rqClient.useQuery(
+    "get",
+    "/api/runs",
+    {
+      params: { query: { state: "running", limit: 1 } },
+    },
+    { refetchInterval: 5000 },
+  );
+  const runId = activeRuns.data?.items[0]?.run_id ?? knownId;
   const client = useQueryClient();
   const create = useCreateRun();
+  const [invalidCopy, setInvalidCopy] = useState(false);
   const accepted =
     create.created?.run_id === runId ? create.created : undefined;
   const path = "/api/runs/{run_id}";
@@ -38,16 +40,10 @@ export function useManageRun() {
         (query.state.data ?? accepted)?.state === "running" ? 2000 : false,
     },
   );
-  const stop = rqClient.useMutation("patch", path, { retry: false });
-  const stopping = useRef(false);
-  const settings: Simulation = {
-    assignments: scenario.assignments,
-    motion,
-    rules,
-    scenario: scenario.scenario,
-    random_events: randomEvents,
-  };
-  const problem = settingsProblem(settings) ?? scenario.problem;
+  const settings = scenario.settings;
+  const problem =
+    settingsProblem(settings) ??
+    (scenario.unchanged ? undefined : scenario.problem);
   const missing =
     status.error &&
     "code" in status.error &&
@@ -55,55 +51,47 @@ export function useManageRun() {
   const run = status.data ?? (missing ? undefined : accepted);
   const active = run?.state === "running" || Boolean(runId && !run && !missing);
   const canStart =
-    online && !active && !problem && !create.pending && !stop.isPending;
-  const canStop = run?.state === "running" && !stop.isPending;
+    online &&
+    activeRuns.isSuccess &&
+    !activeRuns.data.items.length &&
+    !active &&
+    !problem &&
+    !create.pending;
+  const canStop = run?.state === "running";
   async function startRun() {
     if (!canStart) return;
-    stop.reset();
-    const created = await create.submit(settings);
+    setInvalidCopy(false);
+    const created = await create.submit(
+      source && scenario.unchanged
+        ? { source_run_id: source.run_id }
+        : settings,
+    );
+    if (source && created?.run_id === source.run_id) {
+      setInvalidCopy(true);
+      return;
+    }
     if (created) {
       setRunId(created.run_id);
       sessionStorage.setItem(storageKey, created.run_id);
+      await client.invalidateQueries({ queryKey: ["get", "/api/runs"] });
+      return created;
     }
   }
-  async function finishRun() {
-    if (!online || !runId || !canStop || stopping.current) return;
-    stopping.current = true;
-    try {
-      const stopped = await stop.mutateAsync({
-        params,
-        body: { state: "stopped" },
-      });
-      const { queryKey } = rqClient.queryOptions("get", path, { params });
-      await client.cancelQueries({ queryKey, exact: true });
-      client.setQueryData(queryKey, stopped);
-    } catch {
-      await status.refetch();
-    } finally {
-      stopping.current = false;
-    }
-  }
-  const error = stop.error ?? create.error;
   return {
     online,
     status,
     scenario,
-    rules,
-    setRules,
-    motion,
-    setMotion,
-    randomEvents,
-    setRandomEvents,
+    activeRuns,
     problem,
     canStart,
     canStop,
     starting: create.pending,
-    stopping: stop.isPending,
     run,
     runId,
     startRun,
-    finishRun,
-    error: error && commandError(error),
+    error: invalidCopy
+      ? "Сервер вернул исходный прогон. Повторите запуск."
+      : create.error && commandError(create.error),
     statusError: status.error && commandError(status.error),
   };
 }

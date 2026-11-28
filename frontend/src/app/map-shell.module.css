@@ -3,7 +3,7 @@
   position: absolute;
   background: var(--mantine-color-body);
   color: var(--mantine-color-text);
-  border: 1px solid var(--mantine-color-gray-3);
+  border: 1px solid var(--mantine-color-default-border);
   border-radius: 16px;
   box-shadow: 0 4px 20px rgb(27 42 54 / 10%);
 }
@@ -22,9 +22,9 @@
   width: 44px;
   height: 44px;
   margin: 4px 0 8px;
-  border: 1px solid #d4e2ed;
+  border: 1px solid var(--mantine-color-default-border);
   border-radius: 12px;
-  color: #0873d3;
+  color: var(--mantine-color-blue-light-color);
 }
 .Navigation a {
   display: flex;
@@ -36,11 +36,11 @@
   font-size: 12px;
   font-weight: 600;
   border-radius: 10px;
-  color: var(--mantine-color-gray-7);
+  color: var(--mantine-color-dimmed);
   text-decoration: none;
 }
 .Navigation svg,
-.Header svg {
+.PanelToggle svg {
   width: 21px;
   height: 21px;
   fill: none;
@@ -50,17 +50,17 @@
   stroke-linejoin: round;
 }
 .Navigation a:hover,
-.Header button:hover {
-  background: var(--mantine-color-gray-1);
+.PanelToggle:hover {
+  background: var(--mantine-color-default-hover);
 }
 .Navigation a[aria-current] {
-  color: var(--mantine-color-blue-9);
-  background: var(--mantine-color-blue-0);
+  color: var(--mantine-color-blue-light-color);
+  background: var(--mantine-color-blue-light);
 }
 .Panel {
   inset: 20px auto auto 108px;
   width: min(360px, 44vw);
-  max-height: calc(100% - 32px);
+  max-height: calc(100% - 80px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -77,7 +77,7 @@
   font-size: 26px;
   letter-spacing: -0.6px;
 }
-.Header button {
+.PanelToggle {
   display: grid;
   place-items: center;
   width: 40px;
@@ -99,7 +99,7 @@
   gap: 4px;
   padding: 4px;
   margin-bottom: 20px;
-  background: var(--mantine-color-gray-1);
+  background: var(--mantine-color-default-hover);
   border-radius: 10px;
 }
 .Modes a {
@@ -108,12 +108,12 @@
   padding: 6px;
   font-size: 14px;
   font-weight: 550;
-  color: var(--mantine-color-gray-7);
+  color: var(--mantine-color-dimmed);
   text-decoration: none;
   border-radius: 7px;
 }
 .Modes a[aria-current] {
-  color: var(--mantine-color-black);
+  color: var(--mantine-color-text);
   background: var(--mantine-color-body);
   box-shadow: 0 1px 4px rgb(27 42 54 / 12%);
 }
@@ -121,7 +121,7 @@
   display: inline-block;
   margin-top: 20px;
   font-size: 12px;
-  color: var(--mantine-color-gray-7);
+  color: var(--mantine-color-dimmed);
 }
 @media (max-width: 700px) {
   .Navigation {
@@ -166,4 +166,78 @@
 .Offline small {
   display: block;
   color: var(--mantine-color-dimmed);
+}
+
+.Panel[data-plan] .Content,
+.Panel[data-report] .Content {
+  padding: 19px;
+}
+@media (min-width: 701px) {
+  .Panel[data-plan] {
+    width: min(369px, 44vw);
+  }
+  .Panel[data-plan]:has([data-direction-card]) {
+    width: min(410px, 44vw);
+  }
+}
+
+.Panel[data-live] .Content {
+  padding: 18px;
+}
+@media (min-width: 701px) {
+  .Panel[data-live] {
+    width: min(369px, 44vw);
+  }
+  .Panel[data-report] {
+    width: min(812px, calc(100% - 140px));
+  }
+}
+
+@media (min-width: 701px) {
+  body:has([data-playback-timeline]) .Panel {
+    max-height: calc(100% - 206px);
+  }
+}
+@media (max-width: 700px) {
+  body:has([data-playback-timeline]) .Panel {
+    bottom: calc(222px + env(safe-area-inset-bottom));
+    max-height: min(40dvh, calc(100% - 260px - env(safe-area-inset-bottom)));
+  }
+}
+
+@media (min-width: 701px) {
+  .Panel[data-draft] {
+    width: min(696px, calc(100vw - 365px));
+  }
+}
+
+.Panel[data-draft] .Content {
+  padding: 19px;
+}
+
+.Panel[data-summary] .Content,
+.Panel[data-archive] .Content {
+  padding: 18px;
+}
+@media (min-width: 701px) {
+  .Panel[data-archive="list"] {
+    width: min(610px, calc(100vw - 150px));
+  }
+  .Panel[data-archive="detail"] {
+    width: min(714px, 55vw);
+  }
+}
+
+.Panel[data-analytics] .Content {
+  padding: 19px;
+}
+@media (min-width: 701px) {
+  .Panel[data-analytics] {
+    width: min(840px, calc(100vw - 140px));
+  }
+}
+@media (max-width: 700px) {
+  .Panel[data-analytics] {
+    max-height: calc(100% - 250px - env(safe-area-inset-bottom));
+  }
 }

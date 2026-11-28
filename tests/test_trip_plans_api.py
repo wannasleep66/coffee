@@ -388,6 +388,16 @@ def test_run_keeps_motion_and_gps_scenarios_for_each_bus(
     saved = simulation_client.http.get(created.headers["Location"])
     assert saved.status_code == 200, saved.text
     assert saved.json()["settings"] == simulation_settings
+    location = created.headers["Location"]
+    _wait_for_run(simulation_client.http, location, "completed")
+    references = simulation_client.http.get(f"{location}/datasets/reference-events")
+    assert references.status_code == 200
+    recorded = {
+        (event["scenario_id"], event["bus_id"], event["kind"])
+        for event in references.json()
+    }
+    for event in saved.json()["settings"]["scenario"]:
+        assert (event["scenario_id"], event["bus_id"], event["kind"]) in recorded
 
 
 def test_simulation_stop_is_repeatable_and_keeps_recorded_plan(
@@ -1840,6 +1850,11 @@ def test_analytics_links_each_execution_to_its_report_comparison_and_charts(
         run_id, run_trip_id = trip["run_id"], trip["run_trip_id"]
         filtered = client.get("/api/analytics", params={**filters, "run_id": run_id})
         assert filtered.json()["trips"] == [trip]
+        totals = filtered.json()["totals"]
+        assert totals["completed"] == 1
+        assert totals["passed"] == int(trip["verdict"] == "pass")
+        assert totals["failed"] == int(trip["verdict"] == "fail")
+        assert totals["deviations"] == trip["deviations"]
         trip_url = f"/api/runs/{run_id}/trips/{run_trip_id}"
         report = client.get(f"{trip_url}/report")
         comparison = client.get(f"{trip_url}/comparison")
@@ -1874,6 +1889,20 @@ def test_import_explains_deviations_schedule_violation_and_stop_coverage(
     assert [episode["end_reason"] for episode in episodes] == ["returned", "returned"]
     assert all(episode["from_visit_id"] == "v7-start" for episode in episodes)
     assert all(episode["to_visit_id"] == "v7-stroitel" for episode in episodes)
+    # Report links open the same bus at two distinct positions in its recording.
+    history = client.get(
+        f"{location}/history",
+        params={"from": result["observed_from"], "to": result["observed_to"]},
+    )
+    assert history.status_code == 200
+    (track,) = history.json()["trips"]
+    assert track["run_trip_id"] == assignment["run_trip_id"]
+    first_point = datetime.fromisoformat(track["points"][0]["observed_at"])
+    assert first_point == datetime.fromisoformat(result["observed_from"])
+    assert first_point < datetime.fromisoformat(episodes[0]["started_at"])
+    assert [(e["event_id"], e["started_at"]) for e in track["episodes"]] == [
+        (e["event_id"], e["started_at"]) for e in episodes
+    ]
     stops = result["stops"]
     assert (stops["confirmed_count"], stops["planned_count"]) == (3, 5)
     assert stops["confirmed_fraction"] == 0.6

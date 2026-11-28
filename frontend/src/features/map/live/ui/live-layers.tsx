@@ -1,8 +1,12 @@
+import type { ExpressionSpecification } from "maplibre-gl";
 import { useMemo } from "react";
 import type { FeatureCollection, MultiLineString, Point } from "geojson";
+import { useMapColors } from "../../model/use-map-colors";
 import { GeoJsonLayer } from "@/shared/ui/map";
 import { trackFeatures, busFeatures } from "../domain/map-features";
-import type { LiveRun } from "../domain/live-run";
+import type { LiveRun, Track } from "../domain/live-run";
+
+import type { Interval } from "../domain/signal-gaps";
 
 export const stopLayer = "live-stops";
 export const busLayer = "live-buses";
@@ -13,6 +17,8 @@ export function LiveLayers({
   geometry,
   stops,
   stopId,
+  archivedTrack,
+  selectedGap,
 }: {
   run: LiveRun;
   selectedId: string | null;
@@ -20,11 +26,56 @@ export function LiveLayers({
   geometry: MultiLineString;
   stops: FeatureCollection<Point>;
   stopId: string | null;
+  archivedTrack?: Track;
+  selectedGap?: Interval;
 }) {
+  const colors = useMapColors();
   const { tracks, deviations, uncertain, marks, gaps } = useMemo(
     () => trackFeatures(run.tracks, run.maxGapMs),
     [run.tracks, run.maxGapMs],
   );
+  const trackColor: string | ExpressionSpecification =
+    run.buses.length > 1
+      ? [
+          "to-color",
+          [
+            "at",
+            ["%", ["get", "colorKey"], colors.buses.length],
+            ["literal", colors.buses],
+          ],
+        ]
+      : colors.track;
+  const archived = useMemo(() => {
+    if (!archivedTrack || !selectedId) return null;
+    const full = trackFeatures(
+      new Map([[selectedId, archivedTrack]]),
+      run.maxGapMs,
+    );
+    return {
+      deviations: {
+        ...full.deviations,
+        features: full.deviations.features.filter(
+          (f) => f.properties?.eventId === eventId,
+        ),
+      },
+      boundaries: {
+        ...full.marks,
+        features: full.marks.features.filter(
+          (f) => f.properties?.eventId === eventId,
+        ),
+      },
+      uncertain: {
+        ...full.uncertain,
+        features: full.uncertain.features.filter(
+          (f) =>
+            selectedGap &&
+            f.properties &&
+            f.properties.from <= selectedGap.to &&
+            f.properties.to >= selectedGap.from,
+        ),
+      },
+    };
+  }, [archivedTrack, eventId, selectedId, run.maxGapMs, selectedGap]);
   const buses = useMemo(() => busFeatures(run.buses), [run.buses]);
   return (
     <>
@@ -34,7 +85,7 @@ export function LiveLayers({
         data={geometry}
         paint={{
           "line-width": 7,
-          "line-color": "#1864ab",
+          "line-color": colors.plan,
           "line-opacity": 0.75,
         }}
       />
@@ -43,25 +94,58 @@ export function LiveLayers({
         type="line"
         data={tracks}
         layout={{ "line-join": "round", "line-cap": "round" }}
-        paint={{ "line-width": 3, "line-color": ["get", "color"] }}
+        paint={{ "line-width": 3, "line-color": trackColor }}
       />
       <GeoJsonLayer
         id="live-deviations"
         type="line"
         data={deviations}
         layout={{ "line-cap": "round", "line-join": "round" }}
-        paint={{ "line-color": "#c92a2a", "line-width": 5 }}
+        paint={{ "line-color": colors.deviation, "line-width": 5 }}
       />
+      {archived && (
+        <GeoJsonLayer
+          id="selected-recorded-deviation"
+          type="line"
+          data={archived.deviations}
+          paint={{ "line-color": colors.deviation, "line-width": 5 }}
+        />
+      )}
       <GeoJsonLayer
         id="live-uncertain-tracks"
         type="line"
         data={uncertain}
         paint={{
-          "line-color": "#e8aa00",
+          "line-color": colors.gap,
           "line-width": 4,
           "line-dasharray": [2, 1.5],
         }}
       />
+      {archived && (
+        <>
+          <GeoJsonLayer
+            id="selected-recorded-gap"
+            type="line"
+            data={archived.uncertain}
+            paint={{
+              "line-color": colors.gap,
+              "line-width": 4,
+              "line-dasharray": [2, 1.5],
+            }}
+          />
+          <GeoJsonLayer
+            id="selected-recorded-boundaries"
+            type="circle"
+            data={archived.boundaries}
+            paint={{
+              "circle-color": colors.deviation,
+              "circle-radius": 6,
+              "circle-stroke-color": colors.stop,
+              "circle-stroke-width": 4,
+            }}
+          />
+        </>
+      )}
       <GeoJsonLayer
         id="live-deviation-boundaries"
         type="circle"
@@ -80,10 +164,10 @@ export function LiveLayers({
           "circle-color": [
             "case",
             ["==", ["get", "kind"], "exit"],
-            "#c92a2a",
-            "#fff",
+            colors.deviation,
+            colors.stop,
           ],
-          "circle-stroke-color": "#c92a2a",
+          "circle-stroke-color": colors.deviation,
           "circle-stroke-width": 3,
         }}
       />
@@ -94,7 +178,7 @@ export function LiveLayers({
         paint={{
           "circle-radius": 4,
           "circle-color": "#ffd43b",
-          "circle-stroke-color": "#805500",
+          "circle-stroke-color": colors.gap,
           "circle-stroke-width": 1,
         }}
       />
@@ -107,11 +191,11 @@ export function LiveLayers({
           "circle-color": [
             "case",
             ["==", ["get", "id"], stopId ?? ""],
-            "#228be6",
-            "#fff",
+            colors.plan,
+            colors.stop,
           ],
           "circle-radius": ["case", ["==", ["get", "id"], stopId ?? ""], 9, 6],
-          "circle-stroke-color": "#1864ab",
+          "circle-stroke-color": colors.plan,
           "circle-stroke-width": 2,
         }}
       />
@@ -121,19 +205,14 @@ export function LiveLayers({
         data={buses}
         promoteId="id"
         paint={{
-          "circle-color": [
-            "case",
-            ["get", "lost"],
-            "#f5ba2c",
-            ["get", "color"],
-          ],
+          "circle-color": ["case", ["get", "lost"], colors.gap, trackColor],
           "circle-radius": [
             "case",
             ["==", ["get", "id"], selectedId ?? ""],
             11,
             7,
           ],
-          "circle-stroke-color": "#fff",
+          "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 2,
         }}
       />

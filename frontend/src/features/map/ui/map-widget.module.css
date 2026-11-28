@@ -3,16 +3,57 @@
   height: 100dvh;
   width: 100%;
   isolation: isolate;
+  background: var(--mantine-color-default-hover);
   overflow: hidden;
 }
 .Viewport {
   position: absolute;
   inset: 0;
 }
-.Basemap {
+.Legend {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  bottom: 18px;
+  left: 108px;
+  margin: 0;
+  padding: 7px 12px;
+  list-style: none;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  border: 1px solid var(--mantine-color-default-border);
+  box-shadow: 0 5px 18px rgb(23 38 55 / 10%);
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 16px;
+  pointer-events: none;
+}
+.Legend li {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.Legend span {
+  display: block;
+  width: 17px;
+  height: 3px;
+  border-radius: 2px;
+}
+.Viewport :global(.maplibregl-ctrl-group) {
+  background: var(--mantine-color-body);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.Viewport :global(.maplibregl-ctrl-group button) {
+  width: 44px;
+  height: 44px;
+}
+:global([data-mantine-color-scheme="dark"])
+  .Viewport
+  :global(.maplibregl-ctrl-icon) {
+  filter: invert(1);
 }
 .Viewport :global(.maplibregl-ctrl-top-right) {
   top: auto;
@@ -26,6 +67,31 @@
   max-width: min(24rem, 45vw);
 }
 @media (max-width: 700px) {
+  .Legend {
+    left: 12px;
+    top: clamp(70px, calc(50dvh - 124px), 260px);
+    bottom: auto;
+  }
+  .Legend span {
+    width: 11px;
+  }
+  .Viewport :global(.maplibregl-ctrl-bottom-right) {
+    bottom: auto;
+    right: 72px;
+    top: 70px;
+    left: 12px;
+  }
+  .Viewport :global(.maplibregl-ctrl-attrib.maplibregl-compact) {
+    float: left;
+    margin: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    background: var(--mantine-color-body);
+    color: var(--mantine-color-dimmed);
+  }
+  .Viewport :global(.maplibregl-ctrl-attrib a) {
+    color: inherit;
+  }
   .Viewport :global(.maplibregl-ctrl-top-right) {
     top: 60px;
     bottom: auto;
@@ -37,5 +103,12 @@
     right: auto;
     bottom: auto;
     max-width: calc(100% - 82px);
+  }
+}
+
+@media (max-width: 700px) {
+  .MapWidget[data-planning] .Viewport :global(.maplibregl-ctrl-bottom-right) {
+    top: auto;
+    bottom: calc(50dvh + 88px + env(safe-area-inset-bottom));
   }
 }

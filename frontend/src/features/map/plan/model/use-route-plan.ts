@@ -42,9 +42,7 @@ export function useRoutePlan() {
     const directions = catalog.data?.find(
       (item) => item.route_id === id,
     )?.directions;
-    selectDirection(
-      directions?.length === 1 ? directions[0].direction_id : null,
-    );
+    selectDirection(directions?.[0]?.direction_id ?? null);
   }
 
   function selectVisit(stopId: string) {
@@ -75,6 +73,7 @@ export function useRoutePlan() {
     toggleStops,
     selectVisit,
     selection,
+    closeStop: () => select(null),
     mapProps,
   };
 }

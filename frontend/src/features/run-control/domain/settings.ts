@@ -43,13 +43,16 @@ export function assignmentReady(assignment: Assignment) {
   );
 }
 
-export function settingsProblem({ assignments, rules, motion }: Simulation) {
+export function assignmentProblem(assignments: Assignment[]) {
   if (!assignments.length || !assignments.every(assignmentReady))
     return "Укажите автобус и рейс для каждого назначения.";
   if (
     new Set(assignments.map((a) => a.bus_id.trim())).size !== assignments.length
   )
     return "У каждого автобуса должен быть свой идентификатор.";
+}
+
+export function parameterProblem(motion: Motion, rules: Rules) {
   if (
     ![...Object.values(rules), ...Object.values(motion)].every(
       (value) =>
@@ -71,4 +74,11 @@ export function settingsProblem({ assignments, rules, motion }: Simulation) {
     return "Интервал GPS, скорость, ускорение, торможение, допуски расстояния и разрыв GPS должны быть больше нуля.";
   if (rules.min_confirmed_fraction > 1)
     return "Доля подтверждённых остановок должна быть от 0 до 1.";
+}
+
+export function settingsProblem(settings: Simulation) {
+  return (
+    assignmentProblem(settings.assignments) ??
+    parameterProblem(settings.motion, settings.rules)
+  );
 }

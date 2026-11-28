@@ -1,47 +1,92 @@
-import {
-  Button,
-  Group,
-  NativeSelect,
-  Paper,
-  Stack,
-  Text,
-  Title,
-} from "@mantine/core";
+import { Button, NativeSelect, Paper, Portal } from "@mantine/core";
+import { Link } from "react-router-dom";
+import { routes } from "@/shared/model/routes";
 import type { LiveRun } from "../domain/live-run";
 import type { usePlayback } from "../model/use-playback";
+import { pauseIcon, playIcon } from "./assets";
 import classes from "./timeline.module.css";
 
 export function Timeline({
   run,
   playback,
   timezone,
+  archiveId,
 }: {
   run: LiveRun;
   playback: ReturnType<typeof usePlayback>;
   timezone?: string;
+  archiveId?: string;
 }) {
   const { at, start, end, available, playing, live, speed, gaps } = playback;
   const time = new Intl.DateTimeFormat("ru-RU", {
     timeZone: timezone,
-    month: "2-digit",
-    day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
   });
   const duration = end - start;
-  const percent = (value: number) =>
-    Math.min(100, Math.max(0, ((value - start) * 100) / duration));
+  const percent = (v: number) =>
+    Math.min(100, Math.max(0, ((v - start) * 100) / duration));
   return (
-    <Paper component="section" aria-label="Таймлайн" withBorder p="sm">
-      <Stack gap="xs">
-        <Group justify="space-between">
-          <Title order={3}>Таймлайн</Title>
-          <Text>
-            {live ? "Эфир" : "Запись"} ·{" "}
-            <time dateTime={new Date(at).toISOString()}>{time.format(at)}</time>
-          </Text>
-        </Group>
+    <Portal>
+      <Paper
+        data-playback-timeline
+        component="section"
+        aria-label="Таймлайн"
+        withBorder
+        className={classes.Clock}
+      >
+        <header>
+          <button
+            className={classes.Play}
+            disabled={!available || (!live && duration <= 0)}
+            aria-label={live || playing ? "Пауза" : "Воспроизвести"}
+            onClick={playback.toggle}
+          >
+            <img src={live || playing ? pauseIcon : playIcon} alt="" />
+          </button>
+          <div>
+            <small>{live ? "Время симуляции" : "Время записи"}</small>
+            <strong>
+              <time dateTime={new Date(at).toISOString()}>
+                {time.format(at)}
+              </time>
+            </strong>
+          </div>
+          {live ? (
+            <b>Эфир</b>
+          ) : (
+            <NativeSelect
+              aria-label="Скорость воспроизведения"
+              size="xs"
+              value={speed}
+              data={[0.5, 1, 2, 4, 8].map((v) => ({
+                value: String(v),
+                label: v + "×",
+              }))}
+              onChange={(e) => playback.setSpeed(Number(e.currentTarget.value))}
+            />
+          )}
+          {archiveId && (
+            <Button
+              size="compact-xs"
+              variant="default"
+              component={Link}
+              to={routes.archiveFor(archiveId)}
+            >
+              В архив
+            </Button>
+          )}
+          {run.state === "running" && !live && (
+            <Button
+              size="compact-xs"
+              variant="default"
+              onClick={playback.goLive}
+            >
+              В эфир
+            </Button>
+          )}
+        </header>
         {available ? (
           <>
             <input
@@ -58,70 +103,46 @@ export function Timeline({
                 playback.seek(start + e.currentTarget.valueAsNumber * 1000)
               }
             />
-            {duration > 0 &&
-              gaps.map(({ bus, intervals }) => (
-                <div key={bus.run_trip_id}>
-                  <Text size="xs" c="dimmed">
-                    Потеря GPS · {bus.bus_id}
-                  </Text>
-                  <div className={classes.Gaps}>
-                    {intervals.map((gap) => {
-                      const from = Math.max(start, gap.from);
-                      const to = Math.min(end, gap.to);
-                      if (from >= to) return null;
-                      const label = `Потеря GPS · ${bus.bus_id} · ${time.format(from)} — ${time.format(to)}`;
-                      return (
-                        <button
-                          type="button"
-                          key={from}
-                          aria-label={label}
-                          title={label}
-                          style={{
-                            left: percent(from) + "%",
-                            width: percent(to) - percent(from) + "%",
-                          }}
-                          onClick={() => playback.seek((from + to) / 2)}
-                        />
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            <Group justify="space-between">
-              <Text size="xs">{time.format(start)}</Text>
-              <Text size="xs">{time.format(end)}</Text>
-            </Group>
-            <Group gap="xs">
-              <Button
-                variant="light"
-                disabled={duration <= 0}
-                onClick={playback.toggle}
-              >
-                {live || playing ? "Пауза" : "Воспроизвести"}
-              </Button>
-              <NativeSelect
-                aria-label="Скорость воспроизведения"
-                value={speed}
-                size="xs"
-                data={[0.5, 1, 2, 4, 8].map((value) => ({
-                  value: String(value),
-                  label: value + "×",
-                }))}
-                onChange={(event) =>
-                  playback.setSpeed(Number(event.currentTarget.value))
-                }
-              />
-              {run.state === "running" && !live && (
-                <Button variant="subtle" onClick={playback.goLive}>
-                  Вернуться в эфир
-                </Button>
-              )}
-            </Group>
+            {duration > 0 && gaps.length > 0 && (
+              <div className={classes.Gaps}>
+                {gaps.flatMap(({ bus, intervals }) =>
+                  intervals.map((gap) => {
+                    const from = Math.max(start, gap.from),
+                      to = Math.min(end, gap.to);
+                    if (from >= to) return null;
+                    const label =
+                      "Потеря GPS · " +
+                      bus.bus_id +
+                      " · " +
+                      time.format(from) +
+                      " – " +
+                      time.format(to);
+                    return (
+                      <button
+                        key={JSON.stringify([bus.run_trip_id, from])}
+                        aria-label={label}
+                        title={label}
+                        style={{
+                          left: percent(from) + "%",
+                          width: percent(to) - percent(from) + "%",
+                        }}
+                        onClick={() => playback.seek((from + to) / 2)}
+                      />
+                    );
+                  }),
+                )}
+              </div>
+            )}
+            <footer>
+              <time>{time.format(start)}</time>
+              {gaps.length > 0 && <span>Потеря GPS</span>}
+              <time>{time.format(end)}</time>
+            </footer>
           </>
         ) : (
-          <Text size="sm">Пока нет записи для просмотра.</Text>
+          <small>Пока нет записи для просмотра.</small>
         )}
-      </Stack>
-    </Paper>
+      </Paper>
+    </Portal>
   );
 }

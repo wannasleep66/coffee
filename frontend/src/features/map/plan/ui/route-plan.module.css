@@ -1,0 +1,194 @@
+.RoutePlan,
+.StopCard {
+  font-family: Roboto, Arial, sans-serif;
+  color: var(--mantine-color-text);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.RoutePlan:not([data-direction-card]) {
+  gap: 12px;
+}
+.RoutePlan h1,
+.RoutePlan h2,
+.RoutePlan p,
+.StopCard h2,
+.StopCard p {
+  margin: 0;
+}
+.RoutePlan h1 {
+  font-size: 23px;
+  line-height: 28px;
+}
+.RoutePlan h2,
+.StopCard h2 {
+  font-size: 16px;
+  line-height: 21px;
+}
+.Header {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+.Header > div {
+  flex: 1;
+  min-width: 0;
+}
+.Header p,
+.Note {
+  font-size: 13px;
+  color: var(--mantine-color-dimmed);
+}
+.Header p {
+  margin-top: 3px;
+}
+.RoutePlan .Back,
+.StopCard .Back,
+.Choices button {
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 8px;
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-blue-light-color);
+  padding: 6px 15px;
+  font:
+    400 13px/20px Roboto,
+    Arial,
+    sans-serif;
+  height: auto;
+  min-height: 36px;
+  cursor: pointer;
+}
+.RoutePlan .Search,
+.RoutePlan .Row,
+.Note {
+  background: light-dark(#f3f6f8, #202e3c);
+  border-radius: 8px;
+}
+.RoutePlan .Search {
+  height: 40px;
+}
+.Note {
+  padding: 9px 12px;
+}
+.Choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.Choices button[aria-pressed="true"] {
+  background: #176ac0;
+  color: white;
+  border-color: transparent;
+}
+.Visits {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+.RoutePlan .Row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 11px;
+  text-align: left;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+.Row strong,
+.Row small {
+  display: block;
+}
+.Row strong {
+  font-size: 14px;
+  line-height: 19px;
+  font-weight: 550;
+}
+.Row small {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--mantine-color-dimmed);
+}
+.Row > [aria-hidden] {
+  font-size: 19px;
+  color: var(--mantine-color-dimmed);
+}
+.RoutePlan .Row:hover,
+.Choices button:not([aria-pressed="true"]):hover {
+  background: var(--mantine-color-default-hover);
+}
+.RoutePlan .Row[aria-pressed="true"] {
+  background: var(--mantine-color-blue-light);
+  color: var(--mantine-color-blue-light-color);
+}
+.Display {
+  font-size: 12px;
+  color: var(--mantine-color-dimmed);
+}
+.Display summary {
+  width: fit-content;
+  cursor: pointer;
+  padding: 4px 0;
+}
+.Display > div {
+  margin-top: 8px;
+}
+.Popup :global(.maplibregl-popup-tip) {
+  display: none;
+}
+.Popup :global(.maplibregl-popup-content) {
+  min-width: min(235px, 78vw);
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--mantine-color-default-border);
+  background: var(--mantine-color-body);
+  box-shadow: 0 5px 18px rgb(23 38 55 / 12%);
+}
+.StopCard {
+  max-height: min(34dvh, 280px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.StopCard small {
+  color: var(--mantine-color-dimmed);
+}
+.StopCard .Back {
+  align-self: flex-start;
+}
+
+.CardActions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+@media (max-width: 700px) {
+  .Popup :global(.maplibregl-popup-content) {
+    padding: 9px 12px;
+  }
+  .StopCard {
+    font-size: 13px;
+    line-height: 17px;
+    gap: 4px;
+    max-height: clamp(64px, calc(27.5dvh - 108px), 190px);
+  }
+  .CardActions {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 2px;
+  }
+  .CardActions .Back {
+    padding: 3px 10px;
+    min-height: 30px;
+  }
+}

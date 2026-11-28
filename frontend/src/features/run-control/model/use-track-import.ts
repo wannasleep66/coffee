@@ -1,5 +1,6 @@
 import { useOnline } from "@/shared/model/use-online";
-import { useState } from "react";
+import { trackFileProblem } from "../domain/track-file";
+import { useEffect, useState } from "react";
 import {
   assignmentReady,
   defaultRules,
@@ -12,10 +13,26 @@ export function useTrackImport() {
   const [assignment, setAssignment] = useState(() => emptyAssignment("bus-1"));
   const [rules, setRules] = useState(defaultRules);
   const [file, setFile] = useState<File | null>(null);
+  const [checked, setChecked] = useState<{ file: File; problem?: string }>();
+  useEffect(() => {
+    if (!file) return;
+    let current = true;
+    void trackFileProblem(file).then((problem) => {
+      if (current) setChecked({ file, problem });
+    });
+    return () => {
+      current = false;
+    };
+  }, [file]);
   const create = useCreateRun();
   const online = useOnline();
   const ready =
-    online && assignmentReady(assignment) && file !== null && !create.pending;
+    online &&
+    assignmentReady(assignment) &&
+    file !== null &&
+    checked?.file === file &&
+    !checked.problem &&
+    !create.pending;
   async function importTrack() {
     if (!ready) return;
     const run = await create.submit({
@@ -29,11 +46,21 @@ export function useTrackImport() {
   }
   return {
     assignment,
-    setAssignment,
+    setAssignment(next: typeof assignment) {
+      create.clearError();
+      setAssignment(next);
+    },
     rules,
-    setRules,
+    setRules(next: typeof rules) {
+      create.clearError();
+      setRules(next);
+    },
     file,
-    setFile,
+    setFile(next: File | null) {
+      create.clearError();
+      setFile(next);
+    },
+    fileProblem: checked?.file === file ? checked?.problem : undefined,
     ready,
     pending: create.pending,
     error: create.error && commandError(create.error),

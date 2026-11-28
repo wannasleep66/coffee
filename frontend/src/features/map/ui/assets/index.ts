@@ -1,0 +1,9 @@
+export { default as check } from "./check.svg";
+export { default as chevronDark } from "./chevron-dark.svg";
+export { default as chevronLight } from "./chevron-light.svg";
+export { default as layersDark } from "./layers-dark.svg";
+export { default as layersLight } from "./layers-light.svg";
+export { default as moon } from "./moon.svg";
+export { default as scheme } from "./scheme.svg";
+export { default as streets } from "./streets.svg";
+export { default as sun } from "./sun.svg";

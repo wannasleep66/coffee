@@ -1,31 +1,46 @@
-import { QueryStatus } from "@/shared/ui/query-status";
-import { Alert, Anchor, Button, Card, Stack, Text, Title } from "@mantine/core";
-import { useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import {
+  Alert,
+  Button,
+  Group,
+  Select,
+  Stack,
+  Text,
+  Title,
+} from "@mantine/core";
+import type { ReactNode } from "react";
+import { useOutletContext, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { rqClient } from "@/shared/api/instance";
-import type { RunSchemas } from "@/shared/api/schema";
-import { routes } from "@/shared/model/routes";
-import { AnalyticsFilters } from "./analytics-filters";
-import { TripAnalytics } from "./trip-analytics";
+import { QueryStatus } from "@/shared/ui/query-status";
+import { AnalyticsFilters } from "./ui/analytics-filters";
+import { TripAnalytics } from "./ui/trip-analytics";
+import { TripComparison } from "./ui/trip-comparison";
+import { info } from "./ui/assets";
+import classes from "./analytics.module.css";
 
-const identifier = z
+const id = z
   .string()
+  .trim()
   .min(1)
   .refine((value) => !value.includes("\0"));
 const filters = z.object({
-  run_id: identifier.optional(),
-  route_id: identifier.optional(),
-  bus_id: identifier.optional(),
-  cursor: z.string().min(1).optional(),
+  run_id: id.optional(),
+  route_id: id.optional(),
+  bus_id: id.optional(),
+  cursor: id.optional(),
 });
-const verdicts = { pass: "Зачёт", fail: "Незачёт" };
+const metrics = [
+  ["completed", "Завершено"],
+  ["passed", "С зачётом"],
+  ["failed", "С незачётом"],
+  ["deviations", "Сходы"],
+  ["matched", "Совпадения"],
+  ["missed", "Пропуски"],
+  ["false_positive", "Ложные срабатывания"],
+] as const;
 
 export function Component() {
-  const [selected, setSelected] = useState<RunSchemas["AnalyticsTrip"] | null>(
-    null,
-  );
-  const trigger = useRef<HTMLButtonElement>(null);
+  const { toggle } = useOutletContext<{ toggle: ReactNode }>();
   const [params, setParams] = useSearchParams();
   const values: Record<string, string> = {};
   params.forEach((value, key) => {
@@ -39,93 +54,167 @@ export function Component() {
     { enabled: parsed.success },
   );
   const data = parsed.success ? result.data : undefined;
-  const nextCursor = data?.next_cursor;
+  const execution = params.get("execution");
+  const trip = execution
+    ? data?.trips.find((t) => t.run_trip_id === execution)
+    : data?.trips[0];
+  function update(key: string, value: string | null) {
+    const next = new URLSearchParams(params);
+    if (value === null) next.delete(key);
+    else next.set(key, value);
+    if (key === "view" && value === "comparison" && trip)
+      next.set("execution", trip.run_trip_id);
+    if (key === "cursor") next.delete("execution");
+    setParams(next);
+  }
+  const comparing = !!trip && params.get("view") === "comparison";
   return (
-    <Stack>
-      <Title order={2}>Аналитика рейсов</Title>
-      <AnalyticsFilters
-        key={params.toString()}
-        params={params}
-        search={setParams}
-      />
-      {!parsed.success && (
-        <Alert color="red">Проверьте параметры поиска.</Alert>
+    <Stack gap="sm">
+      <Group justify="space-between" align="start" wrap="nowrap">
+        <div>
+          <Title order={1} size="h3">
+            {comparing ? "Сверка с эталоном" : "Аналитика"}
+          </Title>
+          <Text size="sm" c="dimmed">
+            {comparing
+              ? "Прогон " +
+                trip.run_id +
+                " · рейс " +
+                trip.trip_id +
+                " · автобус " +
+                trip.bus_id
+              : "Результаты и сверка с эталоном"}
+          </Text>
+        </div>
+        {comparing ? (
+          <Button
+            size="xs"
+            variant="default"
+            onClick={() => update("view", null)}
+          >
+            Назад
+          </Button>
+        ) : (
+          toggle
+        )}
+      </Group>
+      {!comparing && (
+        <AnalyticsFilters
+          key={params.toString()}
+          params={params}
+          trips={data?.trips ?? []}
+          search={setParams}
+        />
       )}
-      {parsed.success && (
+      {parsed.success ? (
         <QueryStatus
           query={result}
           source="Аналитика"
           loading="Загружаем сводку…"
           failure="Не удалось загрузить сводку."
         />
+      ) : (
+        <Alert color="red">Проверьте параметры поиска.</Alert>
       )}
-      {selected && (
-        <TripAnalytics
-          trip={selected}
-          close={() => {
-            setSelected(null);
-            trigger.current?.focus();
-          }}
-        />
-      )}
-      {data && (
-        <>
-          <Title order={3}>Сводка</Title>
-          <Text>
-            Завершено {data.totals.completed} · Зачтено {data.totals.passed} ·
-            Не зачтено {data.totals.failed}
-          </Text>
-          <Text>Сходов с маршрута {data.totals.deviations}</Text>
-          <Text>
-            Совпадений {data.totals.matched} · Пропусков {data.totals.missed} ·
-            Ложных срабатываний {data.totals.false_positive}
-          </Text>
-          <Title order={3}>Выполнения рейсов</Title>
-          {data.trips.length === 0 && (
-            <Text>По выбранным условиям рейсов нет.</Text>
-          )}
-          {data.trips.map((trip) => (
-            <Card
-              key={JSON.stringify([trip.run_id, trip.run_trip_id])}
-              withBorder
+      {trip && comparing && <TripComparison trip={trip} />}
+      {data &&
+        !comparing &&
+        (trip ? (
+          <>
+            <dl
+              className={classes.Metrics}
+              data-filtered={
+                !!(
+                  parsed.data?.run_id ||
+                  parsed.data?.route_id ||
+                  parsed.data?.bus_id
+                ) || undefined
+              }
             >
-              <Anchor
-                component={Link}
-                to={routes.reportFor(trip.run_id, trip.run_trip_id)}
-              >
-                Отчёт по рейсу {trip.trip_id} · автобус {trip.bus_id}
-              </Anchor>
-              <Text size="sm">
-                Маршрут {trip.route_id} ·{" "}
-                {trip.verdict ? verdicts[trip.verdict] : "Без вердикта"}
-              </Text>
-              <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
-                Прогон {trip.run_id}
-              </Text>
+              {metrics.map(([key, label]) => (
+                <div key={key}>
+                  <dt>{label}</dt>
+                  <dd data-metric={key}>{data.totals[key]}</dd>
+                </div>
+              ))}
+            </dl>
+            {data.trips.length > 1 ? (
+              <Select
+                label="Выполнение рейса"
+                searchable
+                value={trip.run_trip_id}
+                allowDeselect={false}
+                data={data.trips.map((t) => ({
+                  value: t.run_trip_id,
+                  label:
+                    t.trip_id +
+                    " · автобус " +
+                    t.bus_id +
+                    " · прогон " +
+                    t.run_id,
+                }))}
+                onChange={(v) => update("execution", v)}
+              />
+            ) : (
+              <Title order={2} size="h4">
+                Рейс {trip.trip_id} · автобус {trip.bus_id}
+              </Title>
+            )}
+            <TripAnalytics trip={trip} />
+            <Group>
               <Button
-                variant="light"
-                mt="xs"
-                onClick={(event) => {
-                  trigger.current = event.currentTarget;
-                  setSelected(trip);
-                }}
+                variant="default"
+                onClick={() => update("view", "comparison")}
               >
-                Сверка и графики
+                Сверка с эталоном
               </Button>
-            </Card>
-          ))}
-          {nextCursor && (
+            </Group>
+          </>
+        ) : data.trips.length > 0 ? (
+          <Alert
+            color="yellow"
+            title="Выбранного выполнения нет на этой странице"
+          >
             <Button
-              onClick={() => {
-                const next = new URLSearchParams(params);
-                next.set("cursor", nextCursor);
-                setParams(next);
-              }}
+              size="xs"
+              variant="default"
+              onClick={() => update("execution", null)}
+            >
+              Открыть первый рейс выборки
+            </Button>
+          </Alert>
+        ) : (
+          <section className={classes.Empty}>
+            <img src={info} alt="" />
+            <Title order={2} size="h4">
+              Нет данных для сверки
+            </Title>
+            <Text size="sm">
+              Выберите прогон с завершёнными рейсами или измените фильтры.
+            </Text>
+            {params.size > 0 && (
+              <Button variant="default" size="xs" onClick={() => setParams({})}>
+                Сбросить фильтры
+              </Button>
+            )}
+          </section>
+        ))}
+      {!comparing && (
+        <Group>
+          {params.has("cursor") && (
+            <Button variant="subtle" onClick={() => update("cursor", null)}>
+              К началу списка
+            </Button>
+          )}
+          {data?.next_cursor && (
+            <Button
+              variant="default"
+              onClick={() => update("cursor", data.next_cursor)}
             >
               Следующая страница
             </Button>
           )}
-        </>
+        </Group>
       )}
     </Stack>
   );

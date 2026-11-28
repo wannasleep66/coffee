@@ -5,15 +5,22 @@ import { playbackFrame, recordingBounds, signalGaps } from "../domain/playback";
 
 export function usePlayback(
   run: LiveRun,
-  link: Pick<MapLink, "at" | "replay">,
+  link: Pick<MapLink, "at" | "replay" | "tripId">,
 ) {
   const bounds = recordingBounds(run);
-  const available = bounds !== null;
+  // An event can precede the first observation, including a loss covering the whole trip.
+  const recordedStart =
+    link.at !== null && run.recordedFrom
+      ? Date.parse(run.recordedFrom)
+      : undefined;
+  const available = bounds !== null || recordedStart !== undefined;
   const end = bounds?.to ?? Date.parse(run.at);
-  const start = bounds?.from ?? end;
+  const start = recordedStart ?? bounds?.from ?? end;
+  const firstPoint = link.tripId && run.tracks.get(link.tripId)?.points[0];
+  const entry = firstPoint ? Date.parse(firstPoint.observed_at) : start;
   const [clock, setClock] = useState(() => ({
-    cursor: link.at ?? (link.replay || run.state !== "running" ? start : null),
-    playing: link.replay && link.at === null && available && end > start,
+    cursor: link.at ?? (link.replay || run.state !== "running" ? entry : null),
+    playing: false,
   }));
   const [speed, setSpeed] = useState(1);
   const live = clock.cursor === null && run.state === "running";

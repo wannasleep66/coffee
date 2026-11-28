@@ -1,6 +1,12 @@
-import { useState } from "react";
-import { Link, matchPath, Outlet, useLocation } from "react-router-dom";
-import { MapWidget } from "@/features/map";
+import { type ReactNode, useState } from "react";
+import {
+  Link,
+  matchPath,
+  Outlet,
+  useLocation,
+  useOutletContext,
+} from "react-router-dom";
+import { MapWidget, RoutePlan } from "@/features/map";
 import { routes } from "@/shared/model/routes";
 import { QueryClientProvider } from "./providers/query";
 import { useOnline } from "@/shared/model/use-online";
@@ -50,8 +56,46 @@ export function MapShell() {
   )!;
   const [collapsedPath, setCollapsedPath] = useState<string | null>(null);
   const expanded = collapsedPath !== pathname;
+  const planOpen = pathname === routes.plan && expanded;
+  const liveOpen = pathname === routes.live && expanded;
+  const reportOpen =
+    Boolean(matchPath(routes.tripReport, pathname)) && expanded;
+  const draftOpen = pathname === routes.runControl && expanded;
+  const archiveOpen = pathname === routes.archive && expanded;
+  const archiveDetail =
+    archiveOpen && Boolean(new URLSearchParams(search).get("run_id")?.trim());
+  const summaryOpen = active.path === routes.overview && expanded;
+  const analyticsOpen = pathname === routes.analytics && expanded;
+  const sectionHeader =
+    !analyticsOpen &&
+    !summaryOpen &&
+    !archiveOpen &&
+    !planOpen &&
+    !liveOpen &&
+    !reportOpen &&
+    !draftOpen;
+  const panelToggle = (
+    <button
+      className={classes.PanelToggle}
+      type="button"
+      aria-expanded={expanded}
+      aria-controls="section-content"
+      aria-label={expanded ? "Свернуть панель" : "Развернуть панель"}
+      title={expanded ? "Свернуть панель" : "Развернуть панель"}
+      onClick={() => setCollapsedPath(expanded ? pathname : null)}
+    >
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <path d={expanded ? "m7 7 10 10 M17 7 7 17" : "m6 9 6 6 6-6"} />
+      </svg>
+    </button>
+  );
   return (
-    <MapWidget>
+    <MapWidget
+      planning={pathname === routes.plan}
+      live={pathname === routes.live}
+      expanded={expanded}
+      archiveDetail={archiveDetail}
+    >
       <nav aria-label="Рабочие разделы" className={classes.Navigation}>
         <span className={classes.Brand} role="img" aria-label="coffee">
           <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -73,7 +117,19 @@ export function MapShell() {
           </Link>
         ))}
       </nav>
-      <aside className={classes.Panel} aria-label={active.label}>
+      <aside
+        className={classes.Panel}
+        data-summary={summaryOpen || undefined}
+        data-archive={
+          archiveOpen ? (archiveDetail ? "detail" : "list") : undefined
+        }
+        data-plan={planOpen || undefined}
+        data-live={liveOpen || undefined}
+        data-report={reportOpen || undefined}
+        data-analytics={analyticsOpen || undefined}
+        data-draft={draftOpen || undefined}
+        aria-label={active.label}
+      >
         {!online && (
           <div role="status" className={classes.Offline}>
             <img src={offlineIcon} alt="" />
@@ -83,28 +139,19 @@ export function MapShell() {
             </div>
           </div>
         )}
-        <header className={classes.Header}>
-          <h1>{active.label}</h1>
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-controls="section-content"
-            aria-label={expanded ? "Свернуть панель" : "Развернуть панель"}
-            title={expanded ? "Свернуть панель" : "Развернуть панель"}
-            onClick={() => setCollapsedPath(expanded ? pathname : null)}
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <path d={expanded ? "m7 7 10 10 M17 7 7 17" : "m6 9 6 6 6-6"} />
-            </svg>
-          </button>
-        </header>
+        {sectionHeader && (
+          <header className={classes.Header}>
+            <h1>{active.label}</h1>
+            {panelToggle}
+          </header>
+        )}
         <div
           id="section-content"
           hidden={!expanded}
           className={classes.Content}
           key={active.path}
         >
-          {active.links && (
+          {sectionHeader && active.links && (
             <nav aria-label={active.label} className={classes.Modes}>
               {active.links.map((link) => (
                 <Link
@@ -120,13 +167,26 @@ export function MapShell() {
             </nav>
           )}
           <QueryClientProvider section={active.path}>
-            <Outlet />
+            <Outlet
+              context={{
+                toggle: panelToggle,
+                expand: () => setCollapsedPath(null),
+              }}
+            />
           </QueryClientProvider>
-          <a className={classes.Docs} href="/docs">
-            Документация API
-          </a>
+          {sectionHeader && (
+            <a className={classes.Docs} href="/docs">
+              Документация API
+            </a>
+          )}
         </div>
       </aside>
     </MapWidget>
+  );
+}
+
+export function PlanPanel() {
+  return (
+    <RoutePlan panelToggle={useOutletContext<{ toggle: ReactNode }>().toggle} />
   );
 }

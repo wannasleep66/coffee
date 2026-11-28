@@ -1,9 +1,8 @@
 import { SectionPage } from "./section-page";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { routes } from "@/shared/model/routes";
-import { RoutePlan } from "@/features/map";
 import App from "./app";
-import { MapShell } from "./map-shell";
+import { MapShell, PlanPanel } from "./map-shell";
 
 const router = createBrowserRouter([
   {
@@ -13,7 +12,7 @@ const router = createBrowserRouter([
         path: routes.plan,
         element: <MapShell />,
         children: [
-          { index: true, element: <RoutePlan /> },
+          { index: true, element: <PlanPanel /> },
           {
             path: routes.overview,
             element: (

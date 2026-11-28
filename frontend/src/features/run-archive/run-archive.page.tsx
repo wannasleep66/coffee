@@ -1,25 +1,145 @@
+import { type ReactNode, useState } from "react";
+import {
+  Link,
+  useLocation,
+  useOutletContext,
+  useSearchParams,
+} from "react-router-dom";
+import { Alert, Button, Group, Stack, Text } from "@mantine/core";
+import { StopRun } from "@/features/run-control";
+import { routes } from "@/shared/model/routes";
+import { rqClient } from "@/shared/api/instance";
+import type { RunSchemas } from "@/shared/api/schema";
 import { QueryStatus } from "@/shared/ui/query-status";
-import { Alert, Button, Stack, Text, Title } from "@mantine/core";
-import { ArchiveEntry } from "./archive-entry";
-import { ArchiveSearch } from "./archive-search";
-import { useRunArchive } from "./use-run-archive";
+import { ArchiveEntry } from "./ui/archive-entry";
+import { ArchiveSearch } from "./ui/archive-search";
+import { useRunArchive, states, sources } from "./model/use-run-archive";
+import classes from "./run-archive.module.css";
 
-export function Component() {
+function ArchiveList() {
   const archive = useRunArchive();
+  const { state } = useLocation();
+  const [params] = useSearchParams();
+  const { toggle } = useOutletContext<{ toggle: ReactNode }>();
+  const [filtering, setFiltering] = useState(false);
+  const createdId =
+    typeof state?.createdRunId === "string" ? state.createdRunId : "";
+  const filtered = Object.keys(archive.filters).length > 0;
+  const showCreated = Boolean(
+    createdId &&
+    !archive.invalid &&
+    !archive.cursor &&
+    !filtered &&
+    !archive.items?.some((r) => r.run_id === createdId),
+  );
+  const created = rqClient.useQuery(
+    "get",
+    "/api/runs/{run_id}",
+    { params: { path: { run_id: createdId } } },
+    { enabled: showCreated },
+  );
+  const {
+    created_from: from,
+    created_to: to,
+    route_id: route,
+    ...other
+  } = archive.filters;
+  const dateLabel = (v: string) => new Date(v).toLocaleDateString("ru-RU");
+  const dateRange =
+    from && to
+      ? dateLabel(from) ===
+        dateLabel(new Date(Date.parse(to) - 1).toISOString())
+        ? dateLabel(from)
+        : dateLabel(from) +
+          " – " +
+          dateLabel(new Date(Date.parse(to) - 1).toISOString())
+      : from
+        ? "С " + dateLabel(from)
+        : to
+          ? "До " + dateLabel(to)
+          : "Все даты";
+  function row(run: RunSchemas["RunSummary"]) {
+    return (
+      <div key={run.run_id}>
+        <Link
+          className={classes.Row}
+          to={routes.archiveFor(run.run_id, params)}
+        >
+          <span>
+            <strong title={run.run_id}>Прогон {run.run_id}</strong>
+            <small>
+              {new Date(run.created_at).toLocaleString("ru-RU")} ·{" "}
+              {run.route_ids.join(", ")} · Автобусов {run.bus_count}
+            </small>
+          </span>
+          <span className={classes.Tag}>
+            {states[run.state]} · {sources[run.source]}
+          </span>
+          <span aria-hidden="true">›</span>
+        </Link>
+        {run.state === "running" && (
+          <Group gap="xs" mt={4}>
+            <Button
+              variant="light"
+              size="xs"
+              component={Link}
+              to={routes.liveFor(run.run_id)}
+            >
+              Открыть эфир на карте
+            </Button>
+            <StopRun runId={run.run_id} />
+          </Group>
+        )}
+      </div>
+    );
+  }
   return (
-    <Stack>
-      <Title order={2}>Архив прогонов</Title>
-      <ArchiveSearch
-        key={JSON.stringify(archive.filters)}
-        filters={archive.filters}
-        search={archive.search}
-      />
-      {archive.invalid && (
+    <section className={classes.Archive}>
+      <header>
+        <div>
+          <h1>Архив прогонов</h1>
+          <p>Записи, сценарии и результаты</p>
+        </div>
+        {toggle}
+      </header>
+      <Group gap="xs">
+        <Button component={Link} to={routes.runControl}>
+          Новый прогон
+        </Button>
+        <Button variant="default" component={Link} to={routes.trackImport}>
+          Импортировать трек
+        </Button>
+      </Group>
+      <Group gap="xs">
+        <Button variant="default" size="xs" onClick={() => setFiltering(true)}>
+          {dateRange}
+        </Button>
+        <Button variant="default" size="xs" onClick={() => setFiltering(true)}>
+          {route ? "Маршрут " + route : "Все маршруты"}
+        </Button>
+        <Button variant="default" size="xs" onClick={() => setFiltering(true)}>
+          Фильтры архива
+          {Object.keys(other).length > 0 && " · " + Object.keys(other).length}
+        </Button>
+        {(filtered || archive.invalid) && (
+          <Button size="xs" variant="subtle" onClick={() => archive.search({})}>
+            Сбросить фильтры
+          </Button>
+        )}
+      </Group>
+      {filtering && (
+        <ArchiveSearch
+          filters={archive.filters}
+          search={archive.search}
+          close={() => setFiltering(false)}
+        />
+      )}
+      <h2>Сохранённые прогоны</h2>
+      {archive.invalid ? (
         <Alert color="red">
           Проверьте параметры поиска и повторите запрос.
         </Alert>
-      )}
-      {!archive.invalid && (
+      ) : (
         <QueryStatus
           query={archive.query}
           source="Архив"
@@ -27,14 +147,27 @@ export function Component() {
           failure="Не удалось загрузить архив."
         />
       )}
-      {archive.items?.map((run) => (
-        <ArchiveEntry key={run.run_id} run={run} />
-      ))}
-      {archive.items?.length === 0 && (
-        <Text>По заданным условиям прогонов нет.</Text>
+      {showCreated && (
+        <QueryStatus
+          query={created}
+          source="Новый прогон"
+          loading="Загружаем созданный прогон…"
+          failure="Не удалось загрузить созданный прогон."
+        />
       )}
+      <Stack gap="xs">
+        {showCreated && created.data && row(created.data)}
+        {archive.items?.map(row)}
+      </Stack>
+      {!archive.query.isError &&
+        archive.items?.length === 0 &&
+        !showCreated && (
+          <Text size="sm">По заданным условиям прогонов нет.</Text>
+        )}
       {archive.hasNext && (
-        <Button onClick={archive.next}>Следующая страница</Button>
+        <Button variant="default" onClick={archive.next}>
+          Следующая страница
+        </Button>
       )}
       {archive.cursor && (
         <Button
@@ -44,6 +177,21 @@ export function Component() {
           К началу списка
         </Button>
       )}
-    </Stack>
+    </section>
+  );
+}
+
+export function Component() {
+  const [params] = useSearchParams();
+  const id = params.get("run_id")?.trim();
+  if (!id) return <ArchiveList />;
+  const listParams = new URLSearchParams(params);
+  listParams.delete("run_id");
+  return (
+    <ArchiveEntry
+      key={id}
+      runId={id}
+      back={{ pathname: routes.archive, search: listParams.toString() }}
+    />
   );
 }

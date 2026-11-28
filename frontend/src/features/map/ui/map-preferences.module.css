@@ -1,0 +1,88 @@
+.MapPreferences,
+.Menu:global(.mantine-Menu-dropdown) {
+  font-family: Roboto, Arial, sans-serif;
+  background: var(--mantine-color-body);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 12px;
+  box-shadow: 0 5px 18px rgb(23 38 55 / 10%);
+}
+.MapPreferences {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+}
+.MapPreferences .Control {
+  font-family: inherit;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 12px;
+  color: var(--mantine-color-text);
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 8px;
+}
+.Control:hover {
+  background: var(--mantine-color-default-hover);
+}
+.Control[aria-expanded="true"],
+.Option[aria-checked="true"] {
+  background: var(--mantine-color-blue-light);
+}
+.Control[aria-expanded="true"] {
+  color: var(--mantine-color-blue-light-color);
+}
+.Menu:global(.mantine-Menu-dropdown) {
+  padding: 11px;
+}
+.Menu .Heading {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 23px;
+  padding: 0;
+  color: var(--mantine-color-text);
+  margin-bottom: 8px;
+}
+.Menu .Option {
+  font-family: inherit;
+  height: 54px;
+  padding: 2px 6px;
+  border-radius: 8px;
+  gap: 6px;
+}
+.Option + .Option {
+  margin-top: 8px;
+}
+.Menu .Indicator {
+  order: 1;
+}
+.Preview {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.Preview strong,
+.Preview small {
+  display: block;
+}
+.Preview strong {
+  font-size: 14px;
+  line-height: 20px;
+}
+.Preview small {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--mantine-color-dimmed);
+}
+@media (max-width: 700px) {
+  .MapPreferences {
+    top: 12px;
+    right: 16px;
+  }
+}

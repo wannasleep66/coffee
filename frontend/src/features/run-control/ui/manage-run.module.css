@@ -1,0 +1,16 @@
+.Row,
+.Motion {
+  background: light-dark(#f3f6f8, var(--mantine-color-dark-6));
+  border-color: transparent;
+  border-radius: 8px;
+}
+.Motion {
+  padding: 8px 12px;
+}
+button.Row:hover {
+  background: var(--mantine-color-default-hover);
+}
+
+.Heading {
+  min-width: 0;
+}

@@ -2,6 +2,8 @@
 
 Каркас приложения для симуляции и контроля автобусных рейсов. FastAPI и клиент на React с Mantine UI доступны через Traefik. PostgreSQL хранит данные, Redis доступен как кеш, Centrifugo обслуживает WebSocket-подключения.
 
+[Как проходит прогон — схемы работы воркера, записи GPS, доставки событий и контроля рейсов](docs/processes/README.md)
+
 ## Figma прототип интерфейса
 https://www.figma.com/design/9OJD6sweuLchqlMkDHHdNw/coffee%E2%80%932026?node-id=0-1&t=NyJK9wgMcNarDpGJ-1
 

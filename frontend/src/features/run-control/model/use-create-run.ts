@@ -2,7 +2,9 @@ import { useRef } from "react";
 import { rqClient } from "@/shared/api/instance";
 import type { Simulation, TrackImport } from "../domain/settings";
 
-function requestBody(request: Simulation | TrackImport) {
+type Request = Simulation | TrackImport | { source_run_id: string };
+
+function requestBody(request: Request) {
   if (!("file" in request)) return { body: request };
 
   const { file, rules, ...assignment } = request;
@@ -32,7 +34,7 @@ export function useCreateRun() {
   const busy = useRef(false);
   const mutation = rqClient.useMutation("post", "/api/runs", { retry: false });
 
-  async function submit(request: Simulation | TrackImport) {
+  async function submit(request: Request) {
     if (busy.current) return;
     busy.current = true;
     try {
@@ -65,5 +67,6 @@ export function useCreateRun() {
     created: mutation.data,
     pending: mutation.isPending,
     error: mutation.error,
+    clearError: mutation.reset,
   };
 }

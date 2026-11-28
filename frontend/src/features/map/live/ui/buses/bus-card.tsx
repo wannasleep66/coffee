@@ -1,4 +1,4 @@
-import { Anchor, Button, Paper, Stack, Text, Title } from "@mantine/core";
+import { Anchor, Button, Paper, Stack, Text } from "@mantine/core";
 import { Link } from "react-router-dom";
 import { routes } from "@/shared/model/routes";
 import type { Bus } from "../../domain/live-run";
@@ -22,7 +22,6 @@ export function BusCard({
   return (
     <Paper withBorder p="sm" component="section" aria-label="Карточка автобуса">
       <Stack gap={4}>
-        <Title order={3}>Автобус {bus.bus_id}</Title>
         <Text>
           Маршрут {routeName} · рейс {bus.trip_id}
         </Text>

@@ -34,10 +34,11 @@ export function Focusable({
     }
     if (southwest[0] === Infinity) return;
     const canvas = map.getCanvas();
+    const { left = 0, right = 0, top = 0, bottom = 0 } = map.getPadding();
     const padding = Math.min(
       48,
-      canvas.clientWidth / 8,
-      canvas.clientHeight / 8,
+      (canvas.clientWidth - left - right) / 8,
+      (canvas.clientHeight - top - bottom) / 8,
     );
     map.fitBounds([southwest, northeast], { padding, maxZoom: 16 });
   }, [map, geometry]);

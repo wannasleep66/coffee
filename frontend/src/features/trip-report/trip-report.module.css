@@ -1,0 +1,12 @@
+.Episode {
+  display: block;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--mantine-color-default-hover);
+  color: var(--mantine-color-text);
+  font-size: 14px;
+}
+.Episode:hover,
+.Episode:focus-visible {
+  color: var(--mantine-color-blue-light-color);
+}

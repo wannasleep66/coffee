@@ -1,0 +1,109 @@
+.Header {
+  min-height: 0;
+  align-items: flex-start;
+  padding-bottom: 0;
+}
+.Title {
+  font-weight: 700;
+  font-size: 23px;
+  line-height: 28px;
+}
+.Back {
+  font-size: 13px;
+  height: 36px;
+  width: auto;
+  padding-inline: 14px;
+  border: 1px solid var(--mantine-color-default-border);
+  color: var(--mantine-color-blue-light-color);
+  border-radius: 8px;
+}
+.Scope {
+  width: 100%;
+  padding: 4px;
+  color: var(--mantine-color-text);
+  background: var(--mantine-color-body);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+}
+.Choices {
+  display: grid;
+  gap: 12px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.Choices legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.Option,
+.Format {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.Choices input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.Choices label:has(:focus-visible) {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+.Option {
+  gap: 8px;
+  padding: 8px 11px;
+  background: light-dark(#f3f6f8, var(--mantine-color-default));
+}
+.Option:has(:checked) {
+  background: var(--mantine-color-blue-light);
+}
+.Option > span:last-child {
+  display: grid;
+  gap: 2px;
+}
+.Icon {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 5px;
+}
+.Option:has(:checked) .Option > span:last-child {
+  display: grid;
+  gap: 2px;
+}
+.Icon {
+  border-color: var(--mantine-color-blue-light-color);
+}
+.Format {
+  justify-content: center;
+  min-height: 40px;
+  padding-inline: 16px;
+  border: 1px solid var(--mantine-color-default-border);
+  font-size: 13px;
+  color: var(--mantine-color-blue-light-color);
+}
+.Format:has(:checked) {
+  background: light-dark(#176ac0, var(--mantine-primary-color-filled));
+  color: white;
+}
+
+.Actions button {
+  height: 40px;
+  font-size: 13px;
+  font-weight: 400;
+  border-radius: 8px;
+}
+.Actions button:last-child {
+  background: light-dark(#176ac0, var(--mantine-primary-color-filled));
+}

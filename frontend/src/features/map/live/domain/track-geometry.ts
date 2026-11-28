@@ -46,7 +46,7 @@ function collectSamples(track: Track) {
         episode.return_coordinates
       )
         boundary("return", to, episode.return_coordinates);
-      return { from, to };
+      return { from, to, id: episode.event_id };
     })
     .sort((a, b) => a.from - b.from);
 
@@ -56,17 +56,19 @@ function collectSamples(track: Track) {
 export function trackGeometry(track: Track, maxGapMs: number) {
   const { samples, boundaries, episodes } = collectSamples(track);
   const gaps = trackGaps(track, maxGapMs);
-  const sections: Record<Section, Position[][]> = {
-    normal: [],
-    deviation: [],
-    uncertain: [],
-  };
+  const sections: {
+    kind: Section;
+    eventId?: string;
+    from: number;
+    to: number;
+    coordinates: Position[];
+  }[] = [];
   const uncertainPoints = new Map<number, Position>();
   let gapIndex = 0;
   let episodeIndex = 0;
   let previous:
     { at: number; position: Position; uncertain: boolean } | undefined;
-  let previousSection: Section | undefined;
+
   let missingMeasurement = false;
   for (const [at, sample] of [...samples].sort(([a], [b]) => a - b)) {
     if (!sample.position) {
@@ -96,10 +98,19 @@ export function trackGeometry(track: Track, maxGapMs: number) {
       } else if (episode && episode.from <= previous.at && at <= episode.to) {
         section = "deviation";
       }
-      const lines = sections[section];
-      if (section === previousSection) lines[lines.length - 1].push(position);
-      else lines.push([previous.position, position]);
-      previousSection = section;
+      const eventId = section === "deviation" ? episode.id : undefined;
+      const last = sections.at(-1);
+      if (last?.kind === section && last.eventId === eventId) {
+        last.coordinates.push(position);
+        last.to = at;
+      } else
+        sections.push({
+          kind: section,
+          eventId,
+          from: previous.at,
+          to: at,
+          coordinates: [previous.position, position],
+        });
     }
     previous = { at, position, uncertain };
     missingMeasurement = false;
@@ -110,10 +121,8 @@ export function trackGeometry(track: Track, maxGapMs: number) {
   )
     uncertainPoints.set(previous.at, previous.position);
   return {
-    lines: sections.normal,
-    deviations: sections.deviation,
-    uncertainLines: sections.uncertain,
-    breaks: [...uncertainPoints.values()],
+    sections,
+    breaks: [...uncertainPoints],
     boundaries,
   };
 }

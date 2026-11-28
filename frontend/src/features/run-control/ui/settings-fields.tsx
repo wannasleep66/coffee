@@ -42,12 +42,14 @@ function NumericFields<K extends string>({
 export function MotionFields({
   value,
   onChange,
+  expanded = false,
 }: {
+  expanded?: boolean;
   value: Motion;
   onChange: (v: Motion) => void;
 }) {
   return (
-    <details>
+    <details open={expanded || undefined}>
       <summary>Движение и измерения</summary>
       <Stack gap="xs">
         <NumericFields
@@ -62,12 +64,14 @@ export function MotionFields({
 export function RulesFields({
   value,
   onChange,
+  expanded = false,
 }: {
+  expanded?: boolean;
   value: Rules;
   onChange: (v: Rules) => void;
 }) {
   return (
-    <details>
+    <details open={expanded || undefined}>
       <summary>Правила проверки</summary>
       <Stack gap="xs">
         <NumericFields

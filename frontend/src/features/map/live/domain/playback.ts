@@ -3,8 +3,12 @@ import type { Bus, LiveRun, Track } from "./live-run";
 import { trackGaps, type Interval } from "./signal-gaps.ts";
 
 export function recordingBounds(run: LiveRun): Interval | null {
-  if (!run.recordedFrom) return null;
-  const from = Date.parse(run.recordedFrom);
+  let from = Infinity;
+  for (const track of run.tracks.values()) {
+    const first = track.points[0];
+    if (first) from = Math.min(from, Date.parse(first.observed_at));
+  }
+  if (!Number.isFinite(from)) return null;
   const to = Date.parse(
     run.state === "running" ? run.at : (run.recordedTo ?? run.at),
   );

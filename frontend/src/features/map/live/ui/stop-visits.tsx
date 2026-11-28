@@ -1,131 +1,98 @@
+import { Button, Table } from "@mantine/core";
+import { Link } from "react-router-dom";
+import { visitLabel } from "@/features/trip-report";
+import { routes } from "@/shared/model/routes";
 import { QueryStatus } from "@/shared/ui/query-status";
-import {
-  Badge,
-  Button,
-  Group,
-  Paper,
-  Stack,
-  Table,
-  Text,
-  Title,
-} from "@mantine/core";
 import { useStopVisits } from "../model/use-stop-visits";
-
-const status = {
-  confirmed: "Подтверждён",
-  pending: "Ожидается",
-  missed: "Пропуск",
-  unconfirmed: "Не подтверждён",
-};
-const schedule = {
-  early: "Опережение",
-  on_time: "В допуске",
-  late: "Опоздание",
-};
+import { closeIcon } from "./assets";
+import classes from "../live-traffic.module.css";
 
 export function StopVisits({
   runId,
   stop,
   running,
   close,
+  selectBus,
 }: {
   runId: string;
   stop: { stop_id: string; name: string; timezone: string };
   running: boolean;
   close: () => void;
+  selectBus: (id: string) => void;
 }) {
   const visits = useStopVisits(runId, stop.stop_id, running);
   const time = new Intl.DateTimeFormat("ru-RU", {
     timeZone: stop.timezone,
-    day: "2-digit",
-    month: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
-    second: "2-digit",
   });
   return (
-    <Paper
-      component="section"
-      aria-label="Карточка остановки"
-      withBorder
-      p="sm"
-      maw="100%"
-    >
-      <Stack gap="xs">
-        <Group justify="space-between">
-          <Title order={3}>{stop.name}</Title>
-          <Button variant="subtle" size="compact-sm" onClick={close}>
-            Закрыть
-          </Button>
-        </Group>
-        <Text size="sm">Проезды за весь прогон · {stop.timezone}</Text>
-        <QueryStatus
-          query={visits}
-          source="Проезды остановки"
-          loading="Загружаем проезды…"
-          failure="Не удалось загрузить проезды."
-        />
-        {visits.data?.length === 0 && (
-          <Text>Проездов на этой остановке пока нет.</Text>
-        )}
-        {!!visits.data?.length && (
-          <Table.ScrollContainer minWidth={530}>
-            <Table>
-              <Table.Thead>
-                <Table.Tr>
-                  {[
-                    "Автобус · рейс",
-                    "План",
-                    "Наблюдение",
-                    "Проезд",
-                    "Расписание",
-                  ].map((label) => (
-                    <Table.Th key={label}>{label}</Table.Th>
-                  ))}
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {visits.data.map(({ bus_id, trip_id, run_trip_id, visit }) => (
-                  <Table.Tr key={JSON.stringify([run_trip_id, visit.visit_id])}>
-                    <Table.Td>
-                      {bus_id} · {trip_id}
-                    </Table.Td>
-                    <Table.Td>
-                      {time.format(Date.parse(visit.planned_at))}
-                    </Table.Td>
-                    <Table.Td>
-                      {visit.observed_at
-                        ? time.format(Date.parse(visit.observed_at))
-                        : "—"}
-                    </Table.Td>
-                    <Table.Td>
-                      <Badge
-                        color={
-                          {
-                            confirmed: "teal",
-                            pending: "gray",
-                            missed: "red",
-                            unconfirmed: "yellow",
-                          }[visit.status]
-                        }
-                      >
-                        {status[visit.status]}
-                      </Badge>
-                    </Table.Td>
-                    <Table.Td>
-                      {visit.schedule_status
-                        ? schedule[visit.schedule_status]
-                        : "—"}
-                      {visit.delta_s !== null &&
-                        ` (${visit.delta_s > 0 ? "+" : ""}${visit.delta_s} с)`}
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          </Table.ScrollContainer>
-        )}
-      </Stack>
-    </Paper>
+    <section className={classes.StopCard} aria-label="Карточка остановки">
+      <header>
+        <div>
+          <h2>{stop.name}</h2>
+          <small>Остановка · {stop.timezone}</small>
+        </div>
+        <button
+          className={classes.Close}
+          onClick={close}
+          aria-label="Закрыть карточку остановки"
+        >
+          <img alt="" src={closeIcon} />
+        </button>
+      </header>
+      <h3>Проезды автобусов</h3>
+      <QueryStatus
+        query={visits}
+        source="Проезды остановки"
+        loading="Загружаем проезды…"
+        failure="Не удалось загрузить проезды."
+      />
+      {visits.data?.length === 0 && <p>Проездов на этой остановке пока нет.</p>}
+      {!!visits.data?.length && (
+        <Table aria-label="Проезды за весь прогон">
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Автобус · рейс</Table.Th>
+              <Table.Th>План → факт</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {visits.data.map(({ bus_id, trip_id, run_trip_id, visit }) => (
+              <Table.Tr key={JSON.stringify([run_trip_id, visit.visit_id])}>
+                <Table.Td>
+                  <Link to={routes.reportFor(runId, run_trip_id)}>
+                    Автобус {bus_id} · {trip_id}
+                  </Link>
+                  <small>{visitLabel(visit)}</small>
+                </Table.Td>
+                <Table.Td>
+                  <time title={visit.planned_at}>
+                    {time.format(Date.parse(visit.planned_at))}
+                  </time>{" "}
+                  →{" "}
+                  {visit.observed_at ? (
+                    <time title={visit.observed_at}>
+                      {time.format(Date.parse(visit.observed_at))}
+                    </time>
+                  ) : (
+                    "—"
+                  )}
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      )}
+      {visits.data?.[0] && (
+        <Button
+          variant="default"
+          size="xs"
+          onClick={() => selectBus(visits.data[0].run_trip_id)}
+        >
+          К автобусу {visits.data[0].bus_id}
+        </Button>
+      )}
+    </section>
   );
 }

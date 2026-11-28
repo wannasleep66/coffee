@@ -1,21 +1,91 @@
+.Clock {
+  position: fixed;
+  z-index: 5;
+  left: 50%;
+  bottom: 71px;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: min(620px, calc(100% - 24px));
+  padding: 9px 16px;
+  border-radius: 12px;
+  background: var(--mantine-color-body);
+  box-shadow: 0 4px 18px #18263718;
+}
+.Clock header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.Clock header > div:first-of-type {
+  flex: 1;
+}
+.Clock strong,
+.Clock small {
+  display: block;
+}
+.Clock strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.Clock header > b {
+  padding: 3px 10px;
+  border-radius: 5px;
+  background: var(--mantine-color-teal-light);
+  color: var(--mantine-color-teal-light-color);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+.Play {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  border: 0;
+  background: var(--mantine-color-blue-light);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.Clock footer {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--mantine-color-dimmed);
+}
+.Clock .Gaps {
+  height: 5px;
+}
 .Timeline {
+  display: block;
   width: 100%;
+  height: 20px;
   margin: 0;
   accent-color: var(--mantine-color-blue-7);
 }
-
 .Gaps {
   position: relative;
-  height: 12px;
-  background: var(--mantine-color-gray-1);
+  height: 8px;
+  background: var(--mantine-color-default-hover);
 }
-
 .Gaps button {
   position: absolute;
   height: 100%;
-  min-width: 2px;
+  min-width: 3px;
   padding: 0;
   border: 0;
-  background: var(--mantine-color-yellow-6);
+  border-radius: 2px;
+  background: light-dark(#986018, #e8ac57);
   cursor: pointer;
+}
+.Gaps button:focus-visible {
+  z-index: 1;
+  outline: 2px solid var(--mantine-color-text);
+}
+@media (max-width: 700px) {
+  .Clock {
+    bottom: calc(106px + env(safe-area-inset-bottom));
+    padding: 10px 13px;
+  }
+  .Timeline {
+    height: 26px;
+  }
 }

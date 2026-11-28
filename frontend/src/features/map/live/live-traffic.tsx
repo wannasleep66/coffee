@@ -1,16 +1,36 @@
+import { useMemo, useState, type ReactNode } from "react";
+import { Alert, Button } from "@mantine/core";
+import { Link, useOutletContext } from "react-router-dom";
 import { QueryStatus } from "@/shared/ui/query-status";
-import { useState } from "react";
-import { Alert, Stack, Select } from "@mantine/core";
-import { BusList } from "./ui/buses";
-import { MapLayers } from "../ui/map-layers";
-import type { MapLink } from "@/shared/model/routes";
+import { rqClient } from "@/shared/api/instance";
+import { routes, type MapLink } from "@/shared/model/routes";
 import { Focusable, Followable } from "@/shared/ui/map";
+import { MapLayers } from "../ui/map-layers";
+import { BusList, BusCard } from "./ui/buses";
+import { useDetectedEvents } from "./model/use-detected-events";
+import { eventNames } from "./domain/event-names";
 import { type Bus, type LiveRun } from "./domain/live-run";
-import { useLivePlans } from "./model/use-live-plans";
+import { mapPlans, useLivePlans } from "./model/use-live-plans";
 import { usePlayback } from "./model/use-playback";
 import { Timeline } from "./ui/timeline";
 import { StopVisits } from "./ui/stop-visits";
 import { busLayer, stopLayer, LiveLayers } from "./ui/live-layers";
+import {
+  EventCard,
+  EventList,
+  MapMarkers,
+  type EventSelection,
+} from "./ui/events";
+import classes from "./live-traffic.module.css";
+
+const interactiveLayers = [
+  busLayer,
+  stopLayer,
+  "live-deviation-boundaries",
+  "live-deviations",
+  "live-gps-gaps",
+  "live-uncertain-tracks",
+];
 
 export function LiveTraffic({
   runId,
@@ -21,137 +41,515 @@ export function LiveTraffic({
   run: LiveRun;
   link: MapLink;
 }) {
+  const { toggle, expand } = useOutletContext<{
+    toggle: ReactNode;
+    expand: () => void;
+  }>();
   const playback = usePlayback(recording, link);
   const run = playback.frame;
-  const [stopId, setStopId] = useState<string | null>(null);
+  const [routeId, setRouteId] = useState<string | null>(null);
+  const [busFilter, setBusFilter] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState(link.tripId);
-  const [following, setFollowing] = useState(Boolean(link.tripId));
-  const plans = useLivePlans(runId, recording.buses);
-  const stop = plans.stops.find((item) => item.stop_id === stopId);
+  const [stopId, setStopId] = useState<string | null>(null);
+  const [event, setEvent] = useState<EventSelection | null>(() => {
+    if (link.eventId) return { kind: "episode", id: link.eventId };
+    if (!link.focusGap || link.at === null) return null;
+    const at = link.at;
+    const interval = playback.gaps
+      .find((row) => row.bus.run_trip_id === link.tripId)
+      ?.intervals.find((gap) => gap.from <= at && at <= gap.to);
+    return interval ? { kind: "gap", interval } : null;
+  });
+  const [searching, setSearching] = useState(false);
+  const [following, setFollowing] = useState(Boolean(link.tripId && !event));
+  const [busTarget, setBusTarget] = useState<{
+    geometry: { type: "Point"; coordinates: number[] };
+  } | null>(null);
+  const [fitRoutes, setFitRoutes] = useState(!link.tripId);
+  const { plans, reads } = useLivePlans(runId, recording.buses);
+  const catalog = rqClient.useQuery("get", "/api/routes");
+  const names = new Map(
+    catalog.data?.map((route) => [route.route_id, route.name]),
+  );
   const selected = run.buses.find((bus) => bus.run_trip_id === selectedId);
-  const timezone = plans.plans[0]?.timezone;
-  const outsideRecording =
-    link.at !== null &&
-    playback.available &&
-    (link.at < playback.start || link.at > playback.end);
-  const eventId =
-    selected && selectedId === link.tripId && playback.at === link.at
-      ? link.eventId
-      : null;
-  const episode =
-    eventId && selected
-      ? run.tracks.get(selected.run_trip_id)?.episodes.get(eventId)
-      : null;
-  const position =
-    episode?.exit_coordinates ?? selected?.last_point?.coordinates;
-  function cameraTarget() {
-    if (stop)
-      return (
-        plans.markers.features.find(
-          (marker) => marker.properties?.id === stop.stop_id,
-        ) ?? null
-      );
-    if (!selected) return plans;
-    if (!following || position) return null;
-    return (
-      plans.plans.find(
-        (plan) =>
-          plan.direction_id === selected.direction_id &&
-          plan.plan_version === selected.plan_version,
-      ) ?? null
+  const filter = run.buses.find((bus) => bus.run_trip_id === busFilter);
+  const filterDirection = filter?.direction_id;
+  const filterVersion = filter?.plan_version;
+  const layout = useMemo(
+    () =>
+      mapPlans(
+        plans.filter(
+          (plan) =>
+            (!routeId || plan.route_id === routeId) &&
+            (!filterDirection ||
+              (filterDirection === plan.direction_id &&
+                filterVersion === plan.plan_version)),
+        ),
+      ),
+    [plans, routeId, filterDirection, filterVersion],
+  );
+  const timezone =
+    plans.find(
+      (p) =>
+        p.direction_id === selected?.direction_id &&
+        p.plan_version === selected.plan_version,
+    )?.timezone ?? layout.plans[0]?.timezone;
+  const stop = layout.stops.find((s) => s.stop_id === stopId);
+  const visible = useMemo(() => {
+    if (!routeId && !busFilter) return run;
+    const buses = run.buses.filter(
+      (bus) =>
+        (!routeId || bus.route_id === routeId) &&
+        (!busFilter || bus.run_trip_id === busFilter),
     );
-  }
-
-  function selectStop(id: string | null) {
-    setStopId(id);
+    const ids = new Set(buses.map((bus) => bus.run_trip_id));
+    return {
+      ...run,
+      buses,
+      tracks: new Map([...run.tracks].filter(([id]) => ids.has(id))),
+    };
+  }, [run, routeId, busFilter]);
+  // An explicitly opened archived event describes the full detector result, including its return.
+  const eventSource = recording.state === "running" ? run : recording;
+  const tripTrack = selectedId ? eventSource.tracks.get(selectedId) : undefined;
+  const episode =
+    event?.kind === "episode" ? tripTrack?.episodes.get(event.id) : undefined;
+  const archiveReplay =
+    link.replay && !link.tripId && recording.state !== "running";
+  const linkedId =
+    event?.kind === "episode" && event.id === link.eventId && !episode
+      ? event.id
+      : null;
+  const detected = useDetectedEvents(runId, {
+    tripId: archiveReplay ? undefined : (link.tripId ?? undefined),
+    enabled: archiveReplay || Boolean(linkedId),
+  });
+  const linkedEvent =
+    linkedId &&
+    detected.data?.find(
+      (e) =>
+        e.event_id === linkedId &&
+        e.run_trip_id === selectedId &&
+        e.run_id === runId,
+    );
+  const gap =
+    event?.kind === "gap"
+      ? (playback.gaps
+          .find((row) => row.bus.run_trip_id === selectedId)
+          ?.intervals.find(
+            (item) =>
+              item.from <= event.interval.from &&
+              item.to >= event.interval.from,
+          ) ?? event.interval)
+      : linkedEvent && linkedEvent.kind === "gps_gap"
+        ? {
+            from: Date.parse(linkedEvent.started_at),
+            to: Date.parse(linkedEvent.ended_at ?? recording.at),
+          }
+        : undefined;
+  const gapPoint =
+    gap &&
+    tripTrack?.points.findLast((p) => Date.parse(p.observed_at) <= gap.from);
+  const linkedCoordinates = linkedEvent ? linkedEvent.coordinates : null;
+  const startLng =
+    episode?.exit_coordinates[0] ??
+    linkedCoordinates?.[0] ??
+    gapPoint?.coordinates[0];
+  const startLat =
+    episode?.exit_coordinates[1] ??
+    linkedCoordinates?.[1] ??
+    gapPoint?.coordinates[1];
+  const endLng = episode?.return_coordinates?.[0];
+  const endLat = episode?.return_coordinates?.[1];
+  const eventTarget = useMemo(() => {
+    if (startLng == null || startLat == null) return null;
+    if (endLng == null || endLat == null)
+      return {
+        geometry: { type: "Point" as const, coordinates: [startLng, startLat] },
+      };
+    return {
+      geometry: {
+        type: "LineString" as const,
+        coordinates: [
+          [startLng, startLat],
+          [endLng, endLat],
+        ],
+      },
+    };
+  }, [startLng, startLat, endLng, endLat]);
+  const currentPlan =
+    selected &&
+    layout.plans.find(
+      (p) =>
+        p.direction_id === selected.direction_id &&
+        p.plan_version === selected.plan_version,
+    );
+  const target =
+    eventTarget ??
+    busTarget ??
+    (stop
+      ? layout.markers.features.find((f) => f.properties?.id === stopId)
+      : selected && following && !selected.last_point
+        ? currentPlan
+        : fitRoutes
+          ? layout
+          : null);
+  function clear() {
+    setBusTarget(null);
+    setEvent(null);
     setSelectedId(null);
-    setFollowing(false);
-  }
-  function select(bus?: Bus) {
     setStopId(null);
-    setSelectedId(bus?.run_trip_id ?? null);
-    setFollowing(Boolean(bus));
+    setFollowing(false);
+    setSearching(false);
   }
+  function selectBus(bus: Bus) {
+    clear();
+    expand();
+    setFitRoutes(false);
+    setSelectedId(bus.run_trip_id);
+    if (bus.last_point)
+      setBusTarget({
+        geometry: { type: "Point", coordinates: bus.last_point.coordinates },
+      });
+    else setFollowing(true);
+    if (routeId && bus.route_id !== routeId) setRouteId(null);
+    if (busFilter && bus.run_trip_id !== busFilter) setBusFilter(null);
+  }
+  function selectStop(id: string, fromSearch = false) {
+    clear();
+    expand();
+    if (fromSearch) {
+      setRouteId(null);
+      setBusFilter(null);
+    }
+    setStopId(id);
+    setFitRoutes(false);
+  }
+  function selectEvent(id: string, next: EventSelection) {
+    clear();
+    expand();
+    setSelectedId(id);
+    setEvent(next);
+    setFitRoutes(false);
+  }
+  function goBack() {
+    if (event) {
+      setEvent(null);
+      return;
+    }
+    clear();
+  }
+  const events = visible.buses.flatMap((bus) =>
+    [...(eventSource.tracks.get(bus.run_trip_id)?.episodes.values() ?? [])].map(
+      (value) => ({ bus, value }),
+    ),
+  );
+  const gaps = playback.gaps.filter((row) =>
+    visible.buses.some((bus) => bus.run_trip_id === row.bus.run_trip_id),
+  );
+  const detail = Boolean(selected || searching || event);
   return (
-    <Stack>
+    <section className={classes.LiveTraffic}>
+      <header>
+        <div>
+          <h1>
+            {searching
+              ? "Поиск на карте"
+              : episode
+                ? "Сход с трассы"
+                : gap
+                  ? "Потеря GPS"
+                  : linkedEvent
+                    ? eventNames[linkedEvent.kind]
+                    : archiveReplay && !selected
+                      ? "Запись прогона " + runId.slice(0, 8)
+                      : selected
+                        ? "Автобус " + selected.bus_id
+                        : "Карта"}
+          </h1>
+          <small>
+            {searching
+              ? "Маршруты, автобусы и остановки"
+              : selected
+                ? "Рейс " + selected.trip_id
+                : playback.live
+                  ? "Маршруты и события"
+                  : "Запись прогона"}
+          </small>
+        </div>
+        {detail ? (
+          <Button variant="default" size="xs" onClick={goBack}>
+            Назад
+          </Button>
+        ) : (
+          toggle
+        )}
+      </header>
       {selectedId && !selected && (
-        <Alert color="yellow" role="alert">
+        <Alert color="yellow">
           В этом прогоне нет выполнения рейса {selectedId}.
         </Alert>
       )}
-      {outsideRecording && (
-        <Alert color="yellow" role="alert">
-          Момент из ссылки находится за пределами доступной записи.
-        </Alert>
+      {link.at !== null &&
+        playback.available &&
+        (link.at < playback.start || link.at > playback.end) && (
+          <Alert color="yellow">
+            Момент из ссылки находится за пределами доступной записи.
+          </Alert>
+        )}
+      {archiveReplay && !detail && (
+        <>
+          <strong>{playback.playing ? "Воспроизведение" : "На паузе"}</strong>
+          {playback.available && (
+            <small>
+              Начало доступной записи ·{" "}
+              {new Date(playback.start).toLocaleTimeString("ru-RU", {
+                timeZone: timezone,
+              })}
+            </small>
+          )}
+          <h2>Эпизоды</h2>
+          <QueryStatus
+            query={detected}
+            source="Эпизоды"
+            loading="Загружаем эпизоды…"
+            failure="Не удалось загрузить эпизоды."
+          />
+          {detected.data?.length === 0 && (
+            <small>Обнаруженных событий нет.</small>
+          )}
+          {detected.data?.map((e) => (
+            <Link
+              className={classes.Row}
+              key={e.run_trip_id + "/" + e.event_id}
+              to={routes.eventOnMap(runId, e.run_trip_id, e)}
+            >
+              <span>
+                <strong>
+                  {new Date(e.started_at).toLocaleTimeString("ru-RU", {
+                    timeZone: timezone,
+                  })}{" "}
+                  · {eventNames[e.kind]}
+                </strong>
+                <small>
+                  Автобус {e.bus_id} · рейс {e.trip_id}
+                </small>
+              </span>
+            </Link>
+          ))}
+        </>
       )}
-      <Timeline run={recording} playback={playback} timezone={timezone} />
+      {!archiveReplay && !detail && (
+        <nav className={classes.Modes} aria-label="Режим карты">
+          {recording.state === "running" ? (
+            <button aria-pressed={playback.live} onClick={playback.goLive}>
+              Эфир
+            </button>
+          ) : (
+            <Link to={routes.live}>Эфир</Link>
+          )}
+          <Link to={routes.plan}>План</Link>
+          <button
+            aria-pressed={!playback.live}
+            disabled={!playback.available}
+            onClick={() => playback.seek(playback.at)}
+          >
+            Запись
+          </button>
+        </nav>
+      )}
       <MapLayers
-        interactiveLayerIds={[busLayer, stopLayer]}
-        onClick={(event) => {
-          const hit = event.features?.find(
-            (feature) => feature.layer.id === busLayer,
-          );
-          if (hit) select(run.buses.find((bus) => bus.run_trip_id === hit.id));
-          else {
-            const marker = event.features?.find(
-              (feature) => feature.layer.id === stopLayer,
-            );
-            selectStop(typeof marker?.id === "string" ? marker.id : null);
+        interactiveLayerIds={interactiveLayers}
+        onClick={(e) => {
+          const hit = e.features?.[0];
+          if (!hit) return;
+          const props = hit.properties;
+          if (hit.layer.id === busLayer) {
+            const bus = run.buses.find((b) => b.run_trip_id === hit.id);
+            if (bus) selectBus(bus);
+          } else if (hit.layer.id === stopLayer && typeof hit.id === "string")
+            selectStop(hit.id);
+          else if (typeof props.runTripId === "string") {
+            if (typeof props.eventId === "string")
+              selectEvent(props.runTripId, {
+                kind: "episode",
+                id: props.eventId,
+              });
+            else if (Number.isFinite(props.from))
+              selectEvent(props.runTripId, {
+                kind: "gap",
+                interval: { from: props.from, to: props.to },
+              });
           }
         }}
       >
-        <Focusable target={cameraTarget()}>
+        <Focusable target={target ?? null}>
           <LiveLayers
-            run={run}
+            run={visible}
             selectedId={selectedId}
-            eventId={eventId}
-            geometry={plans.geometry}
-            stops={plans.markers}
+            eventId={episode?.event_id ?? null}
+            geometry={layout.geometry}
+            stops={layout.markers}
             stopId={stopId}
+            selectedGap={gap}
+            archivedTrack={
+              (episode || gap) && eventSource !== run ? tripTrack : undefined
+            }
           />
         </Focusable>
+        <MapMarkers
+          buses={visible.buses}
+          stops={layout.stops}
+          selectedStop={stopId}
+          selectBus={selectBus}
+          selectStop={selectStop}
+          episode={episode}
+          timezone={timezone}
+        />
         {selected && following && (
           <Followable
             key={selected.run_trip_id}
-            coordinates={position ? [position[0], position[1]] : null}
+            coordinates={
+              selected.last_point
+                ? [
+                    selected.last_point.coordinates[0],
+                    selected.last_point.coordinates[1],
+                  ]
+                : null
+            }
             minZoom={15}
             onInterrupt={() => setFollowing(false)}
           />
         )}
       </MapLayers>
-      <Stack gap="sm" miw="min(100%, 270px)" maw="100%">
-        <Select
-          label="Остановка"
-          placeholder="Выберите остановку"
-          searchable
-          clearable
-          value={stopId}
-          onChange={selectStop}
-          data={plans.stops.map((stop) => ({
-            value: stop.stop_id,
-            label: stop.name,
-          }))}
+      {stop && (
+        <StopVisits
+          runId={runId}
+          stop={stop}
+          running={recording.state === "running"}
+          close={() => setStopId(null)}
+          selectBus={(id) => {
+            const bus = run.buses.find((b) => b.run_trip_id === id);
+            if (bus) selectBus(bus);
+          }}
         />
-        {stop && (
-          <StopVisits
-            key={JSON.stringify([stop.stop_id, recording.state])}
-            runId={runId}
-            stop={stop}
-            running={recording.state === "running"}
-            close={() => selectStop(null)}
-          />
-        )}
-        <BusList
-          buses={run.buses}
-          selected={selected}
-          select={select}
+      )}
+      {linkedId && (
+        <QueryStatus
+          query={detected}
+          source="Событие"
+          loading="Загружаем событие…"
+          failure="Не удалось загрузить событие."
+        />
+      )}
+      {linkedId && detected.isSuccess && !linkedEvent && (
+        <Alert color="yellow">
+          Событие из ссылки отсутствует в записи рейса.
+        </Alert>
+      )}
+      {linkedEvent && !gap && (
+        <section className={classes.Event} aria-label="Событие в записи">
+          <strong>{eventNames[linkedEvent.kind]}</strong>
+          <small>
+            Автобус {linkedEvent.bus_id} · рейс {linkedEvent.trip_id} ·{" "}
+            {new Date(linkedEvent.started_at).toLocaleTimeString("ru-RU", {
+              timeZone: timezone,
+            })}
+          </small>
+        </section>
+      )}
+      {selected && (episode || gap) ? (
+        <EventCard
+          bus={selected}
+          episode={episode}
+          gap={gap}
+          now={playback.at}
+          timezone={timezone}
+          threshold={recording.routeTolerance}
+        />
+      ) : selected && !searching ? (
+        <BusCard
+          bus={selected}
+          routeName={names.get(selected.route_id) ?? selected.route_id}
+          timezone={timezone}
           showTripState={run === recording}
           following={following}
-          toggleFollowing={() => setFollowing(!following)}
-          timezone={timezone}
+          toggleFollowing={() => {
+            setBusTarget(null);
+            setFollowing(!following);
+          }}
         />
-      </Stack>
-      {plans.reads.map((query, index) => (
+      ) : (
+        !archiveReplay && (
+          <BusList
+            buses={run.buses}
+            plans={plans}
+            names={names}
+            routeId={routeId}
+            busFilter={busFilter}
+            searching={searching}
+            setSearching={setSearching}
+            select={selectBus}
+            selectStop={(id) => selectStop(id, true)}
+            eventTrips={
+              new Set(
+                events
+                  .filter((e) => !e.value.ended_at)
+                  .map((e) => e.bus.run_trip_id),
+              )
+            }
+            filterRoute={(id) => {
+              clear();
+              setRouteId(id);
+              setBusFilter(null);
+              setFitRoutes(true);
+            }}
+            filterBus={(id) => {
+              clear();
+              setFitRoutes(true);
+              if (id) {
+                const bus = run.buses.find((b) => b.run_trip_id === id);
+                if (bus) selectBus(bus);
+              }
+              setBusFilter(id);
+            }}
+          />
+        )
+      )}
+      {selected &&
+        selected.run_trip_id === link.tripId &&
+        link.replay &&
+        link.at !== null && (
+          <Button
+            component={Link}
+            variant="default"
+            size="xs"
+            to={routes.comparisonFor(
+              runId,
+              selected.run_trip_id,
+              selected.bus_id,
+            )}
+          >
+            Сверка вердиктов
+          </Button>
+        )}
+      {!archiveReplay && !searching && !event && (
+        <EventList
+          episodes={events}
+          gaps={gaps}
+          selectedId={selectedId}
+          live={playback.live}
+          timezone={timezone}
+          open={selectEvent}
+        />
+      )}
+      <QueryStatus
+        query={catalog}
+        source="Названия маршрутов"
+        loading="Загружаем названия маршрутов…"
+        failure="Названия маршрутов недоступны."
+      />
+      {reads.map((query, index) => (
         <QueryStatus
           key={index}
           query={query}
@@ -160,6 +558,18 @@ export function LiveTraffic({
           failure="Плановая трасса недоступна."
         />
       ))}
-    </Stack>
+      {!searching && (
+        <Timeline
+          run={recording}
+          playback={playback}
+          timezone={timezone}
+          archiveId={
+            recording.state !== "running" && (link.replay || !!link.eventId)
+              ? runId
+              : undefined
+          }
+        />
+      )}
+    </section>
   );
 }

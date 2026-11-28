@@ -22,6 +22,7 @@ export type LiveRun = {
   buses: Bus[];
   tracks: Map<string, Track>;
   maxGapMs: number;
+  routeTolerance?: number;
 };
 
 function mergePoints(points: Point[], additions: Point[]) {
@@ -35,7 +36,10 @@ export function readSnapshot(
   history: RunSchemas["History"] | undefined,
   maxGapMs: number,
   prior?: LiveRun,
-  recording?: Pick<RunSchemas["RunDetail"], "recorded_from" | "recorded_to">,
+  recording?: Pick<
+    RunSchemas["RunDetail"],
+    "recorded_from" | "recorded_to" | "rules"
+  >,
 ): LiveRun {
   const tracks = new Map(prior?.tracks);
   for (const trip of history?.trips ?? []) {
@@ -84,6 +88,7 @@ export function readSnapshot(
     recordedTo: recording ? recording.recorded_to : (prior?.recordedTo ?? null),
     buses: live.buses,
     maxGapMs,
+    routeTolerance: recording?.rules.route_tolerance_m ?? prior?.routeTolerance,
     tracks,
   };
 }

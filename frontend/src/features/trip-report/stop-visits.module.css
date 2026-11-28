@@ -1,0 +1,14 @@
+.StopVisits {
+  font-variant-numeric: tabular-nums;
+}
+.StopVisits h3 {
+  font-size: 16px;
+}
+.StopVisits thead {
+  background: var(--mantine-color-default-hover);
+}
+.StopVisits th,
+.StopVisits td {
+  font-size: 13px;
+  padding: 9px 12px;
+}

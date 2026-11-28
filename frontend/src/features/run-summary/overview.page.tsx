@@ -1,34 +1,53 @@
-import { QueryStatus } from "@/shared/ui/query-status";
-import { Button, Stack, Text } from "@mantine/core";
-import { Link, Navigate } from "react-router-dom";
+import { Button } from "@mantine/core";
+import { Link } from "react-router-dom";
 import { rqClient } from "@/shared/api/instance";
 import { routes } from "@/shared/model/routes";
+import { QueryStatus } from "@/shared/ui/query-status";
+import { useOnline } from "@/shared/model/use-online";
+import { Dashboard, SummaryPanel } from "./ui/summary-panel";
+import classes from "./ui/summary-panel.module.css";
+import info from "./ui/info.svg";
 
 export function Component() {
-  const runs = rqClient.useQuery("get", "/api/runs", {
-    params: { query: { state: "running", limit: 1 } },
-  });
+  const online = useOnline();
+  const runs = rqClient.useQuery(
+    "get",
+    "/api/runs",
+    {
+      params: { query: { state: "running", limit: 1 } },
+    },
+    { refetchInterval: 5000 },
+  );
   const active = runs.data?.items[0];
-  if (active) return <Navigate replace to={routes.summaryFor(active.run_id)} />;
   return (
-    <Stack>
+    <SummaryPanel>
       <QueryStatus
         query={runs}
         source="Активный прогон"
         loading="Ищем активный прогон…"
         failure="Не удалось загрузить активный прогон."
       />
-      {runs.data && (
+      {active && <Dashboard key={active.run_id} runId={active.run_id} />}
+      {online && runs.isSuccess && runs.data.items.length === 0 && (
         <>
-          <Text>Сейчас нет активных прогонов.</Text>
-          <Button component={Link} to={routes.runControl}>
-            Создать прогон
-          </Button>
-          <Button component={Link} to={routes.plan} variant="default">
-            Открыть план маршрута
+          <div className={classes.Empty}>
+            <img src={info} alt="" width="24" height="24" />
+            <h2>Прогон ещё не запущен</h2>
+            <p>Здесь появятся автобусы на линии и последние события.</p>
+            <Button component={Link} to={routes.runControl}>
+              Новый прогон
+            </Button>
+          </div>
+          <Button
+            component={Link}
+            to={routes.plan}
+            variant="default"
+            w="fit-content"
+          >
+            Проверить план маршрута
           </Button>
         </>
       )}
-    </Stack>
+    </SummaryPanel>
   );
 }

@@ -1,24 +1,32 @@
 import { Box, Stack, Text, Title } from "@mantine/core";
 import type { RunSchemas } from "@/shared/api/schema";
 
-const clock = new Intl.DateTimeFormat("ru-RU", {
-  dateStyle: "short",
-  timeStyle: "medium",
-});
 const meters = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
-const left = 62,
-  right = 646,
+const left = 47,
+  right = 364,
   top = 12,
-  bottom = 178;
+  bottom = 112;
 const blue = "var(--mantine-color-blue-7)";
 const orange = "var(--mantine-color-orange-8)";
 
-export function DistanceChart({ chart }: { chart: RunSchemas["Chart"] }) {
+export function DistanceChart({
+  chart,
+  timezone,
+}: {
+  chart: RunSchemas["Chart"];
+  timezone?: string;
+}) {
+  const clock = new Intl.DateTimeFormat("ru-RU", {
+    timeZone: timezone,
+    timeStyle: "medium",
+  });
   const { distances, episodes, route_tolerance_m: threshold } = chart;
   if (!distances.length && !episodes.length)
     return (
       <Stack gap="xs">
-        <Title order={3}>Расстояние до трассы</Title>
+        <Title order={3} size="h5">
+          Расстояние до трассы
+        </Title>
         <Text>Нет измерений расстояния.</Text>
       </Stack>
     );
@@ -61,14 +69,16 @@ export function DistanceChart({ chart }: { chart: RunSchemas["Chart"] }) {
 
   return (
     <Stack gap="xs">
-      <Title order={3}>Расстояние до трассы</Title>
-      <Text size="sm">
+      <Title order={3} size="h5">
+        Расстояние до трассы
+      </Title>
+      <Text size="xs">
         Синяя линия — измерения GPS, оранжевая — оценка. Пунктир — порог{" "}
         {meters.format(threshold)} м. Красным выделены интервалы сходов.
       </Text>
       <Box
         component="svg"
-        viewBox="0 0 660 208"
+        viewBox="0 0 376 140"
         w="100%"
         role="img"
         aria-label={`Расстояние до трассы во времени, порог ${threshold} м, интервалов схода: ${episodes.length}`}
@@ -99,18 +109,18 @@ export function DistanceChart({ chart }: { chart: RunSchemas["Chart"] }) {
           fill="none"
           stroke="var(--mantine-color-gray-5)"
         />
-        <g fontSize="13" fill="currentColor">
+        <g fontSize="11" fill="currentColor">
           <text x={left - 6} y={top + 5} textAnchor="end">
             {meters.format(maximum)} м
           </text>
           <text x={left - 6} y={bottom} textAnchor="end">
             0 м
           </text>
-          <text x={left} y={202}>
+          <text x={left} y={133}>
             {clock.format(start)}
           </text>
           {end !== start && (
-            <text x={right} y={202} textAnchor="end">
+            <text x={right} y={133} textAnchor="end">
               {clock.format(end)}
             </text>
           )}
@@ -134,10 +144,17 @@ export function DistanceChart({ chart }: { chart: RunSchemas["Chart"] }) {
           x2={right}
           y1={y(threshold)}
           y2={y(threshold)}
-          stroke="currentColor"
+          stroke="var(--mantine-color-orange-text)"
           strokeDasharray="5 4"
         />
       </Box>
+      {episodes.map((e) => (
+        <Text key={e.event_id} c="red" size="xs">
+          {clock.format(Date.parse(e.started_at))} –{" "}
+          {e.ended_at ? clock.format(Date.parse(e.ended_at)) : "продолжается"} ·
+          сход · {meters.format(e.max_distance_m)} м
+        </Text>
+      ))}
     </Stack>
   );
 }

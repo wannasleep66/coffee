@@ -1,0 +1,73 @@
+.Metrics {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  margin: 0;
+}
+.Metrics div,
+.Empty,
+.Charts > section,
+.Report,
+.Decision {
+  background: light-dark(#f3f6f8, var(--mantine-color-dark-6));
+  border-radius: 10px;
+  padding: 12px;
+  min-width: 0;
+}
+.Metrics dt {
+  font-size: 12px;
+}
+.Metrics dd {
+  margin: 2px 0 0;
+  font-weight: 700;
+  font-size: 22px;
+}
+.Metrics [data-metric="passed"] {
+  color: var(--mantine-color-teal-text);
+}
+.Metrics [data-metric="failed"] {
+  color: var(--mantine-color-red-text);
+}
+.Metrics [data-metric="matched"] {
+  color: var(--mantine-color-blue-text);
+}
+.Empty,
+.Report {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.Charts {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.Report {
+  color: inherit;
+  text-decoration: none;
+}
+.Report:hover {
+  text-decoration: underline;
+}
+@media (max-width: 900px) {
+  .Charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.Metrics[data-filtered] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.Metrics[data-filtered] div {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.Metrics[data-filtered] dd {
+  margin: 0;
+  font-size: 13px;
+}

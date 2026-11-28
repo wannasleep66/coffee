@@ -1,7 +1,7 @@
 import { QueryStatus } from "@/shared/ui/query-status";
 import { Button, Select, Stack, Text, TextInput } from "@mantine/core";
-import type { Assignment } from "../domain/settings";
-import type { useTripChoices } from "../model/use-trip-choices";
+import type { Assignment } from "../../domain/settings";
+import type { useTripChoices } from "../../model/use-trip-choices";
 
 type Catalog = ReturnType<typeof useTripChoices>;
 export function CatalogStatus({ catalog }: { catalog: Catalog }) {

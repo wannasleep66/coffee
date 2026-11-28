@@ -5,7 +5,16 @@ export const routes = {
   overview: "/summary",
   live: "/live",
   runControl: "/runs",
+  repeatFor(runId: string) {
+    return "/runs?" + new URLSearchParams({ source_run_id: runId });
+  },
+  trackImport: "/runs?mode=import",
   archive: "/archive",
+  archiveFor(runId: string, listParams?: URLSearchParams) {
+    const params = new URLSearchParams(listParams);
+    params.set("run_id", runId);
+    return "/archive?" + params;
+  },
   analytics: "/analytics",
   summary: "/runs/:runId/summary",
   summaryFor(runId: string) {
@@ -31,8 +40,39 @@ export const routes = {
       })
     );
   },
-  recordingFor(runId: string) {
-    return "/live?" + new URLSearchParams({ run_id: runId, mode: "replay" });
+  comparisonFor(runId: string, tripId: string, busId: string) {
+    return (
+      "/analytics?" +
+      new URLSearchParams({
+        run_id: runId,
+        bus_id: busId,
+        execution: tripId,
+        view: "comparison",
+      })
+    );
+  },
+  intervalOnMap(
+    event: MapEvent & {
+      run_id: string;
+      run_trip_id: string;
+      kind: string;
+      scenario_id?: string | null;
+    },
+  ) {
+    const params = new URLSearchParams({
+      run_id: event.run_id,
+      run_trip_id: event.run_trip_id,
+      mode: "replay",
+      at: event.started_at,
+    });
+    if (!("scenario_id" in event)) params.set("event_id", event.event_id);
+    else if (event.kind === "gps_loss") params.set("focus", "gap");
+    return "/live?" + params;
+  },
+  recordingFor(runId: string, runTripId?: string) {
+    const params = new URLSearchParams({ run_id: runId, mode: "replay" });
+    if (runTripId) params.set("run_trip_id", runTripId);
+    return "/live?" + params;
   },
 };
 
@@ -52,6 +92,16 @@ export function readMapLink(params: URLSearchParams) {
   if (params.has("run_trip_id") && !tripId) return null;
   const completeEvent = eventId && tripId && at !== null;
   if (params.has("event_id") && !completeEvent) return null;
-  return { runId, tripId, eventId, at, replay: mode === "replay" };
+  const focus = params.get("focus");
+  if (focus !== null && (focus !== "gap" || !tripId || at === null || eventId))
+    return null;
+  return {
+    runId,
+    tripId,
+    eventId,
+    at,
+    focusGap: focus === "gap",
+    replay: mode === "replay",
+  };
 }
 export type MapLink = NonNullable<ReturnType<typeof readMapLink>>;

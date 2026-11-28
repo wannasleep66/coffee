@@ -1,0 +1,123 @@
+.SummaryPanel {
+  display: grid;
+  gap: 9px;
+  font:
+    14px/1.4 Roboto,
+    Arial,
+    sans-serif;
+}
+.SummaryPanel header,
+.Event {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.SummaryPanel h1,
+.SummaryPanel h2,
+.SummaryPanel p,
+.Metrics,
+.Metrics dd {
+  margin: 0;
+}
+.SummaryPanel h1 {
+  font-size: 28px;
+  letter-spacing: -0.5px;
+}
+.SummaryPanel h2 {
+  font-size: 16px;
+  line-height: 22px;
+}
+.Status {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 7px;
+  background: var(--mantine-color-default-hover);
+}
+.Status[data-live] {
+  color: light-dark(#15684e, #8dddc2);
+  background: light-dark(#e5f4ee, #214237);
+}
+.Metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.Metrics div,
+.Empty {
+  background: light-dark(#f3f6f8, #263542);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.Metrics dt,
+.Event small,
+.Event time {
+  color: var(--mantine-color-dimmed);
+  font-size: 11px;
+}
+.Metrics dd {
+  font-size: 23px;
+  line-height: 29px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.Metrics [data-tone="success"] {
+  color: light-dark(#15684e, #82d6b9);
+}
+.Metrics [data-tone="danger"] {
+  color: light-dark(#aa3344, #ffa2ad);
+}
+.Events {
+  border-top: 1px solid var(--mantine-color-default-border);
+  padding-top: 10px;
+}
+.Event {
+  min-height: 55px;
+  gap: 6px;
+  text-decoration: none;
+  color: inherit;
+  border-radius: 7px;
+}
+.Event:before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: light-dark(#aa6215, #e7a656);
+}
+.Event[data-kind="deviation"]:before,
+.Event[data-kind="missed_stop"]:before {
+  background: #cc4862;
+}
+.Event:hover {
+  background: var(--mantine-color-default-hover);
+}
+.Event span {
+  flex: 1;
+}
+.Event small,
+.Event strong {
+  display: block;
+}
+.Event strong {
+  font-size: 13px;
+}
+.Empty {
+  display: grid;
+  justify-items: start;
+  gap: 9px;
+  padding: 13px;
+}
+.Empty p,
+.SummaryPanel details {
+  font-size: 13px;
+  color: var(--mantine-color-dimmed);
+}
+.SummaryPanel summary {
+  cursor: pointer;
+}

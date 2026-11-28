@@ -6,8 +6,7 @@ import type { RunSchemas } from "@/shared/api/schema";
 import type { Bus } from "../domain/live-run";
 
 type Plan = RunSchemas["PlanSnapshot"];
-function collectPlans(results: UseQueryResult<Plan, unknown>[]) {
-  const plans = results.flatMap(({ data }) => (data ? [data] : []));
+export function mapPlans(plans: Plan[]) {
   const geometry: MultiLineString = {
     type: "MultiLineString",
     coordinates: plans.map((plan) => plan.geometry.coordinates),
@@ -34,6 +33,12 @@ function collectPlans(results: UseQueryResult<Plan, unknown>[]) {
     geometry,
     stops,
     markers,
+  };
+}
+
+function collectPlans(results: UseQueryResult<Plan, unknown>[]) {
+  return {
+    plans: results.flatMap(({ data }) => (data ? [data] : [])),
     reads: results.map(
       ({ data, dataUpdatedAt, isFetching, isError, refetch }) => ({
         data,

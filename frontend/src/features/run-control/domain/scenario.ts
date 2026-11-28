@@ -95,3 +95,26 @@ export function eventProblem(
 function positive(value: number) {
   return Number.isFinite(value) && value > 0;
 }
+
+export function describeEvent(event: ScenarioEvent): string {
+  switch (event.kind) {
+    case "early":
+      return `Посещение ${event.visit_id}, на ${event.advance_s} с раньше`;
+    case "late":
+      return `Посещение ${event.visit_id}, на ${event.delay_s} с позже`;
+    case "detour":
+      return "exit_node_id" in event
+        ? `От узла ${event.exit_node_id} до узла ${event.rejoin_node_id}`
+        : "Объезд по сохранённой дорожной сети";
+    case "gps_outlier":
+      return `Через ${event.offset_s} с, смещение ${event.offset_m} м`;
+    default: {
+      const interval = `Через ${event.offset_s} с, длительность ${event.duration_s} с`;
+      if (event.kind === "traffic")
+        return `${interval}, коэффициент скорости ${event.speed_factor}`;
+      if (event.kind === "gps_noise")
+        return `${interval}, смещение до ${event.max_offset_m} м`;
+      return interval;
+    }
+  }
+}

@@ -1,77 +1,100 @@
 import { Stack, Table, Text, Title } from "@mantine/core";
 import type { RunSchemas } from "@/shared/api/schema";
+import { visitLabel } from "./visit-label";
+import classes from "./stop-visits.module.css";
 
-const visitStatus = {
-  confirmed: "Подтверждено",
-  missed: "Пропущено",
-  unconfirmed: "Не подтверждено из-за потери связи",
-  pending: "Ожидается",
-};
-
-const scheduleStatus = {
-  on_time: "В пределах допуска",
-  early: "Опережение сверх допуска",
-  late: "Опоздание сверх допуска",
-};
-
-const time = new Intl.DateTimeFormat("ru-RU", {
-  dateStyle: "short",
-  timeStyle: "medium",
+const delta = new Intl.NumberFormat("ru-RU", {
+  signDisplay: "exceptZero",
+  maximumFractionDigits: 2,
 });
 const percent = new Intl.NumberFormat("ru-RU", {
   style: "percent",
   maximumFractionDigits: 1,
 });
-const seconds = new Intl.NumberFormat("ru-RU", {
-  signDisplay: "exceptZero",
-  maximumFractionDigits: 6,
-});
 
-export function StopVisits({ stops }: { stops: RunSchemas["StopResult"] }) {
+export function StopVisits({
+  stops,
+  rules,
+  showFraction,
+  plan,
+}: {
+  stops: RunSchemas["StopResult"];
+  rules: RunSchemas["Rules"];
+  showFraction: boolean;
+  plan?: RunSchemas["PlanSnapshot"];
+}) {
+  const time = new Intl.DateTimeFormat("ru-RU", {
+    timeZone: plan?.timezone,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  const results = new Map(stops.visits.map((visit) => [visit.visit_id, visit]));
+  const visits = plan
+    ? plan.visits.toSorted((a, b) => a.position - b.position)
+    : stops.visits.toSorted(
+        (a, b) => Date.parse(a.planned_at) - Date.parse(b.planned_at),
+      );
   return (
-    <Stack gap="xs">
-      <Title order={3}>Посещения остановок</Title>
-      <Text>
-        Подтверждено {stops.confirmed_count} из {stops.planned_count} (
-        {percent.format(stops.confirmed_fraction)})
+    <Stack gap="xs" className={classes.StopVisits}>
+      <Title order={3}>Расписание и посещения</Title>
+      {showFraction && (
+        <Text size="sm">
+          <strong>
+            {stops.confirmed_count} из {stops.planned_count} посещений ·{" "}
+            {percent.format(stops.confirmed_fraction)}
+          </strong>
+        </Text>
+      )}
+      <Text size="xs" c="dimmed">
+        Допуск по расписанию −{rules.early_tolerance_s} / +
+        {rules.late_tolerance_s} с{plan && " · " + plan.timezone}
       </Text>
-      <Table.ScrollContainer minWidth={720} type="native">
-        <Table aria-label="Посещения остановок" striped>
+      <Table.ScrollContainer minWidth={510} type="native">
+        <Table aria-label="Посещения остановок">
           <Table.Thead>
             <Table.Tr>
-              <Table.Th>№</Table.Th>
-              <Table.Th>Остановка</Table.Th>
-              <Table.Th>Плановое время</Table.Th>
-              <Table.Th>Наблюдаемое время</Table.Th>
-              <Table.Th>Отклонение</Table.Th>
-              <Table.Th>Посещение</Table.Th>
-              <Table.Th>Расписание</Table.Th>
+              {["Остановка", "План", "Факт", "Δ, мин", "Статус"].map(
+                (label) => (
+                  <Table.Th key={label}>{label}</Table.Th>
+                ),
+              )}
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {stops.visits.map((visit, index) => (
-              <Table.Tr key={visit.visit_id}>
-                <Table.Td>{index + 1}</Table.Td>
-                <Table.Td>{visit.stop_id}</Table.Td>
-                <Table.Td>{time.format(new Date(visit.planned_at))}</Table.Td>
-                <Table.Td>
-                  {visit.observed_at
-                    ? time.format(new Date(visit.observed_at))
-                    : "—"}
-                </Table.Td>
-                <Table.Td>
-                  {visit.delta_s === null
-                    ? "—"
-                    : `${seconds.format(visit.delta_s)} с`}
-                </Table.Td>
-                <Table.Td>{visitStatus[visit.status]}</Table.Td>
-                <Table.Td>
-                  {visit.schedule_status
-                    ? scheduleStatus[visit.schedule_status]
-                    : "—"}
-                </Table.Td>
-              </Table.Tr>
-            ))}
+            {visits.map((row) => {
+              const visit = results.get(row.visit_id);
+              return (
+                <Table.Tr key={row.visit_id}>
+                  <Table.Td>
+                    {"stop_name" in row ? String(row.stop_name) : row.stop_id}
+                  </Table.Td>
+                  <Table.Td>
+                    <time dateTime={row.planned_at} title={row.planned_at}>
+                      {time.format(Date.parse(row.planned_at))}
+                    </time>
+                  </Table.Td>
+                  <Table.Td>
+                    {visit?.observed_at ? (
+                      <time
+                        dateTime={visit.observed_at}
+                        title={visit.observed_at}
+                      >
+                        {time.format(Date.parse(visit.observed_at))}
+                      </time>
+                    ) : (
+                      "—"
+                    )}
+                  </Table.Td>
+                  <Table.Td>
+                    {visit?.delta_s != null
+                      ? delta.format(visit.delta_s / 60)
+                      : "—"}
+                  </Table.Td>
+                  <Table.Td>{visitLabel(visit)}</Table.Td>
+                </Table.Tr>
+              );
+            })}
           </Table.Tbody>
         </Table>
       </Table.ScrollContainer>

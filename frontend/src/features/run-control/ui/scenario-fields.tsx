@@ -2,15 +2,24 @@ import { QueryStatus } from "@/shared/ui/query-status";
 import {
   Button,
   Checkbox,
-  Fieldset,
-  NativeSelect,
+  Group,
+  Modal,
   Select,
   Stack,
   Text,
   TextInput,
 } from "@mantine/core";
-import type { EventKind, ScenarioEvent } from "../domain/scenario";
+import { useState } from "react";
+import {
+  newEvent,
+  eventProblem,
+  describeEvent,
+  type EventKind,
+  type ScenarioEvent,
+} from "../domain/scenario";
 import type { useRunScenario } from "../model/use-run-scenario";
+
+import classes from "./manage-run.module.css";
 
 const labels = {
   traffic: "Пробка",
@@ -152,61 +161,171 @@ function EventFields({
   );
 }
 
-export function ScenarioFields({ bus, model }: { bus: Bus; model: Scenario }) {
+export function ScenarioFields({ model }: { model: Scenario }) {
+  const [choosing, setChoosing] = useState(false);
+  const [editing, setEditing] = useState<{
+    busId: string;
+    event: ScenarioEvent;
+    existing: boolean;
+  } | null>(null);
+  const bus = model.rows.find((row) => row.id === editing?.busId);
+  const problem =
+    editing && bus && eventProblem(editing.event, bus.visits, bus.events);
+  function choose(kind: EventKind) {
+    setChoosing(false);
+    setEditing({
+      busId: model.rows[0].id,
+      event: newEvent(
+        kind,
+        crypto.getRandomValues(new Uint32Array(4)).join("-"),
+      ),
+      existing: false,
+    });
+  }
   return (
     <Stack gap="xs">
-      <NativeSelect
-        label="Добавить событие"
-        value=""
-        onChange={(e) => {
-          const kind = e.currentTarget.value;
-          if (Object.hasOwn(labels, kind))
-            model.addEvent(bus.id, kind as EventKind);
-        }}
+      <Group justify="space-between">
+        <Text fw={700}>События сценария</Text>
+        <Button
+          variant="default"
+          size="xs"
+          disabled={!model.rows.length}
+          onClick={() => setChoosing(true)}
+        >
+          Добавить событие
+        </Button>
+      </Group>
+      {!model.settings.scenario.length && (
+        <Text size="sm" c="dimmed">
+          События ещё не добавлены.
+        </Text>
+      )}
+      {model.rows.flatMap((row) =>
+        row.events.map((event) => (
+          <Button
+            key={event.scenario_id}
+            className={classes.Row}
+            variant="default"
+            justify="start"
+            h="auto"
+            py="xs"
+            styles={{
+              label: {
+                display: "block",
+                whiteSpace: "normal",
+                textAlign: "left",
+              },
+            }}
+            onClick={() => setEditing({ busId: row.id, event, existing: true })}
+          >
+            {labels[event.kind]}
+            <Text size="xs" c="dimmed">
+              Автобус {row.assignment.bus_id} · {describeEvent(event)}
+            </Text>
+          </Button>
+        )),
+      )}
+      <Modal
+        size={500}
+        radius={16}
+        padding="lg"
+        styles={{ title: { fontWeight: 700, fontSize: "1.25rem" } }}
+        opened={choosing}
+        centered
+        onClose={() => setChoosing(false)}
+        title="Добавить событие"
       >
-        <option value="">Выберите событие</option>
-        {Object.entries(labels).map(([kind, label]) => (
-          <option key={kind} value={kind}>
-            {label}
-          </option>
-        ))}
-      </NativeSelect>
-      {bus.events.map(({ event, problem }) => (
-        <Fieldset key={event.scenario_id} legend={labels[event.kind]}>
-          <Stack gap="xs">
-            <EventFields
-              event={event}
-              visits={bus.visits}
-              change={(v) => model.updateEvent(bus.id, v)}
+        <Stack gap="xs">
+          {(["Движение", "GPS"] as const).map((group) => (
+            <Stack key={group} gap="xs">
+              <Text fw={700}>{group}</Text>
+              {(Object.keys(labels) as EventKind[])
+                .filter((kind) => kind.startsWith("gps_") === (group === "GPS"))
+                .map((kind) => (
+                  <Button
+                    key={kind}
+                    variant="default"
+                    justify="space-between"
+                    className={classes.Row}
+                    rightSection="›"
+                    onClick={() => choose(kind)}
+                  >
+                    {labels[kind]}
+                  </Button>
+                ))}
+            </Stack>
+          ))}
+        </Stack>
+      </Modal>
+      <Modal
+        size={500}
+        radius={16}
+        padding="lg"
+        styles={{ title: { fontWeight: 700, fontSize: "1.25rem" } }}
+        opened={!!editing}
+        centered
+        onClose={() => setEditing(null)}
+        title={editing && labels[editing.event.kind]}
+      >
+        {editing && bus && (
+          <Stack>
+            <Select
+              label="Автобус · рейс"
+              allowDeselect={false}
+              value={bus.id}
+              data={model.rows.map((row) => ({
+                value: row.id,
+                label: row.assignment.bus_id + " · " + row.assignment.trip_id,
+              }))}
+              onChange={(id) => id && setEditing({ ...editing, busId: id })}
             />
+            <EventFields
+              event={editing.event}
+              visits={bus.visits}
+              change={(event) => setEditing({ ...editing, event })}
+            />
+            {"visit_id" in editing.event && (
+              <QueryStatus
+                query={bus.plan}
+                source="Посещения рейса"
+                loading="Загружаем посещения…"
+                failure="Не удалось загрузить посещения."
+              />
+            )}
             {problem && (
               <Text size="sm" role="status">
                 {problem}
               </Text>
             )}
-            <Button
-              variant="subtle"
-              size="compact-sm"
-              onClick={() => model.removeEvent(bus.id, event.scenario_id)}
-            >
-              Убрать событие
-            </Button>
+            <Group justify="flex-end">
+              {editing.existing && (
+                <Button
+                  variant="subtle"
+                  color="red"
+                  onClick={() => {
+                    model.removeEvent(editing.event.scenario_id);
+                    setEditing(null);
+                  }}
+                >
+                  Удалить
+                </Button>
+              )}
+              <Button variant="default" onClick={() => setEditing(null)}>
+                Отмена
+              </Button>
+              <Button
+                disabled={!!problem}
+                onClick={() => {
+                  model.saveEvent(bus.id, editing.event);
+                  setEditing(null);
+                }}
+              >
+                {editing.existing ? "Сохранить" : "Добавить в сценарий"}
+              </Button>
+            </Group>
           </Stack>
-        </Fieldset>
-      ))}
-      {bus.plan && (
-        <QueryStatus
-          query={bus.plan}
-          source="Посещения рейса"
-          loading="Загружаем посещения рейса…"
-          failure="Не удалось загрузить посещения рейса."
-        />
-      )}
-      {bus.refreshVersion && (
-        <Button variant="subtle" onClick={() => void bus.refreshVersion?.()}>
-          Загрузить посещения ещё раз
-        </Button>
-      )}
+        )}
+      </Modal>
     </Stack>
   );
 }

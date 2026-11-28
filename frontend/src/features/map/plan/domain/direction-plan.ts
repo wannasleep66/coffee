@@ -23,8 +23,23 @@ export function readDirectionPlan(direction: Direction) {
       geometry: { type: "Point", coordinates: stop.coordinates },
     })),
   } satisfies FeatureCollection<Point>;
+  const departure = direction.trips[0]?.departure_at;
+  const zonePart = (name: "longGeneric" | "shortOffset") =>
+    new Intl.DateTimeFormat("ru-RU", {
+      timeZone: direction.timezone,
+      timeZoneName: name,
+    })
+      .formatToParts(new Date(departure))
+      .find((part) => part.type === "timeZoneName")?.value;
   return {
     id: direction.direction_id,
+    timezoneLabel: departure
+      ? (zonePart("longGeneric")?.replace(/, стандартное время$/, "") ??
+          direction.timezone) +
+        " (" +
+        zonePart("shortOffset")?.replace("GMT", "UTC") +
+        ")"
+      : direction.timezone,
     version: direction.plan_version,
     timezone: direction.timezone,
     trips: readDepartures(direction.trips, direction.timezone),

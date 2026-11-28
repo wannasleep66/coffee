@@ -1,0 +1,252 @@
+.LiveTraffic,
+.StopCard,
+.Event,
+.Events {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  color: var(--mantine-color-text);
+  font:
+    14px/1.42 Roboto,
+    Arial,
+    sans-serif;
+}
+.LiveTraffic h1,
+.LiveTraffic h2,
+.LiveTraffic h3,
+.LiveTraffic p {
+  margin: 0;
+}
+.LiveTraffic h1 {
+  font-size: 24px;
+  line-height: 29px;
+  letter-spacing: -0.4px;
+}
+.LiveTraffic h2,
+.StopCard h3 {
+  font-size: 16px;
+  line-height: 22px;
+}
+.LiveTraffic header,
+.StopCard header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.LiveTraffic small,
+.StopCard small {
+  display: block;
+  font-size: 12px;
+  color: var(--mantine-color-dimmed);
+}
+.Modes,
+.Filters {
+  display: flex;
+  gap: 5px;
+}
+.Modes {
+  padding: 4px;
+  background: var(--mantine-color-default-hover);
+  border-radius: 9px;
+}
+.Modes a,
+.Modes button {
+  flex: 1;
+  border: 0;
+  color: var(--mantine-color-dimmed);
+  background: none;
+  text-align: center;
+  text-decoration: none;
+  font: inherit;
+  padding: 7px;
+  cursor: pointer;
+}
+.Modes [aria-pressed="true"] {
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-blue-light-color);
+  border-radius: 6px;
+}
+.Filters {
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+.Filters > * {
+  min-width: 0;
+  flex: 1;
+}
+.Filters select {
+  font-size: 13px;
+}
+.LiveTraffic .Search,
+.Row {
+  background: light-dark(#f3f6f8, #202e3c);
+  border-radius: 8px;
+}
+.Row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  padding: 9px 11px;
+  width: 100%;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.Row:is(a) {
+  text-decoration: none;
+}
+.Row:hover {
+  background: var(--mantine-color-default-hover);
+}
+.Row span {
+  flex: 1;
+  min-width: 0;
+}
+.Row strong {
+  display: block;
+  font-size: 14px;
+}
+.Row i {
+  display: block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mantine-color-teal-7);
+}
+.Row i[data-tone="deviation"] {
+  background: url("./ui/assets/deviation.svg") center no-repeat;
+}
+.Row i[data-tone="gap"] {
+  background: url("./ui/assets/gap.svg") center no-repeat;
+}
+.Event {
+  align-items: flex-start;
+}
+.Event dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px 14px;
+  margin: 6px 0;
+}
+.Event dt {
+  color: var(--mantine-color-dimmed);
+}
+.Event dd {
+  margin: 0;
+  font-weight: 550;
+}
+.Event > strong {
+  font-size: 11px;
+  text-transform: uppercase;
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+.Event [data-tone="deviation"],
+.Boundary b {
+  color: light-dark(#ae2542, #ff91a6);
+}
+.Event [data-tone="deviation"] {
+  background: light-dark(#fceaf0, #402734);
+}
+.Event [data-tone="gap"],
+.BusPin[data-lost] {
+  background: light-dark(#fff1dd, #483320);
+  color: light-dark(#935911, #ffd392);
+}
+.StopPin {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  background: transparent;
+}
+.StopPin:hover,
+.StopPin:focus-visible,
+.StopPin[aria-pressed="true"] {
+  outline: 2px solid #1688e2;
+  background: rgb(13 114 208 / 12%);
+}
+.BusPin,
+.Boundary {
+  color: var(--mantine-color-text);
+  background: var(--mantine-color-body);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 6px;
+  padding: 3px 7px;
+  font:
+    600 12px/15px Roboto,
+    Arial,
+    sans-serif;
+}
+.BusPin {
+  cursor: pointer;
+}
+.Boundary {
+  padding: 6px 9px;
+  box-shadow: 0 3px 15px #18263720;
+}
+.Boundary b {
+  display: block;
+}
+.StopCard {
+  padding: 16px;
+  background: var(--mantine-color-body);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 14px;
+  box-shadow: 0 4px 18px #18263718;
+  max-height: 50dvh;
+  overflow: auto;
+}
+.StopCard h2 {
+  font-size: 20px;
+}
+.StopCard td,
+.StopCard th {
+  font-size: 12px;
+  padding: 7px 2px;
+}
+.StopCard td:last-child {
+  white-space: nowrap;
+  text-align: right;
+}
+.StopCard a {
+  font-weight: 600;
+  color: inherit;
+  text-decoration: none;
+}
+.StopCard a:hover {
+  text-decoration: underline;
+}
+.StopCard > button {
+  align-self: flex-start;
+}
+.Close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+@media (min-width: 1100px) {
+  .StopCard {
+    position: fixed;
+    z-index: 2;
+    top: 110px;
+    right: clamp(18px, 3vw, 50px);
+    width: min(345px, 32vw);
+  }
+}
+@media (max-width: 1099px) {
+  .StopCard {
+    order: -1;
+    max-height: 36dvh;
+    flex-shrink: 0;
+  }
+}
