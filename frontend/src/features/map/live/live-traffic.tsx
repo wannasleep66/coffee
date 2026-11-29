@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button } from "@mantine/core";
 import { Link, useOutletContext } from "react-router-dom";
 import { QueryStatus, SkeletonRows } from "@/shared/ui/query-status";
@@ -19,6 +19,7 @@ import {
   EventCard,
   EventList,
   MapMarkers,
+  VisitEventMarkers,
   type EventSelection,
 } from "./ui/events";
 import classes from "./live-traffic.module.css";
@@ -59,7 +60,7 @@ export function LiveTraffic({
   );
   const stopId = stopSelection?.id ?? null;
   const [event, setEvent] = useState<EventSelection | null>(() => {
-    if (link.eventId) return { kind: "episode", id: link.eventId };
+    if (link.eventId) return { kind: "event", id: link.eventId };
     if (!link.focusGap || link.at === null) return null;
     const at = link.at;
     const interval = playback.gaps
@@ -137,25 +138,33 @@ export function LiveTraffic({
   const eventSource = recording.state === "running" ? run : recording;
   const tripTrack = selectedId ? eventSource.tracks.get(selectedId) : undefined;
   const episode =
-    event?.kind === "episode" ? tripTrack?.episodes.get(event.id) : undefined;
+    event?.kind === "event" ? tripTrack?.episodes.get(event.id) : undefined;
   const archiveReplay =
     link.replay && !link.tripId && recording.state !== "running";
-  const linkedId =
-    event?.kind === "episode" && event.id === link.eventId && !episode
-      ? event.id
-      : null;
+  const detectedId = event?.kind === "event" && !episode ? event.id : null;
   const detected = useDetectedEvents(runId, {
-    tripId: archiveReplay ? undefined : (link.tripId ?? undefined),
-    enabled: archiveReplay || Boolean(linkedId),
+    refetchInterval: recording.state === "running" ? 15000 : false,
   });
-  const linkedEvent =
-    linkedId &&
-    detected.data?.find(
-      (e) =>
-        e.event_id === linkedId &&
-        e.run_trip_id === selectedId &&
-        e.run_id === runId,
-    );
+  const previousRunState = useRef(recording.state);
+  const { refetch: refreshEvents } = detected;
+  useEffect(() => {
+    if (previousRunState.current === "running" && recording.state !== "running")
+      void refreshEvents();
+    previousRunState.current = recording.state;
+  }, [recording.state, refreshEvents]);
+  const visitEvents = (detected.data ?? []).filter(
+    (e) =>
+      (e.kind === "early" || e.kind === "late" || e.kind === "missed_stop") &&
+      (playback.live || Date.parse(e.started_at) <= playback.at) &&
+      (!routeId || e.route_id === routeId) &&
+      (!busFilter || e.bus_id === busFilter),
+  );
+  const selectedEvent = detected.data?.find(
+    (e) =>
+      e.event_id === detectedId &&
+      e.run_trip_id === selectedId &&
+      e.run_id === runId,
+  );
   const gap =
     event?.kind === "gap"
       ? (playback.gaps
@@ -165,42 +174,39 @@ export function LiveTraffic({
               item.from <= event.interval.from &&
               item.to >= event.interval.from,
           ) ?? event.interval)
-      : linkedEvent && linkedEvent.kind === "gps_gap"
+      : selectedEvent && selectedEvent.kind === "gps_gap"
         ? {
-            from: Date.parse(linkedEvent.started_at),
-            to: Date.parse(linkedEvent.ended_at ?? recording.at),
+            from: Date.parse(selectedEvent.started_at),
+            to: Date.parse(selectedEvent.ended_at ?? recording.at),
           }
         : undefined;
   const gapPoint =
     gap &&
     tripTrack?.points.findLast((p) => Date.parse(p.observed_at) <= gap.from);
-  const linkedCoordinates = linkedEvent ? linkedEvent.coordinates : null;
+  const eventPlan = rqClient.useQuery(
+    "get",
+    "/api/runs/{run_id}/trips/{run_trip_id}/plan",
+    { params: { path: { run_id: runId, run_trip_id: selectedId ?? "" } } },
+    { enabled: Boolean(selectedEvent?.visit_id), staleTime: Infinity },
+  );
+  const visit = eventPlan.data?.visits.find(
+    (v) => v.visit_id === selectedEvent?.visit_id,
+  );
+  const eventCoordinates = selectedEvent?.coordinates ?? visit?.coordinates;
+  const locationLabel = gap
+    ? "Последняя позиция до потери GPS"
+    : selectedEvent && eventNames[selectedEvent.kind];
   const startLng =
     episode?.exit_coordinates[0] ??
-    linkedCoordinates?.[0] ??
+    eventCoordinates?.[0] ??
     gapPoint?.coordinates[0];
   const startLat =
     episode?.exit_coordinates[1] ??
-    linkedCoordinates?.[1] ??
+    eventCoordinates?.[1] ??
     gapPoint?.coordinates[1];
   const endLng = episode?.return_coordinates?.[0];
   const endLat = episode?.return_coordinates?.[1];
-  const eventTarget = useMemo(() => {
-    if (startLng == null || startLat == null) return null;
-    if (endLng == null || endLat == null)
-      return {
-        geometry: { type: "Point" as const, coordinates: [startLng, startLat] },
-      };
-    return {
-      geometry: {
-        type: "LineString" as const,
-        coordinates: [
-          [startLng, startLat],
-          [endLng, endLat],
-        ],
-      },
-    };
-  }, [startLng, startLat, endLng, endLat]);
+  const eventTarget = useEventTarget(startLng, startLat, endLng, endLat);
   const currentPlan =
     selected &&
     layout.plans.find(
@@ -280,8 +286,8 @@ export function LiveTraffic({
       ? "Сход с трассы"
       : gap
         ? "Потеря GPS"
-        : linkedEvent
-          ? eventNames[linkedEvent.kind]
+        : selectedEvent
+          ? eventNames[selectedEvent.kind]
           : archiveReplay && !selected
             ? "Запись прогона " + runId.slice(0, 8)
             : selected
@@ -411,7 +417,7 @@ export function LiveTraffic({
           else if (typeof props.runTripId === "string") {
             if (typeof props.eventId === "string")
               selectEvent(props.runTripId, {
-                kind: "episode",
+                kind: "event",
                 id: props.eventId,
               });
             else if (Number.isFinite(props.from))
@@ -449,8 +455,25 @@ export function LiveTraffic({
           selectBus={selectBus}
           selectStop={selectStop}
           episode={episode}
+          eventLocation={
+            !episode && startLng != null && startLat != null && locationLabel
+              ? {
+                  longitude: startLng,
+                  latitude: startLat,
+                  label: locationLabel,
+                }
+              : undefined
+          }
           timezone={timezone}
         />
+        {!event && (
+          <VisitEventMarkers
+            events={visitEvents}
+            selectedId={selectedId}
+            timezone={timezone}
+            select={(tripId, id) => selectEvent(tripId, { kind: "event", id })}
+          />
+        )}
         {selected && following && (
           <Followable
             key={selected.run_trip_id}
@@ -479,29 +502,30 @@ export function LiveTraffic({
           }}
         />
       )}
-      {linkedId && (
+      {(detectedId || (!archiveReplay && !event && !searching)) && (
         <QueryStatus
           query={detected}
-          source="Событие"
-          loading="Загружаем событие…"
-          failure="Не удалось загрузить событие."
+          source="Обнаруженные события"
+          loading="Загружаем события…"
+          failure="Не удалось загрузить события."
         />
       )}
-      {linkedId && detected.isSuccess && !linkedEvent && (
-        <Alert color="yellow">
-          Событие из ссылки отсутствует в записи рейса.
-        </Alert>
+      {detectedId && detected.isSuccess && !selectedEvent && (
+        <Alert color="yellow">Событие отсутствует в записи рейса.</Alert>
       )}
-      {linkedEvent && !gap && (
-        <section className={classes.Event} aria-label="Событие в записи">
-          <strong>{eventNames[linkedEvent.kind]}</strong>
+      {selectedEvent && !gap && (
+        <section className={classes.Event} aria-label="Карточка события">
+          {visit && <strong>Остановка «{visit.stop_name}»</strong>}
           <small>
-            Автобус {linkedEvent.bus_id} · рейс {linkedEvent.trip_id} ·{" "}
-            {new Date(linkedEvent.started_at).toLocaleTimeString("ru-RU", {
+            Автобус {selectedEvent.bus_id} · рейс {selectedEvent.trip_id} ·{" "}
+            {new Date(selectedEvent.started_at).toLocaleTimeString("ru-RU", {
               timeZone: timezone,
             })}
           </small>
         </section>
+      )}
+      {event && !episode && (gap || selectedEvent) && startLng == null && (
+        <small>Место события неизвестно · координаты отсутствуют.</small>
       )}
       {selected && (episode || gap) ? (
         <EventCard
@@ -578,6 +602,7 @@ export function LiveTraffic({
         )}
       {!archiveReplay && !searching && !event && (
         <EventList
+          visitEvents={visitEvents}
           episodes={events}
           gaps={gaps}
           selectedId={selectedId}
@@ -613,4 +638,28 @@ export function LiveTraffic({
       )}
     </section>
   );
+}
+
+function useEventTarget(
+  startLng?: number,
+  startLat?: number,
+  endLng?: number,
+  endLat?: number,
+) {
+  return useMemo(() => {
+    if (startLng == null || startLat == null) return null;
+    if (endLng == null || endLat == null)
+      return {
+        geometry: { type: "Point" as const, coordinates: [startLng, startLat] },
+      };
+    return {
+      geometry: {
+        type: "LineString" as const,
+        coordinates: [
+          [startLng, startLat],
+          [endLng, endLat],
+        ],
+      },
+    };
+  }, [startLng, startLat, endLng, endLat]);
 }

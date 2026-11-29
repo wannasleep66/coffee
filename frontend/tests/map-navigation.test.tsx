@@ -16,6 +16,8 @@ vi.mock("react-map-gl/maplibre", async (importOriginal) => ({
     </div>
   ),
   NavigationControl: () => null,
+  Source: ({ children }: { children: ReactNode }) => children,
+  Layer: ({ id }: { id: string }) => <span data-testid={id} />,
 }));
 
 beforeEach(() => {
@@ -44,6 +46,7 @@ it("expands the summary like other panels and preserves the camera on navigation
     </MantineProvider>,
   );
   const map = screen.getByTestId("map");
+  expect(map.contains(screen.getByTestId("traffic-signals"))).toBe(true);
   const padding = map.dataset.padding;
   fireEvent.click(screen.getByRole("button", { name: "Свернуть панель" }));
   fireEvent.click(screen.getByRole("button", { name: "Развернуть панель" }));

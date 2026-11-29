@@ -40,7 +40,16 @@ const theme = createTheme({
 });
 
 function createColorSchemeManager(): MantineColorSchemeManager {
-  const storage = localStorageColorSchemeManager();
+  const key = "coffee-color-scheme";
+  const storage = localStorageColorSchemeManager({ key });
+  // Older tabs can still write to Mantine's shared key. Import it only once.
+  try {
+    if (window.localStorage.getItem(key) === null) {
+      storage.set(localStorageColorSchemeManager().get("light"));
+    }
+  } catch {
+    // Mantine keeps the current tab's theme in memory when storage is blocked.
+  }
   let receiving = false;
 
   return {

@@ -11,7 +11,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { UIProvider } from "../src/app/providers/ui";
 import { MapPreferences } from "../src/features/map/ui/map-preferences";
 
-const key = "mantine-color-scheme-value";
+const key = "coffee-color-scheme";
+const legacyKey = "mantine-color-scheme-value";
 
 function Preferences() {
   const theme = useComputedColorScheme("light");
@@ -70,4 +71,42 @@ it("keeps the latest theme when another tab's storage events arrive late", () =>
   receive("light");
   expect(button.getAttribute("aria-pressed")).toBe("false");
   expect(write).not.toHaveBeenCalled();
+});
+
+it("keeps the migrated theme while an older tab alternates its preference", () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  localStorage.setItem(legacyKey, "dark");
+  const view = (
+    <UIProvider>
+      <Preferences />
+    </UIProvider>
+  );
+  render(view);
+  const button = screen.getByRole("button", { name: "Тёмная тема" });
+  for (const value of ["light", "dark", "light"]) {
+    act(() => {
+      localStorage.setItem(legacyKey, value);
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: legacyKey,
+          newValue: value,
+          storageArea: localStorage,
+        }),
+      );
+    });
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    expect(document.documentElement.dataset.mantineColorScheme).toBe("dark");
+  }
+
+  cleanup();
+  render(view);
+  expect(
+    screen
+      .getByRole("button", { name: "Тёмная тема" })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
 });

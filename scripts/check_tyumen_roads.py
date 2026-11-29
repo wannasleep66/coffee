@@ -80,7 +80,29 @@ def check_stops(
             raise ValueError(msg)
 
 
-def check_catalog(paths: Sequence[Path]) -> None:
+def write_traffic_signals(
+    path: Path, catalog: dict[str, Any], osm: dict[tuple[str, int], dict[str, Any]]
+) -> None:
+    features = []
+    for key, coordinates in catalog["nodes"].items():
+        tags = osm["node", int(key)].get("tags", {})
+        if (
+            "traffic_signals" in tags.get("highway", "").split(";")
+            and tags.get("traffic_signals") != "pedestrian"
+        ):
+            features.append(
+                {
+                    "type": "Feature",
+                    "id": int(key),
+                    "geometry": {"type": "Point", "coordinates": coordinates},
+                    "properties": {},
+                }
+            )
+    collection = {"type": "FeatureCollection", "features": features}
+    path.write_text(json.dumps(collection, separators=(",", ":")) + "\n")
+
+
+def check_catalog(paths: Sequence[Path], traffic_signals: Path | None = None) -> None:
     catalog = json.loads(CATALOG.read_bytes())
     osm = {(e["type"], e["id"]): e for e in osm_records(paths, catalog)}
     for key, coords in catalog["nodes"].items():
@@ -108,9 +130,15 @@ def check_catalog(paths: Sequence[Path]) -> None:
             f"{name}: {len(direction['plan'])} plan edges, "
             f"{len(direction['detour'])} detour edges"
         )
+    if traffic_signals:
+        write_traffic_signals(traffic_signals, catalog, osm)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("extract", nargs="*", type=Path, help="OSM API JSON files")
-    check_catalog(parser.parse_args().extract)
+    parser.add_argument(
+        "--traffic-signals", type=Path, help="Write signal nodes as GeoJSON"
+    )
+    args = parser.parse_args()
+    check_catalog(args.extract, args.traffic_signals)

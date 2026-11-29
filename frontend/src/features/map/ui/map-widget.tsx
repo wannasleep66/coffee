@@ -17,6 +17,7 @@ import {
 } from "../model/basemaps";
 import { useMapColors } from "../model/use-map-colors";
 import { MapPreferences } from "./map-preferences";
+import { TrafficSignals } from "./traffic-signals";
 import classes from "./map-widget.module.css";
 
 export function MapWidget({
@@ -94,7 +95,7 @@ export function MapWidget({
           mapStyle={
             failed && !tiles.retrying ? neutral : basemapStyles[theme][basemap]
           }
-          styleDiffing={failed && tiles.retrying}
+          styleDiffing={!failed || tiles.retrying}
           onRender={
             failed && tiles.retrying
               ? ({ target }) => {
@@ -131,7 +132,10 @@ export function MapWidget({
               setTiles({ style: styleKey, retrying: false });
             }
           }}
-        />
+        >
+          <TrafficSignals />
+          {layers?.children}
+        </BaseMap>
       </section>
       <MapPreferences
         value={basemap}

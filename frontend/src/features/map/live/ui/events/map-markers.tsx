@@ -15,6 +15,7 @@ export function MapMarkers({
   selectBus,
   selectStop,
   episode,
+  eventLocation,
   timezone,
 }: {
   buses: Bus[];
@@ -24,6 +25,7 @@ export function MapMarkers({
   selectedBus: string | null;
   selectBus?: (bus: Bus) => void;
   selectStop: (id: string) => void;
+  eventLocation?: { longitude: number; latitude: number; label: string };
   episode?: RunSchemas["Episode"];
   timezone?: string;
 }) {
@@ -61,6 +63,16 @@ export function MapMarkers({
           selectedBus={selectedBus}
           selectBus={selectBus}
         />
+      )}
+      {eventLocation && (
+        <Marker
+          longitude={eventLocation.longitude}
+          latitude={eventLocation.latitude}
+          anchor="bottom"
+          style={{ pointerEvents: "none", zIndex: 3 }}
+        >
+          <div className={classes.EventLocation}>{eventLocation.label}</div>
+        </Marker>
       )}
       {episode &&
         (
