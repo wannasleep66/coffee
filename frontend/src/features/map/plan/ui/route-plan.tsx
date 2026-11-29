@@ -3,6 +3,7 @@ import { Button } from "@mantine/core";
 import { type ReactNode, useState } from "react";
 import { QueryStatus, SkeletonRows } from "@/shared/ui/query-status";
 import { useRoutePlan } from "../model/use-route-plan";
+import { RouteImport } from "./route-import";
 import { RouteCatalog } from "./route-catalog";
 import { TripSchedule } from "./trip-schedule";
 import classes from "./route-plan.module.css";
@@ -46,6 +47,7 @@ export function RoutePlan({
       </header>
       {!route && (
         <>
+          <RouteImport onImported={() => setSearch("")} />
           <SearchInput
             aria-label="Поиск по номеру или остановке"
             placeholder="Поиск по номеру или остановке"

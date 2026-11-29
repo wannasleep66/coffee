@@ -11,6 +11,7 @@ from io import StringIO
 from itertools import groupby, pairwise
 from math import cos, hypot, radians
 from os import getenv
+from pathlib import Path
 from secrets import token_hex
 from threading import Event
 from time import monotonic, sleep
@@ -31,8 +32,8 @@ from app.core.server import setup_server
 from app.db.seeds import SEEDS, Seed, apply_seed
 from app.db.seeds.trip_plans import (
     _build_osm_catalog,
-    _insert_catalog,
     build_urban_catalog,
+    insert_catalog,
 )
 from app.db.session import make_engine, make_session_factory, open_session
 from app.modules.realtime.events import RealtimeEvent, RunUpdated
@@ -1471,7 +1472,33 @@ def seeded_catalog_client(
 
 
 async def _legacy_seed(session: AsyncSession) -> bool:
-    return await _insert_catalog(session, build_urban_catalog())
+    return await insert_catalog(session, build_urban_catalog())
+
+
+def test_import_route_file(seeded_catalog_client: TestClient) -> None:
+    client = seeded_catalog_client
+    example = Path(__file__).parents[1] / "frontend/public/route-example.json"
+    payload = json.loads(example.read_text())
+    direction = payload["directions"]["d901-outbound"]
+    direction["stops"].append(999)
+    response = client.post("/api/routes/import", json=payload)
+    assert response.status_code == 422
+    assert response.json()["code"] == "unknown_stop"
+    direction["stops"].pop()
+
+    response = client.post("/api/routes/import", json=payload)
+    assert response.status_code == 201
+    assert response.json() == ["r901"]
+    plan = client.get("/api/directions/d901-outbound").json()
+    assert plan["geometry"]["coordinates"] == list(payload["nodes"].values())
+    trip_id = plan["trips"][0]["trip_id"]
+    assert len(client.get(f"/api/trips/{trip_id}/plan").json()["schedule"]) == 2
+    assert client.post("/api/routes/import", json=payload).status_code == 409
+    assert [r["route_id"] for r in client.get("/api/routes").json()] == [
+        "r7",
+        "r30",
+        "r901",
+    ]
 
 
 def test_empty_route_catalog(empty_catalog_client: TestClient) -> None:
@@ -1840,7 +1867,7 @@ def test_existing_osm_catalog_upgrades_to_city_routes(
     version: str,
 ) -> None:
     async def original_osm(session: AsyncSession) -> bool:
-        return await _insert_catalog(
+        return await insert_catalog(
             session,
             _build_osm_catalog(
                 f"tyumen_routes_{version}.json", f"osm-tyumen-{version}"

@@ -297,6 +297,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/routes/import": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Import Route Catalog */
+    post: operations["import_route_catalog_api_routes_import_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/routes": {
     parameters: {
       query?: never;
@@ -1018,6 +1035,46 @@ export interface components {
       run_trip_id: string;
       episode: components["schemas"]["EpisodeSchema"];
     };
+    /** OsmCatalog */
+    OsmCatalog: {
+      /** Nodes */
+      nodes: {
+        [key: string]: [number, number];
+      };
+      /** Stops */
+      stops: {
+        [key: string]: components["schemas"]["OsmName"];
+      };
+      /** Directions */
+      directions: {
+        [key: string]: components["schemas"]["OsmDirection"];
+      };
+    };
+    /** OsmDirection */
+    OsmDirection: {
+      /** Stops */
+      stops: components["schemas"]["OsmId"][];
+      /** Plan */
+      plan: components["schemas"]["OsmEdge"][];
+      /**
+       * Detour
+       * @default []
+       */
+      detour: components["schemas"]["OsmEdge"][];
+      number?: components["schemas"]["OsmId"] | null;
+      /**
+       * Minutes
+       * @default []
+       */
+      minutes: number[];
+    };
+    OsmEdge: [
+      components["schemas"]["OsmId"],
+      components["schemas"]["UrbanHighwayType"],
+      components["schemas"]["OsmId"][],
+    ];
+    OsmId: number;
+    OsmName: string;
     /** @enum {string} */
     Outcome: "pass" | "fail";
     /** PlannedStopVisitSchema */
@@ -2599,6 +2656,50 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AnalyticsSchema"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | components["schemas"]["ErrorSchema"]
+            | components["schemas"]["FormValidationErrorSchema"];
+        };
+      };
+    };
+  };
+  import_route_catalog_api_routes_import_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OsmCatalog"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": string[];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorSchema"];
         };
       };
       /** @description Unprocessable Content */

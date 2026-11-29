@@ -2,9 +2,10 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
+from typing import Annotated
 from zoneinfo import ZoneInfo
 
-from pydantic import TypeAdapter
+from pydantic import Field, StringConstraints, TypeAdapter
 from sqlalchemy import delete, exists, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -71,23 +72,35 @@ class CatalogSeed:
     road_edges: tuple[RoadSegment, ...]
 
 
-type OsmEdge = tuple[int, UrbanHighwayType, tuple[int, ...]]
+type OsmId = Annotated[int, Field(ge=1, le=2**63 - 1)]
+type OsmName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, pattern=r"^[^\x00]+$")
+]
+type OsmEdge = tuple[
+    OsmId, UrbanHighwayType, Annotated[tuple[OsmId, ...], Field(min_length=2)]
+]
 
 
 @dataclass(frozen=True)
 class OsmDirection:
-    stops: tuple[int, ...]
-    plan: tuple[OsmEdge, ...]
-    detour: tuple[OsmEdge, ...]
-    number: int | None = None
-    minutes: tuple[int, ...] = ()
+    stops: Annotated[tuple[OsmId, ...], Field(min_length=2)]
+    plan: Annotated[tuple[OsmEdge, ...], Field(min_length=1)]
+    detour: tuple[OsmEdge, ...] = ()
+    number: OsmId | None = None
+    minutes: tuple[Annotated[int, Field(ge=0)], ...] = ()
 
 
 @dataclass(frozen=True)
 class OsmCatalog:
-    nodes: dict[int, Coordinate]
-    stops: dict[int, str]
-    directions: dict[str, OsmDirection]
+    nodes: dict[
+        OsmId,
+        tuple[
+            Annotated[float, Field(ge=-180, le=180)],
+            Annotated[float, Field(ge=-90, le=90)],
+        ],
+    ]
+    stops: dict[OsmId, OsmName]
+    directions: Annotated[dict[OsmName, OsmDirection], Field(min_length=1)]
 
 
 _osm_catalog = TypeAdapter(OsmCatalog)
@@ -690,15 +703,19 @@ def build_tyumen_catalog() -> CatalogSeed:
 
 def _build_osm_catalog(filename: str, version: str) -> CatalogSeed:
     source = _osm_catalog.validate_json(Path(__file__).with_name(filename).read_bytes())
+    return build_catalog(source, version)
+
+
+def build_catalog(source: OsmCatalog, version: str) -> CatalogSeed:
     legacy = build_urban_catalog()
-    routes = list(legacy.routes)
+    routes: dict[str, RouteSeed] = {}
     trips: list[TripSeed] = []
     original = {plan.direction_id: plan for plan in legacy.directions}
     directions: list[DirectionSeed] = []
     road_edges: list[RoadSegment] = []
     for direction_id, route in source.directions.items():
         for path in (route.plan, route.detour):
-            if not path or any(a[2][-1] != b[2][0] for a, b in pairwise(path)):
+            if any(a[2][-1] != b[2][0] for a, b in pairwise(path)):
                 msg = f"Disconnected OSM path in {direction_id}"
                 raise ValueError(msg)
         edges = _osm_edges(direction_id, route, source.nodes)
@@ -706,12 +723,18 @@ def _build_osm_catalog(filename: str, version: str) -> CatalogSeed:
         visit_ids = tuple(f"{direction_id}-v{i}" for i in range(len(route.stops)))
         if route.number is None:
             route_id = original[direction_id].route_id
+            routes[route_id] = next(r for r in legacy.routes if r.route_id == route_id)
             departures = [t for t in legacy.trips if t.direction_id == direction_id]
+            if not route.minutes and len(route.stops) != len(
+                original[direction_id].visits
+            ):
+                msg = "Missing minutes for changed stop sequence"
+                raise ValueError(msg)
             if not route.minutes:
                 visit_ids = tuple(v.visit_id for v in original[direction_id].visits)
         else:
             route_id = f"r{route.number}"
-            routes.append(RouteSeed(route_id, f"№ {route.number}"))
+            routes[route_id] = RouteSeed(route_id, f"№ {route.number}")
             departures = [
                 TripSeed(
                     f"{direction_id}-0800", direction_id, _dt(2026, 11, 28, 8, 0), ()
@@ -753,7 +776,7 @@ def _build_osm_catalog(filename: str, version: str) -> CatalogSeed:
     )
     return replace(
         legacy,
-        routes=tuple(routes),
+        routes=tuple(routes.values()),
         trips=tuple(trips),
         directions=tuple(directions),
         stops=tuple(
@@ -812,7 +835,7 @@ async def seed_trip_plans(session: AsyncSession) -> bool:
     catalog = build_tyumen_catalog()
     if occupied:
         return await _update_demo_directions(session, catalog)
-    return await _insert_catalog(session, catalog)
+    return await insert_catalog(session, catalog)
 
 
 def _schedule_entry(trip_id: str, item: ScheduleItem) -> ScheduleEntry:
@@ -825,7 +848,7 @@ def _schedule_entry(trip_id: str, item: ScheduleItem) -> ScheduleEntry:
     )
 
 
-async def _insert_catalog(session: AsyncSession, catalog: CatalogSeed) -> bool:
+async def insert_catalog(session: AsyncSession, catalog: CatalogSeed) -> bool:
     routes = [Route(route_id=r.route_id, name=r.name) for r in catalog.routes]
     session.add_all(routes)
     await _insert_osm_references(session, catalog.stops, catalog.road_nodes)
@@ -1042,7 +1065,7 @@ async def _update_demo_directions(session: AsyncSession, catalog: CatalogSeed) -
         new_edges = tuple(e for e in catalog.road_edges if e.direction_id in ids)
         stop_ids = {v.stop_id for d in plans for v in d.visits}
         nodes = {n for e in new_edges for n in (e.from_node_id, e.to_node_id)}
-        await _insert_catalog(
+        await insert_catalog(
             session,
             CatalogSeed(
                 additions,

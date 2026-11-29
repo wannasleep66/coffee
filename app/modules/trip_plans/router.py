@@ -1,7 +1,10 @@
 from dishka.integrations.fastapi import FromDishka, inject
 from fastapi import APIRouter
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.schemas import ErrorSchema
+from app.core.schemas import ErrorSchema, FormValidationErrorSchema
+from app.db.seeds.trip_plans import OsmCatalog
+from app.modules.trip_plans.catalog_import import import_routes
 from app.modules.trip_plans.schemas import (
     DetourPathSchema,
     DirectionPlanSchema,
@@ -13,6 +16,21 @@ from app.modules.trip_plans.schemas import (
 from app.modules.trip_plans.service import TripPlanService
 
 router = APIRouter(prefix="/api")
+
+
+@router.post(
+    "/routes/import",
+    status_code=201,
+    responses={
+        409: {"model": ErrorSchema},
+        422: {"model": ErrorSchema | FormValidationErrorSchema},
+    },
+)
+@inject
+async def import_route_catalog(
+    body: OsmCatalog, factory: FromDishka[async_sessionmaker[AsyncSession]]
+) -> list[str]:
+    return await import_routes(body, factory)
 
 
 @router.get("/routes")

@@ -19,6 +19,7 @@ from pydantic import (
 )
 
 from app.core.errors import DomainValidationError
+from app.core.schemas import FormValidationErrorSchema
 from app.modules.runs.domain import (
     EndReason,
     EventKind,
@@ -260,16 +261,6 @@ async def parse_import(form: ImportForm) -> TrackImport:
         Rules(**rules.model_dump()),
         observations,
     )
-
-
-class FormValidationIssueSchema(BaseModel):
-    loc: list[str | int]
-    msg: str
-    type: str
-
-
-class FormValidationErrorSchema(BaseModel):
-    detail: list[FormValidationIssueSchema]
 
 
 class RecordedAssignmentSchema(BaseModel):

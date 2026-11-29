@@ -50,13 +50,17 @@ migration message:
 migrate:
     uv run alembic upgrade head
 
+# Очистить все данные приложения в PostgreSQL из .env, сохранив схему и миграции
+db-clear:
+    uv run python -m app.db.clear
+
 # Показать зарегистрированные сиды
 seeds:
     uv run python -m app.db.seeds --list
 
-# Применить сид к PostgreSQL из .env
-seed name:
-    uv run python -m app.db.seeds "$1"
+# Применить все сиды или один по имени к PostgreSQL из .env
+seed name="":
+    uv run python -m app.db.seeds ${1:+"$1"}
 
 # Посмотреть текущую ревизию PostgreSQL
 migration-current:
