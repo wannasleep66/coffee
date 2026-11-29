@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from io import StringIO
-from itertools import pairwise
+from itertools import groupby, pairwise
 from math import cos, hypot, radians
 from os import getenv
 from secrets import token_hex
@@ -312,6 +312,21 @@ def test_live_gps_points_are_visible_between_seconds(
     )
 
 
+def _check_departure_and_dwell(points: list[dict[str, Any]]) -> None:
+    first, moving = points[:2]
+    assert first["seq"] == 1
+    assert first["speed_mps"] == 0
+    assert moving["speed_mps"] > 0
+    assert moving["coordinates"] != first["coordinates"]
+    assert datetime.fromisoformat(moving["observed_at"]) - datetime.fromisoformat(
+        first["observed_at"]
+    ) == timedelta(seconds=5)
+    # With 5 s GPS and 15 s dwell, at least three fixes coincide at a later stop.
+    groups = groupby(points, key=lambda point: point["coordinates"])
+    consecutive_fixes = [len(list(fixes)) for _, fixes in groups]
+    assert any(count >= 3 for count in consecutive_fixes[1:-1])
+
+
 def test_simulation_records_two_buses_and_completes_without_gps_for_one(
     simulation_client: SimulationClient, simulation_settings: dict[str, object]
 ) -> None:
@@ -339,6 +354,9 @@ def test_simulation_records_two_buses_and_completes_without_gps_for_one(
         assert report.status_code == 200
         data = report.json()
         assert data["state"] == "completed"
+        assert datetime.fromisoformat(data["actual_start"]) == datetime.fromisoformat(
+            data["planned_start"]
+        )
         assert data["actual_start"] < data["actual_end"]
         assert data["reference_verdict"] == "pass"
         if trip["bus_id"] == "b2":
@@ -357,7 +375,7 @@ def test_simulation_records_two_buses_and_completes_without_gps_for_one(
     )
     assert history.status_code == 200, history.text
     trips_by_bus = {trip["bus_id"]: trip for trip in history.json()["trips"]}
-    assert trips_by_bus["b1"]["points"][0]["seq"] == 1
+    _check_departure_and_dwell(trips_by_bus["b1"]["points"])
     assert trips_by_bus["b2"]["points"] == []
     assert trips_by_bus["b2"]["gaps"]
 
@@ -371,6 +389,35 @@ def test_simulation_records_two_buses_and_completes_without_gps_for_one(
     stop = client.patch(location, json={"state": "stopped"})
     assert stop.status_code == 409
     assert stop.json() == {"code": "run_state_conflict"}
+
+
+def test_duplicate_trip_assignments_shift_all_visits_by_route_headway(
+    simulation_client: SimulationClient, simulation_settings: dict[str, object]
+) -> None:
+    client = simulation_client.http
+    departures = [("t101", 0), ("t301", 0), ("t101", 12), ("t301", 22), ("t101", 24)]
+    simulation_settings["assignments"] = [
+        {"bus_id": f"bus-{i}", "trip_id": trip_id, "plan_version": "v1"}
+        for i, (trip_id, _) in enumerate(departures)
+    ]
+    simulation_settings["scenario"] = []
+    started = simulation_client.start(simulation_settings)
+    assert started.status_code == 201, started.text
+    for trip, (trip_id, minutes) in zip(
+        started.json()["assignments"], departures, strict=True
+    ):
+        plan = client.get(
+            f"{started.headers['Location']}/trips/{trip['run_trip_id']}/plan"
+        ).json()
+        base = client.get(f"/api/trips/{trip_id}/resolved-plan").json()
+        assert datetime.fromisoformat(plan["departure_at"]) == (
+            datetime.fromisoformat(base["departure_at"]) + timedelta(minutes=minutes)
+        )
+        for snapshot, original in zip(plan["visits"], base["visits"], strict=True):
+            assert datetime.fromisoformat(snapshot["planned_at"]) == (
+                datetime.fromisoformat(original["planned_at"])
+                + timedelta(minutes=minutes)
+            )
 
 
 def test_loop_repeats_until_stopped_and_saves_each_lap(
@@ -520,6 +567,7 @@ def test_run_keeps_motion_and_gps_scenarios_for_each_bus(
         assert (event["scenario_id"], event["bus_id"], event["kind"]) in recorded
 
 
+@pytest.mark.parametrize("simulation_client", [True], indirect=True)
 def test_simulation_stop_is_repeatable_and_keeps_recorded_plan(
     simulation_client: SimulationClient, simulation_settings: dict[str, object]
 ) -> None:
@@ -559,8 +607,12 @@ def test_simulation_stop_is_repeatable_and_keeps_recorded_plan(
         assert client.get(f"{trip_url}/plan").json()["plan_version"] == "v1"
         report = client.get(f"{trip_url}/report").json()
         assert report["decision"] is None
-        assert report["actual_start"] is not None
-        assert report["observed_from"] is not None
+        if trip["bus_id"] == "b1":
+            assert report["actual_start"] is not None
+            assert report["observed_from"] is not None
+        else:
+            assert report["actual_start"] is None
+            assert report["observed_from"] is None
 
 
 def test_stop_visits_compare_buses_and_keep_repeated_visits(
@@ -1443,6 +1495,7 @@ def test_urban_route_catalog_lists_routes_once_with_directions(
     assert r7 == {
         "route_id": "r7",
         "name": "№ 7",
+        "headway_minutes": 12,
         "directions": [
             {
                 "direction_id": "d7-loop",
@@ -1456,6 +1509,7 @@ def test_urban_route_catalog_lists_routes_once_with_directions(
     assert r30 == {
         "route_id": "r30",
         "name": "№ 30",
+        "headway_minutes": 22,
         "directions": [
             {
                 "direction_id": "d30-outbound",

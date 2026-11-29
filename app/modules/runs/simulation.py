@@ -20,7 +20,8 @@ from app.modules.trip_plans.domain import (
 )
 
 type RunState = Literal["running", "completed", "stopped", "failed"]
-CURRENT_STREAM_VERSION: Literal[2] = 2
+type StreamVersion = Literal[1, 2, 3]
+CURRENT_STREAM_VERSION: StreamVersion = 3
 
 
 @dataclass(frozen=True)
@@ -172,7 +173,7 @@ class SimulationRun:
     recorded_to: datetime | None
     revision: int = 0
     source_run_id: str | None = None
-    stream_version: Literal[1, 2] = CURRENT_STREAM_VERSION
+    stream_version: StreamVersion = CURRENT_STREAM_VERSION
     generated_scenario: tuple[ScenarioEvent, ...] = ()
 
     @property

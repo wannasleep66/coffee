@@ -107,13 +107,13 @@ export function describeEvent(event: ScenarioEvent): string {
         ? `От узла ${event.exit_node_id} до узла ${event.rejoin_node_id}`
         : "Объезд по сохранённой дорожной сети";
     case "gps_outlier":
-      return `Через ${event.offset_s} с, смещение ${event.offset_m} м`;
+      return `Через ${event.offset_s} с, смещение ${event.offset_m / 1000} км`;
     default: {
       const interval = `Через ${event.offset_s} с, длительность ${event.duration_s} с`;
       if (event.kind === "traffic")
         return `${interval}, коэффициент скорости ${event.speed_factor}`;
       if (event.kind === "gps_noise")
-        return `${interval}, смещение до ${event.max_offset_m} м`;
+        return `${interval}, смещение до ${event.max_offset_m / 1000} км`;
       return interval;
     }
   }

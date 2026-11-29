@@ -1235,6 +1235,8 @@ export interface components {
     RouteSummarySchema: {
       /** Route Id */
       route_id: string;
+      /** Headway Minutes */
+      headway_minutes: number;
       /** Name */
       name: string;
       /** Directions */

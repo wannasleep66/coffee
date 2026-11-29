@@ -1994,6 +1994,11 @@
             "type": "string",
             "title": "Route Id"
           },
+          "headway_minutes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Headway Minutes"
+          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -2009,6 +2014,7 @@
         "type": "object",
         "required": [
           "route_id",
+          "headway_minutes",
           "name",
           "directions"
         ],

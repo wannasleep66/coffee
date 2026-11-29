@@ -40,6 +40,25 @@ export function ManageRun({
   const [generating, setGenerating] = useState(false);
   const [parameters, setParameters] = useState<Motion | null>(null);
   const error = parameters && parameterProblem(parameters, rules);
+  const busCounts = new Map<string, number>();
+  const departures = scenario.rows.map(({ assignment, plan }) => {
+    const trip = catalog.selectedTrip(assignment);
+    const preceding = busCounts.get(assignment.trip_id) ?? 0;
+    busCounts.set(assignment.trip_id, preceding + 1);
+    const departure = scenario.unchanged
+      ? plan.data && Date.parse(plan.data.departure_at)
+      : trip &&
+        Date.parse(trip.departure_at) +
+          preceding * trip.direction.headwayMinutes * 60_000;
+    if (departure === undefined) return;
+    return new Date(departure).toLocaleString("ru-RU", {
+      timeZone: plan.data?.timezone ?? trip?.timezone,
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  });
   async function start() {
     const created = await model.startRun();
     if (created)
@@ -94,7 +113,7 @@ export function ManageRun({
         }
       >
         {() =>
-          buses.map((bus) => {
+          buses.map((bus, index) => {
             const trip = catalog.selectedTrip(bus.assignment);
             return (
               <Paper key={bus.id} className={classes.Row} p="xs">
@@ -111,14 +130,9 @@ export function ManageRun({
                       trip.direction.to_stop_name}
                 </Text>
                 <Text size="sm">
-                  Рейс {bus.assignment.trip_id} ·{" "}
-                  {trip &&
-                    new Date(trip.departure_at).toLocaleTimeString("ru-RU", {
-                      timeZone: trip.timezone,
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}{" "}
-                  · автобус {bus.assignment.bus_id}
+                  Рейс {bus.assignment.trip_id}
+                  {departures[index] && ` · выезд ${departures[index]}`} ·
+                  автобус {bus.assignment.bus_id}
                 </Text>
               </Paper>
             );

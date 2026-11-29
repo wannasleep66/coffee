@@ -78,19 +78,25 @@ export function useRunScenario(source?: RepeatSource) {
       ...patch,
     }));
   }
+  const unchanged = !!original && hashKey([draft]) === hashKey([original]);
+  const savedTrip = (assignment: Assignment) =>
+    unchanged
+      ? source?.assignments.find(
+          (trip) =>
+            trip.bus_id === assignment.bus_id &&
+            trip.trip_id === assignment.trip_id &&
+            trip.plan_version === assignment.plan_version,
+        )
+      : undefined;
   const planKey = (a: Assignment) =>
-    JSON.stringify([a.trip_id, a.plan_version]);
+    JSON.stringify([a.trip_id, a.plan_version, savedTrip(a)?.run_trip_id]);
   const assignments = new Map(
     draft.buses.map(({ assignment }) => [planKey(assignment), assignment]),
   );
   const planKeys = [...assignments.keys()];
   const plans = useQueries({
     queries: [...assignments.values()].map((assignment) => {
-      const saved = source?.assignments.find(
-        (trip) =>
-          trip.trip_id === assignment.trip_id &&
-          trip.plan_version === assignment.plan_version,
-      );
+      const saved = savedTrip(assignment);
       return saved && source
         ? rqClient.queryOptions(
             "get",
@@ -150,7 +156,7 @@ export function useRunScenario(source?: RepeatSource) {
     );
   }
   return {
-    unchanged: !!original && hashKey([draft]) === hashKey([original]),
+    unchanged,
     draft,
     rows,
     apply,

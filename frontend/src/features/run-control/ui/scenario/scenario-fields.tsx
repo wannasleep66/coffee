@@ -9,7 +9,6 @@ import {
   Select,
   Stack,
   Text,
-  TextInput,
 } from "@mantine/core";
 import { useState } from "react";
 import {
@@ -22,30 +21,11 @@ import {
 } from "../../domain/scenario";
 import type { useRunScenario } from "../../model/use-run-scenario";
 
+import { NumberField } from "../settings-fields";
 import classes from "../manage-run.module.css";
 
 type Scenario = ReturnType<typeof useRunScenario>;
 type Bus = Scenario["rows"][number];
-
-function NumberField({
-  label,
-  value,
-  change,
-}: {
-  label: string;
-  value: number;
-  change: (n: number) => void;
-}) {
-  return (
-    <TextInput
-      type="number"
-      step="any"
-      label={label}
-      value={Number.isFinite(value) ? value : ""}
-      onChange={(e) => change(e.currentTarget.valueAsNumber)}
-    />
-  );
-}
 
 function EventFields({
   event,
@@ -107,14 +87,16 @@ function EventFields({
       )}
       {event.kind === "gps_noise" && (
         <NumberField
-          label="Максимальное смещение, м"
+          label="Максимальное смещение"
+          unit="км"
           value={event.max_offset_m}
           change={(max_offset_m) => change({ ...event, max_offset_m })}
         />
       )}
       {event.kind === "gps_outlier" && (
         <NumberField
-          label="Смещение, м"
+          label="Смещение"
+          unit="км"
           value={event.offset_m}
           change={(offset_m) => change({ ...event, offset_m })}
         />

@@ -24,9 +24,11 @@ from app.modules.runs.simulation import (
     SimulationRun,
     SimulationSettings,
     SimulationTrip,
+    StreamVersion,
     TripResults,
 )
 
+_stream_version = TypeAdapter(StreamVersion)
 _settings = TypeAdapter(SimulationSettings)
 _scenario = TypeAdapter(tuple[ScenarioEvent, ...])
 _assignment = TypeAdapter(SimulationAssignment)
@@ -59,9 +61,7 @@ def _to_run(row: SimulationRunRow) -> SimulationRun:
         row.recorded_to,
         row.revision,
         row.source_run_id,
-        CURRENT_STREAM_VERSION
-        if row.settings.get("stream_version") == CURRENT_STREAM_VERSION
-        else 1,
+        _stream_version.validate_python(row.settings.get("stream_version", 1)),
         _scenario.validate_python(row.settings.get("generated_scenario", ())),
     )
 

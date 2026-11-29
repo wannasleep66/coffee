@@ -15,6 +15,7 @@
   {
     "route_id": "r7",
     "name": "№ 7",
+    "headway_minutes": 12,
     "directions": [
       {
         "direction_id": "d7-loop",

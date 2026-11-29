@@ -1,5 +1,5 @@
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 type Coordinate = tuple[float, float]
@@ -41,11 +41,32 @@ class DirectionSummary:
     to_stop_name: str
 
 
+# Fixed simulation headways in minutes for the Tyumen demo catalog.
+_ROUTE_HEADWAYS = {
+    "r1": 30,
+    "r7": 12,
+    "r8": 20,
+    "r30": 22,
+    "r36": 45,
+    "r55": 16,
+    "r62": 7,
+    "r85": 25,
+}
+
+
+def headway_minutes(route_id: str) -> int:
+    return _ROUTE_HEADWAYS.get(route_id, 10)
+
+
 @dataclass(frozen=True)
 class RouteSummary:
     route_id: str
     name: str
     directions: tuple[DirectionSummary, ...]
+
+    @property
+    def headway_minutes(self) -> int:
+        return headway_minutes(self.route_id)
 
 
 @dataclass(frozen=True)
@@ -118,6 +139,16 @@ class ResolvedTripPlan:
     geometry: LineStringGeometry
     stops: tuple[StopPoint, ...]
     visits: tuple[PlannedStopVisit, ...]
+
+    def shifted(self, offset: timedelta) -> "ResolvedTripPlan":
+        return replace(
+            self,
+            departure_at=self.departure_at.astimezone(UTC) + offset,
+            visits=tuple(
+                replace(visit, planned_at=visit.planned_at.astimezone(UTC) + offset)
+                for visit in self.visits
+            ),
+        )
 
 
 @dataclass(frozen=True)

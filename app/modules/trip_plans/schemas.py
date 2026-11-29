@@ -22,6 +22,7 @@ class DirectionSummarySchema(BaseModel):
 
 class RouteSummarySchema(BaseModel):
     route_id: str
+    headway_minutes: int = Field(gt=0)
     name: str
     directions: list[DirectionSummarySchema]
 

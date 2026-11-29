@@ -185,6 +185,7 @@ class Bus:
         self.motion = run.settings.motion
         # Recovery must regenerate the same sequence for runs started before v2.
         self.legacy_stream = run.stream_version == 1
+        self.dwell_at_departure = run.stream_version in (1, 2)
         self.scenario = tuple(
             event for event in run.scenario if event.bus_id == assignment.bus_id
         )
@@ -271,7 +272,11 @@ class Bus:
             visits.append(stop.visit.visit_id)
             facts.extend(stop.scenario_ids)
             self.next_stop = next(self.waypoints, None)
-            self.dwell_until = elapsed_s + self.motion.dwell_s
+            if (
+                self.dwell_at_departure
+                or stop.visit.visit_id != self.assignment.plan.visits[0].visit_id
+            ):
+                self.dwell_until = elapsed_s + self.motion.dwell_s
         return tuple(visits), tuple(facts)
 
     def _gps(
@@ -372,14 +377,7 @@ def _next_lap(
         assignment,
         run_trip_id=uuid5(NAMESPACE_URL, f"{assignment.run_trip_id}/next-lap").hex,
         lap=assignment.lap + 1,
-        plan=replace(
-            plan,
-            departure_at=plan.departure_at.astimezone(UTC) + offset,
-            visits=tuple(
-                replace(visit, planned_at=visit.planned_at.astimezone(UTC) + offset)
-                for visit in plan.visits
-            ),
-        ),
+        plan=plan.shifted(offset),
     )
 
 

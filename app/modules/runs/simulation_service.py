@@ -1,6 +1,8 @@
+from collections import Counter
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
+from datetime import timedelta
 from hashlib import sha256
 from uuid import uuid4
 
@@ -24,6 +26,7 @@ from app.modules.runs.simulation import (
 from app.modules.runs.simulation_repository import SimulationRepository
 from app.modules.simulator.scenario import generate_scenario
 from app.modules.simulator.stream import Path
+from app.modules.trip_plans.domain import headway_minutes
 from app.modules.trip_plans.graph import build_detour_path
 from app.modules.trip_plans.service import TripPlanService
 
@@ -94,11 +97,20 @@ async def _resolve_assignment(
     plans: TripPlanService,
     assignment: Assignment,
     scenario: list[ScenarioEvent],
+    preceding_buses: int,
 ) -> SimulationAssignment:
     plan = await plans.get_resolved_trip_plan(assignment.trip_id)
     if plan.plan_version != assignment.plan_version:
         code = "plan_version_mismatch"
         raise EntityConflictError(code)
+    if preceding_buses:
+        try:
+            plan = plan.shifted(
+                timedelta(minutes=preceding_buses * headway_minutes(plan.route_id))
+            )
+        except OverflowError as exc:
+            code = "invalid_assignment"
+            raise DomainValidationError(code) from exc
     network = await plans.get_direction_road_network(plan.direction_id)
     visit_ids = {visit.visit_id for visit in plan.visits}
     detours = {}
@@ -258,8 +270,15 @@ async def _resolve_assignments(
     }
     for event in settings.scenario:
         scenario_by_bus[event.bus_id].append(event)
-    assignments = [
-        await _resolve_assignment(plans, assignment, scenario_by_bus[assignment.bus_id])
-        for assignment in settings.assignments
-    ]
+    assignments = []
+    count_by_trip: Counter[str] = Counter()
+    for assignment in settings.assignments:
+        resolved = await _resolve_assignment(
+            plans,
+            assignment,
+            scenario_by_bus[assignment.bus_id],
+            count_by_trip[assignment.trip_id],
+        )
+        assignments.append(resolved)
+        count_by_trip[assignment.trip_id] += 1
     return tuple(assignments)

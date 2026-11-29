@@ -17,6 +17,7 @@ export function useTripChoices() {
     catalog.data?.flatMap((route) =>
       route.directions.map((direction) => ({
         ...direction,
+        headwayMinutes: route.headway_minutes,
         routeName: route.name,
         routeId: route.route_id,
       })),
