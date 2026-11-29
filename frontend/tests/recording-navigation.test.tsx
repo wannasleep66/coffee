@@ -41,6 +41,16 @@ vi.mock("../src/shared/api/instance", async (original) => {
   const api = await original<typeof import("../src/shared/api/instance")>();
   return {
     ...api,
+    fetchClient: {
+      ...api.fetchClient,
+      GET: (path: string) => {
+        if (path === "/api/session")
+          return Promise.resolve({
+            response: new Response(null, { status: 204 }),
+          });
+        throw new Error("Unexpected request: " + path);
+      },
+    },
     rqClient: {
       ...api.rqClient,
       useQuery: (_method: string, path: string) => {

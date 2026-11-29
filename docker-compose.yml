@@ -40,6 +40,7 @@ services:
       - traefik.http.routers.coffee-api.rule=PathPrefix(`/api/`) || PathPrefix(`/docs`) || Path(`/openapi.json`) || Path(`/redoc`)
       - traefik.http.services.coffee-api.loadbalancer.server.port=8000
     environment:
+      AUTH_ADMIN_PASSWORD: ${AUTH_ADMIN_PASSWORD:-}
       AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET}
       APP_HOST: 0.0.0.0
       POSTGRES_HOST: db

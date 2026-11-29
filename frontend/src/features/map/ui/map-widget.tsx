@@ -21,13 +21,15 @@ import classes from "./map-widget.module.css";
 
 export function MapWidget({
   children,
-  planning,
-  live,
-  archiveDetail,
+  planning = false,
+  live = false,
+  archiveDetail = false,
+  showLegend = !planning,
 }: PropsWithChildren<{
-  planning: boolean;
-  live: boolean;
-  archiveDetail: boolean;
+  planning?: boolean;
+  live?: boolean;
+  archiveDetail?: boolean;
+  showLegend?: boolean;
 }>) {
   const [layers, setLayers] = useState<MapLayerProps | null>(null);
   const { width, height } = useViewportSize();
@@ -139,7 +141,7 @@ export function MapWidget({
           setBasemap(value);
         }}
       />
-      {!planning && (
+      {showLegend && (
         <ul className={classes.Legend} aria-label="Легенда движения">
           {(
             [

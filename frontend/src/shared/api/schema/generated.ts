@@ -38,6 +38,42 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/session": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Check Session */
+    get: operations["check_session_api_session_get"];
+    put?: never;
+    /** Login */
+    post: operations["login_api_session_post"];
+    /** Logout */
+    delete: operations["logout_api_session_delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/public/summary": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Public Summary */
+    get: operations["public_summary_api_public_summary_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/runs": {
     parameters: {
       query?: never;
@@ -937,6 +973,16 @@ export interface components {
       /** Revision */
       revision: number;
     };
+    /** LoginSchema */
+    LoginSchema: {
+      /** Username */
+      username: string;
+      /**
+       * Password
+       * Format: password
+       */
+      password: string;
+    };
     /** MatchSchema */
     MatchSchema: {
       status: components["schemas"]["MatchStatus"];
@@ -992,6 +1038,51 @@ export interface components {
        */
       planned_at: string;
       source: components["schemas"]["ScheduleTimeSource"];
+    };
+    /** PublicBusSchema */
+    PublicBusSchema: {
+      /** Bus Id */
+      bus_id: string;
+      /** Coordinates */
+      coordinates: [number, number];
+      connection: components["schemas"]["Connection"];
+    };
+    /** PublicEventSchema */
+    PublicEventSchema: {
+      kind: components["schemas"]["EventKind"];
+      /** Bus Id */
+      bus_id: string;
+      /** Route Id */
+      route_id: string;
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string;
+    };
+    /** PublicSummarySchema */
+    PublicSummarySchema: {
+      /**
+       * Simulation At
+       * Format: date-time
+       */
+      simulation_at: string;
+      /** Buses On Line */
+      buses_on_line: number;
+      /** Bus Count */
+      bus_count: number;
+      /** Open Deviations */
+      open_deviations: number;
+      /** Passed */
+      passed: number;
+      /** Failed */
+      failed: number;
+      /** Recent Events */
+      recent_events: components["schemas"]["PublicEventSchema"][];
+      /** Route Lines */
+      route_lines: components["schemas"]["LineStringGeometrySchema"][];
+      /** Buses */
+      buses: components["schemas"]["PublicBusSchema"][];
     };
     /** @enum {string} */
     Quality: "observed" | "estimated" | "unconfirmed";
@@ -1703,6 +1794,94 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SubscriptionResponseSchema"];
+        };
+      };
+    };
+  };
+  check_session_api_session_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  login_api_session_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LoginSchema"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  logout_api_session_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  public_summary_api_public_summary_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            components["schemas"]["PublicSummarySchema"] | null;
         };
       };
     };

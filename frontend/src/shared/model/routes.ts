@@ -1,7 +1,7 @@
 type MapEvent = { event_id: string; started_at: string };
 
 function summaryFor(runId: string) {
-  return `/runs/${encodeURIComponent(runId)}/summary`;
+  return `/internal/runs/${encodeURIComponent(runId)}/summary`;
 }
 
 function observationFor(runId: string, params = new URLSearchParams()) {
@@ -9,35 +9,37 @@ function observationFor(runId: string, params = new URLSearchParams()) {
   search.delete("run_id");
   if (search.has("at") || search.get("mode") === "replay") {
     search.delete("view");
-    return `/archive/${encodeURIComponent(runId)}/recording?${search}`;
+    return `/internal/archive/${encodeURIComponent(runId)}/recording?${search}`;
   }
   search.set("view", "map");
   return summaryFor(runId) + "?" + search;
 }
 
 export const routes = {
-  plan: "/plan",
-  overview: "/summary",
-  live: "/live",
-  runControl: "/runs",
+  public: "/",
+  internal: "/internal",
+  plan: "/internal/plan",
+  overview: "/internal/summary",
+  live: "/internal/live",
+  runControl: "/internal/runs",
   repeatFor(runId: string) {
-    return "/runs?" + new URLSearchParams({ source_run_id: runId });
+    return "/internal/runs?" + new URLSearchParams({ source_run_id: runId });
   },
-  trackImport: "/archive?mode=import",
-  archive: "/archive",
-  recording: "/archive/:runId/recording",
+  trackImport: "/internal/archive?mode=import",
+  archive: "/internal/archive",
+  recording: "/internal/archive/:runId/recording",
   archiveFor(runId: string, listParams?: URLSearchParams) {
     const params = new URLSearchParams(listParams);
     params.set("run_id", runId);
-    return "/archive?" + params;
+    return "/internal/archive?" + params;
   },
-  analytics: "/analytics",
-  summary: "/runs/:runId/summary",
+  analytics: "/internal/analytics",
+  summary: "/internal/runs/:runId/summary",
   summaryFor,
   observationFor,
-  tripReport: "/runs/:runId/trips/:runTripId/report",
+  tripReport: "/internal/runs/:runId/trips/:runTripId/report",
   reportFor(runId: string, runTripId: string) {
-    return `/runs/${encodeURIComponent(runId)}/trips/${encodeURIComponent(runTripId)}/report`;
+    return `/internal/runs/${encodeURIComponent(runId)}/trips/${encodeURIComponent(runTripId)}/report`;
   },
   liveFor(runId: string, runTripId?: string) {
     const params = new URLSearchParams();
@@ -56,7 +58,7 @@ export const routes = {
   },
   comparisonFor(runId: string, tripId: string, busId: string) {
     return (
-      "/analytics?" +
+      "/internal/analytics?" +
       new URLSearchParams({
         run_id: runId,
         bus_id: busId,

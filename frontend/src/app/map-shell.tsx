@@ -11,6 +11,8 @@ import { routes } from "@/shared/model/routes";
 import { QueryClientProvider } from "./providers/query";
 import { useOnline } from "@/shared/model/use-online";
 import { offlineIcon } from "@/shared/ui/query-status";
+import { Brand } from "@/shared/ui/brand";
+import { Logout } from "@/features/internal-session";
 import classes from "./map-shell.module.css";
 
 const sections = [
@@ -89,14 +91,12 @@ export function MapShell() {
       archiveDetail={archiveDetail}
     >
       <nav aria-label="Рабочие разделы" className={classes.Navigation}>
-        <span className={classes.Brand} role="img" aria-label="coffee">
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <rect x="2" y="5" width="20" height="13" rx="3" />
-            <path d="M3 11h18 M8 6v5 M15 6v5 M5 15h2 M17 15h2 M5 18v2h3v-2 M16 18v2h3v-2" />
-          </svg>
-        </span>
+        <div className={classes.Brand}>
+          <Brand />
+        </div>
         {sections.map((section) => (
           <Link
+            className={classes.NavigationItem}
             key={section.path}
             to={
               active === section && !observingRun
@@ -112,6 +112,7 @@ export function MapShell() {
             {section.label}
           </Link>
         ))}
+        <Logout className={classes.NavigationItem} />
       </nav>
       <aside
         className={classes.Panel}

@@ -46,7 +46,7 @@ it("opens recordings and timestamped incidents in Прогоны", () => {
   ] as const;
   for (const [href, selection] of links) {
     const url = new URL(href, "http://localhost");
-    expect(url.pathname).toBe("/archive/run-1/recording");
+    expect(url.pathname).toBe("/internal/archive/run-1/recording");
     expect(url.searchParams.has("view")).toBe(false);
     expect(url.searchParams.has("run_id")).toBe(false);
     expect(readMapLink(url.searchParams)).toMatchObject({

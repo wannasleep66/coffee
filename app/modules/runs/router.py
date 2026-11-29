@@ -44,6 +44,9 @@ from app.modules.runs.live_schemas import (
     LiveBusSchema,
     LiveSchema,
     OpenEpisodeSchema,
+    PublicBusSchema,
+    PublicEventSchema,
+    PublicSummarySchema,
 )
 from app.modules.runs.schemas import (
     AnalyticsSchema,
@@ -91,7 +94,10 @@ from app.modules.runs.simulation import (
 )
 from app.modules.runs.simulation_service import SimulationService
 from app.modules.runs.worker import SimulationRecorder
-from app.modules.trip_plans.schemas import ResolvedTripPlanSchema
+from app.modules.trip_plans.schemas import (
+    LineStringGeometrySchema,
+    ResolvedTripPlanSchema,
+)
 
 router = APIRouter(prefix="/api/runs")
 analytics_router = APIRouter(prefix="/api")
@@ -384,6 +390,59 @@ async def update_run(
     run = await recorder.stop(run_id)
     background.add_task(worker.stop, run_id)
     return _simulation_detail(run)
+
+
+public_router = APIRouter(prefix="/api/public")
+
+
+@public_router.get("/summary")
+@inject
+async def public_summary(
+    runs: FromDishka[RunService],
+    snapshots: FromDishka[LiveRunService],
+) -> PublicSummarySchema | None:
+    page = await runs.list_runs(RunFilter(state="running"), limit=1)
+    if not page.items:
+        return None
+    run = page.items[0]
+    snapshot = await snapshots.get(run.run_id)
+    summary = snapshot.summary
+    if summary.state != "running":
+        return None
+    plans = (bus.assignment.plan for bus in snapshot.buses)
+    directions = {
+        (plan.direction_id, plan.plan_version): plan.geometry for plan in plans
+    }
+    return PublicSummarySchema(
+        route_lines=[
+            LineStringGeometrySchema.model_validate(line, from_attributes=True)
+            for line in directions.values()
+        ],
+        buses=[
+            PublicBusSchema(
+                bus_id=bus.assignment.bus_id,
+                coordinates=bus.last_point.observation.coordinates,
+                connection=bus.connection,
+            )
+            for bus in snapshot.buses
+            if bus.state == "running" and bus.last_point is not None
+        ],
+        simulation_at=summary.simulation_at,
+        buses_on_line=summary.buses_on_line,
+        bus_count=run.bus_count,
+        open_deviations=summary.open_deviations,
+        passed=summary.passed,
+        failed=summary.failed,
+        recent_events=[
+            PublicEventSchema(
+                kind=event.kind,
+                bus_id=event.assignment.bus_id,
+                route_id=event.assignment.plan.route_id,
+                started_at=event.started_at,
+            )
+            for event in summary.recent_events
+        ],
+    )
 
 
 @router.get(

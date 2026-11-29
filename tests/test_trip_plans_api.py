@@ -65,6 +65,15 @@ TEST_SECRET = token_hex(32)
 AUTH_SECRET = token_hex(32)
 
 
+def _session_headers() -> dict[str, str]:
+    access = jwt.encode(
+        {"sub": "admin", "exp": datetime.now(UTC) + timedelta(hours=1)},
+        AUTH_SECRET,
+        algorithm="HS256",
+    )
+    return {"Authorization": f"Bearer {access}"}
+
+
 @dataclass
 class SimulationClient:
     http: TestClient
@@ -749,6 +758,27 @@ def _get_live(client: TestClient, location: str) -> dict[str, Any]:
     return snapshot
 
 
+def _check_public_summary(client: TestClient, snapshot: dict[str, Any]) -> None:
+    request = client.build_request("GET", "/api/public/summary")
+    del request.headers["Authorization"]
+    public = client.send(request)
+    assert public.status_code == 200
+    bus = snapshot["buses"][0]
+    assert public.json()["buses"] == [
+        {
+            "bus_id": bus["bus_id"],
+            "coordinates": bus["last_point"]["coordinates"],
+            "connection": bus["connection"],
+        }
+    ]
+    (line,) = public.json()["route_lines"]
+    assert line["type"] == "LineString"
+    assert len(line["coordinates"]) >= 2
+    assert public.json()["bus_count"] == 1
+    assert public.json()["open_deviations"] == snapshot["summary"]["open_deviations"]
+    assert public.json()["recent_events"][0]["bus_id"] == snapshot["buses"][0]["bus_id"]
+
+
 def _wait_for_connection(
     client: TestClient, location: str, connection: str
 ) -> dict[str, Any]:
@@ -938,6 +968,7 @@ def test_live_run_recovers_after_gps_gap_and_updates_the_same_episode(
                 assert datetime.fromisoformat(
                     clock["payload"]["simulation_at"]
                 ) == datetime.fromisoformat(lost["summary"]["simulation_at"])
+        _check_public_summary(client, lost)
         event_id, gap_id = _check_lost_snapshot(online, lost)
 
         with _live_subscription(client, run_id) as socket:
@@ -1295,7 +1326,7 @@ def test_simulation_resumes_committed_recording_after_shutdown(
     simulation_settings["scenario"] = []
     original_app = setup_server().config.app
     assert isinstance(original_app, FastAPI)
-    with TestClient(original_app) as client:
+    with TestClient(original_app, headers=_session_headers()) as client:
         created = client.post("/api/runs", json=simulation_settings)
         assert created.status_code == 201
         run = created.json()
@@ -1319,7 +1350,7 @@ def test_simulation_resumes_committed_recording_after_shutdown(
     finish.set()
     new_app = setup_server(resume_simulations=True).config.app
     assert isinstance(new_app, FastAPI)
-    with TestClient(new_app) as client:
+    with TestClient(new_app, headers=_session_headers()) as client:
         _wait_for_run(client, location, "completed")
         resumed = client.get(report_url).json()
         assert resumed["observed_from"] == report["observed_from"]
@@ -1362,7 +1393,7 @@ def empty_catalog_client(
     asyncio.run(_clear_catalog())
     app = setup_server().config.app
     assert isinstance(app, FastAPI)
-    with TestClient(app) as client:
+    with TestClient(app, headers=_session_headers()) as client:
         yield client
 
 
@@ -1382,7 +1413,7 @@ def seeded_catalog_client(
     )
     app = setup_server().config.app
     assert isinstance(app, FastAPI)
-    with TestClient(app) as client:
+    with TestClient(app, headers=_session_headers()) as client:
         yield client
     asyncio.run(_clear_catalog())
 

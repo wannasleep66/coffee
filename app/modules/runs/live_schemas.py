@@ -12,6 +12,7 @@ from app.modules.runs.schemas import (
     RecordedAssignmentSchema,
 )
 from app.modules.runs.simulation import GpsPoint, RunState
+from app.modules.trip_plans.schemas import LineStringGeometrySchema
 
 
 class GpsPointSchema(BaseModel):
@@ -87,3 +88,28 @@ class LiveSchema(BaseModel):
     buses: list[LiveBusSchema]
     open_episodes: list[OpenEpisodeSchema]
     revision: Annotated[int, Field(ge=0)]
+
+
+class PublicEventSchema(BaseModel):
+    kind: EventKind
+    bus_id: str
+    route_id: str
+    started_at: AwareDatetime
+
+
+class PublicBusSchema(BaseModel):
+    bus_id: str
+    coordinates: Coordinates
+    connection: Connection
+
+
+class PublicSummarySchema(BaseModel):
+    simulation_at: AwareDatetime
+    buses_on_line: int
+    bus_count: int
+    open_deviations: int
+    passed: int
+    failed: int
+    recent_events: list[PublicEventSchema]
+    route_lines: list[LineStringGeometrySchema]
+    buses: list[PublicBusSchema]

@@ -5,6 +5,7 @@ export {
   RunObservation,
   eventNames,
   RunMapPreview,
+  PublicRunLayers,
   useRunSnapshot,
   useDetectedEvents,
 } from "./live";

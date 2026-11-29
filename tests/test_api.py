@@ -12,6 +12,8 @@ from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.server import setup_server
+from app.modules.auth.models import User
+from app.modules.auth.passwords import hash_password
 
 TEST_SECRET = token_hex(32)
 
@@ -94,3 +96,31 @@ def test_subscription_rejects_invalid_session(
         "/api/realtime/subscription", headers={"Authorization": f"Bearer {token}"}
     )
     assert response.status_code == 401
+
+
+def test_internal_session(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    password = token_hex(16)
+    monkeypatch.setattr(
+        AsyncSession,
+        "scalar",
+        AsyncMock(
+            return_value=User(username="admin", password_hash=hash_password(password))
+        ),
+    )
+    assert client.get("/api/session").status_code == 401
+    assert client.get("/api/runs").status_code == 401
+    assert client.post("/api/runs", json={}).status_code == 401
+    assert (
+        client.post(
+            "/api/session", json={"username": "admin", "password": "wrong"}
+        ).status_code
+        == 401
+    )
+    login = client.post(
+        "/api/session", json={"username": "admin", "password": password}
+    )
+    assert login.status_code == 204
+    assert "HttpOnly" in login.headers["set-cookie"]
+    assert client.get("/api/session").status_code == 204
+    assert client.delete("/api/session").status_code == 204
+    assert client.get("/api/session").status_code == 401

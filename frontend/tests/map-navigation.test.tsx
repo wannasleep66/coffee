@@ -33,9 +33,9 @@ afterEach(() => {
 it("expands the summary like other panels and preserves the camera on navigation", () => {
   render(
     <MantineProvider>
-      <MemoryRouter initialEntries={["/summary"]}>
+      <MemoryRouter initialEntries={["/internal/summary"]}>
         <Routes>
-          <Route path="/" element={<MapShell />}>
+          <Route path="/internal" element={<MapShell />}>
             <Route path="plan" element={<PlanPanel />} />
             <Route path="summary" element={<SummaryPanel />} />
           </Route>
@@ -57,15 +57,22 @@ it("expands the summary like other panels and preserves the camera on navigation
   expect(screen.getByRole("button", { name: "Свернуть панель" })).toBeDefined();
 });
 
-it("opens the route plan from a saved general map link", async () => {
+it("requires login when following a saved general map link", async () => {
+  const { fetchClient } = await import("../src/shared/api/instance");
+  vi.spyOn(fetchClient, "GET").mockResolvedValue({
+    error: {},
+    response: new Response(null, { status: 401 }),
+  });
   window.history.replaceState(null, "", "/live");
   const { Router } = await import("../src/app/router");
   render(<Router />);
   expect(
-    await screen.findByRole("heading", { name: "План маршрутов" }),
+    await screen.findByRole("heading", { name: "Вход в кабинет" }),
   ).toBeDefined();
-  expect(window.location.pathname).toBe("/plan");
+  expect(window.location.pathname).toBe("/internal/plan");
   expect(
-    screen.getByRole("link", { name: "Карта", current: "page" }),
-  ).toBeDefined();
+    screen.queryByRole("navigation", { name: "Рабочие разделы" }),
+  ).toBeNull();
+  expect(await screen.findByRole("button", { name: "Войти" })).toBeDefined();
+  vi.restoreAllMocks();
 });

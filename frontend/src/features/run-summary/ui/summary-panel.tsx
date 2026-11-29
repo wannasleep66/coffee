@@ -1,3 +1,4 @@
+import { SummaryMetrics } from "./summary-metrics";
 import { Button, Skeleton } from "@mantine/core";
 import {
   Navigate,
@@ -117,27 +118,13 @@ export function Dashboard({
               · {clock(episode.started_at, run_trip_id)}
             </Link>
           ))}
-          <dl className={classes.Metrics}>
-            <div>
-              <dt>На линии</dt>
-              <dd>
-                {summary.buses_on_line} /{" "}
-                {new Set(snapshot.buses.map((b) => b.bus_id)).size}
-              </dd>
-            </div>
-            <div>
-              <dt>Открытые сходы</dt>
-              <dd data-tone="danger">{summary.open_deviations}</dd>
-            </div>
-            <div>
-              <dt>С зачётом</dt>
-              <dd data-tone="success">{summary.passed}</dd>
-            </div>
-            <div>
-              <dt>С незачётом</dt>
-              <dd data-tone="danger">{summary.failed}</dd>
-            </div>
-          </dl>
+          <SummaryMetrics
+            busesOnLine={summary.buses_on_line}
+            busCount={new Set(snapshot.buses.map((b) => b.bus_id)).size}
+            openDeviations={summary.open_deviations}
+            passed={summary.passed}
+            failed={summary.failed}
+          />
           <SummaryEvents snapshot={snapshot} clock={clock} />
           <Button
             variant="default"

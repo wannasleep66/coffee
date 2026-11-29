@@ -5,6 +5,7 @@ from app.core.cache import CacheProvider
 from app.core.di import SettingsProvider
 from app.core.encryptor import SecurityProvider
 from app.db.di import DatabaseProvider
+from app.modules.auth.di import ModuleProvider as AuthModuleProvider
 from app.modules.realtime.di import ModuleProvider as RealtimeModuleProvider
 from app.modules.route_deviations.di import (
     ModuleProvider as RouteDeviationModuleProvider,
@@ -23,6 +24,7 @@ def make_container(*providers: Provider) -> AsyncContainer:
         SecurityProvider(),
         CacheProvider(),
         DatabaseProvider(),
+        AuthModuleProvider(),
         RealtimeModuleProvider(),
         RouteDeviationModuleProvider(),
         RunModuleProvider(),

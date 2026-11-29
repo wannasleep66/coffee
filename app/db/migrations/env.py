@@ -6,6 +6,7 @@ from sqlalchemy.engine import Connection
 from app.core.config import DatabaseSettings
 from app.db.models import Base
 from app.db.session import make_engine
+from app.modules.auth import models as _auth_models  # noqa: F401
 from app.modules.runs import models as _run_models  # noqa: F401
 from app.modules.trip_plans import models as _trip_plans_models  # noqa: F401
 

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import DatabaseSettings
+from app.db.seeds.admin import seed_admin
 from app.db.seeds.trip_plans import seed_trip_plans
 from app.db.session import make_engine, make_session_factory, open_session
 
@@ -15,9 +16,10 @@ class Seed:
 
 
 SEEDS = {
+    "admin": Seed("Администратор рабочего кабинета", seed_admin),
     "trip-plans": Seed(
         "Демонстрационный каталог автобусных маршрутов Тюмени", seed_trip_plans
-    )
+    ),
 }
 
 

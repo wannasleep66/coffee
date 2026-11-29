@@ -50,6 +50,7 @@ class AuthSettings(BaseSettings):
     )
 
     secret: SecretStr = Field(min_length=32)
+    admin_password: SecretStr = SecretStr("")
 
 
 class RealtimeSettings(BaseSettings):

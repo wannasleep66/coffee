@@ -1,0 +1,17 @@
+.Panel {
+  position: absolute;
+  inset: 20px auto auto 16px;
+  width: min(460px, calc(45vw - 32px));
+  max-height: calc(100dvh - 40px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 4px 20px rgb(27 42 54 / 10%);
+}
+
+@media (max-width: 700px) {
+  .Panel {
+    inset: auto 12px calc(12px + env(safe-area-inset-bottom));
+    width: auto;
+    max-height: calc(45dvh - 12px - env(safe-area-inset-bottom));
+  }
+}

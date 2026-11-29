@@ -25,7 +25,8 @@
         "tags": [
           "Инфраструктура"
         ],
-        "x-status": "implemented"
+        "x-status": "implemented",
+        "security": []
       }
     },
     "/api/realtime/subscription": {
@@ -47,6 +48,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
           }
         ],
         "tags": [
@@ -1442,6 +1446,96 @@
         "description": "Accept: application/json (по умолчанию) или text/csv. Пустая выборка — [] либо шапка CSV. Вложенная выборка по run_trip_id должна принадлежать прогону.",
         "x-status": "implemented"
       }
+    },
+    "/api/session": {
+      "get": {
+        "summary": "Check Session",
+        "operationId": "check_session_api_session_get",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "x-status": "implemented"
+      },
+      "post": {
+        "summary": "Login",
+        "operationId": "login_api_session_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-status": "implemented",
+        "security": []
+      },
+      "delete": {
+        "summary": "Logout",
+        "operationId": "logout_api_session_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "x-status": "implemented",
+        "security": []
+      }
+    },
+    "/api/public/summary": {
+      "get": {
+        "summary": "Public Summary",
+        "operationId": "public_summary_api_public_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PublicSummarySchema"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Public Summary Api Public Summary Get"
+                }
+              }
+            }
+          }
+        },
+        "x-status": "implemented",
+        "security": []
+      }
     }
   },
   "components": {
@@ -2683,7 +2777,10 @@
             "$ref": "#/components/schemas/TripState"
           },
           "lap": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 1,
             "description": "Номер круга при бесконечном повторе."
           }
@@ -3049,12 +3146,23 @@
           "speed_mps": { "type": "number", "minimum": 0 },
           "heading_deg": {
             "anyOf": [
-              { "type": "number", "minimum": 0, "exclusiveMaximum": 360 },
-              { "type": "null" }
+              {
+                "type": "number",
+                "minimum": 0,
+                "exclusiveMaximum": 360
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         },
-        "required": ["observed_at", "coordinates", "speed_mps", "heading_deg"],
+        "required": [
+          "observed_at",
+          "coordinates",
+          "speed_mps",
+          "heading_deg"
+        ],
         "additionalProperties": false
       },
       "GpsPoint": {
@@ -3077,13 +3185,8 @@
             "type": "string",
             "format": "date-time"
           },
-          "coordinates": {
-            "$ref": "#/components/schemas/Coordinates"
-          },
-          "speed_mps": {
-            "type": "number",
-            "minimum": 0
-          },
+          "coordinates": { "$ref": "#/components/schemas/Coordinates" },
+          "speed_mps": { "type": "number", "minimum": 0 },
           "heading_deg": {
             "anyOf": [
               {
@@ -3796,9 +3899,7 @@
               }
             ]
           },
-          "coordinates": {
-            "$ref": "#/components/schemas/Coordinates"
-          },
+          "coordinates": { "$ref": "#/components/schemas/Coordinates" },
           "visit_id": {
             "anyOf": [
               {
@@ -4738,13 +4839,19 @@
                 [
                   {
                     "observed_at": "2026-11-28T23:50:00+05:00",
-                    "coordinates": [65.53, 57.15],
+                    "coordinates": [
+                      65.53,
+                      57.15
+                    ],
                     "speed_mps": 0,
                     "heading_deg": null
                   },
                   {
                     "observed_at": "2026-11-28T23:50:05+05:00",
-                    "coordinates": [65.5302, 57.15],
+                    "coordinates": [
+                      65.5302,
+                      57.15
+                    ],
                     "speed_mps": 3,
                     "heading_deg": 90
                   }
@@ -4854,13 +4961,8 @@
             "type": "string",
             "format": "date-time"
           },
-          "coordinates": {
-            "$ref": "#/components/schemas/Coordinates"
-          },
-          "speed_mps": {
-            "type": "number",
-            "minimum": 0
-          },
+          "coordinates": { "$ref": "#/components/schemas/Coordinates" },
+          "speed_mps": { "type": "number", "minimum": 0 },
           "heading_deg": {
             "anyOf": [
               {
@@ -4891,12 +4993,173 @@
           }
         },
         "additionalProperties": false
+      },
+      "Connection": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "online",
+          "lost",
+          "finished"
+        ]
+      },
+      "PublicBusSchema": {
+        "properties": {
+          "bus_id": {
+            "type": "string",
+            "title": "Bus Id"
+          },
+          "coordinates": {
+            "prefixItems": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0
+              },
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -90.0
+              }
+            ],
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Coordinates"
+          },
+          "connection": {
+            "$ref": "#/components/schemas/Connection"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bus_id",
+          "coordinates",
+          "connection"
+        ],
+        "title": "PublicBusSchema"
+      },
+      "PublicSummarySchema": {
+        "properties": {
+          "simulation_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Simulation At"
+          },
+          "buses_on_line": {
+            "type": "integer",
+            "title": "Buses On Line"
+          },
+          "bus_count": {
+            "type": "integer",
+            "title": "Bus Count"
+          },
+          "open_deviations": {
+            "type": "integer",
+            "title": "Open Deviations"
+          },
+          "passed": {
+            "type": "integer",
+            "title": "Passed"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "recent_events": {
+            "items": {
+              "$ref": "#/components/schemas/PublicEventSchema"
+            },
+            "type": "array",
+            "title": "Recent Events"
+          },
+          "route_lines": {
+            "items": {
+              "$ref": "#/components/schemas/LineStringGeometrySchema"
+            },
+            "type": "array",
+            "title": "Route Lines"
+          },
+          "buses": {
+            "items": {
+              "$ref": "#/components/schemas/PublicBusSchema"
+            },
+            "type": "array",
+            "title": "Buses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "simulation_at",
+          "buses_on_line",
+          "bus_count",
+          "open_deviations",
+          "passed",
+          "failed",
+          "recent_events",
+          "route_lines",
+          "buses"
+        ],
+        "title": "PublicSummarySchema"
+      },
+      "PublicEventSchema": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/EventKind"
+          },
+          "bus_id": {
+            "type": "string",
+            "title": "Bus Id"
+          },
+          "route_id": {
+            "type": "string",
+            "title": "Route Id"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "bus_id",
+          "route_id",
+          "started_at"
+        ],
+        "title": "PublicEventSchema"
+      },
+      "LoginSchema": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "LoginSchema"
       }
     },
     "securitySchemes": {
       "HTTPBearer": {
         "type": "http",
         "scheme": "bearer"
+      },
+      "APIKeyCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "coffee_session"
       }
     },
     "responses": {
@@ -4989,6 +5252,14 @@
     },
     {
       "name": "Инфраструктура"
+    }
+  ],
+  "security": [
+    {
+      "HTTPBearer": []
+    },
+    {
+      "APIKeyCookie": []
     }
   ]
 }
